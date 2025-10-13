@@ -1,0 +1,9 @@
+# Build and tooling
+/target/
+/dist/
+**/*.rs.bk
+# IDE
+.vscode/
+# wasm-build
+*.wasm
+
