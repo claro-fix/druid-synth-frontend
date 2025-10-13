@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "pf-synth-shared"]
+
 [package]
 name = "pf-synth-preset-editor"
 version = "0.1.0"
@@ -9,6 +12,7 @@ wasm-bindgen = "0.2"
 gloo = "0.6" # for File/Storage/Timers etc.
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+pf-synth-shared = { path = "./pf-synth-shared" }
 
 [lib]
 crate-type = ["cdylib"]
