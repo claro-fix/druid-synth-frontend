@@ -17,13 +17,7 @@ impl Config {
         let allow_origin = env::var("ALLOW_ORIGIN").ok();
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
 
-        let cfg = Self {
-            data_dir: PathBuf::from(&data_dir),
-            render_tmp_dir: PathBuf::from(render_tmp_dir),
-            index_name,
-            allow_origin,
-            bind_addr,
-        };
+        let cfg = Self { data_dir: PathBuf::from(&data_dir), render_tmp_dir: PathBuf::from(render_tmp_dir), index_name, allow_origin, bind_addr };
         cfg
     }
 

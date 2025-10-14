@@ -1,0 +1,6 @@
+# Rustfmt configuration for pf-synth-preset-editor (stable)
+# Align formatting with sdif-crate and south_north: fewer wraps on long lines where it reads well.
+
+max_width = 160
+reorder_imports = false
+use_small_heuristics = "Max"

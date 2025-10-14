@@ -7,10 +7,7 @@ async fn health_ok() {
     let cfg = Config::from_env();
     let app = build_app(&cfg);
 
-    let response = app
-        .oneshot(axum::http::Request::builder().uri("/health").body(axum::body::Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = app.oneshot(axum::http::Request::builder().uri("/health").body(axum::body::Body::empty()).unwrap()).await.unwrap();
 
     assert_eq!(response.status(), axum::http::StatusCode::OK);
 

@@ -1,4 +1,7 @@
-use axum::{http::StatusCode, response::{IntoResponse, Response}};
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -17,10 +20,7 @@ struct ErrorBody<'a> {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         match self {
-            ApiError::Internal => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                axum::Json(ErrorBody { code: "internal", message: "internal error" }),
-            ).into_response(),
+            ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(ErrorBody { code: "internal", message: "internal error" })).into_response(),
         }
     }
 }

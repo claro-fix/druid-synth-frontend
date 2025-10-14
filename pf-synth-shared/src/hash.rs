@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn label_is_ignored() {
-    let mut p1 = base_preset();
+        let mut p1 = base_preset();
         let mut p2 = base_preset();
         p2.label = Some("different".into());
         let h1 = canonical_hash_hex(&p1).unwrap();
