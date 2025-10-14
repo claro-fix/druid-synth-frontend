@@ -1,0 +1,110 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "PF Synth Backend API", "version": "0.1.0" },
+  "paths": {
+    "/health": { "get": { "responses": {"200": {"description": "OK"}} } },
+    "/api/render": {
+      "post": {
+        "summary": "Render PNG from preset",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "preset": {"type": "object"},
+                  "size": {"type": "string", "enum": ["small","medium","large"]},
+                  "include_label": {"type": "boolean"}
+                },
+                "required": ["preset","size"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PNG image",
+            "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}
+          },
+          "400": {"description": "Invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "500": {"description": "Internal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/presets": {
+      "get": {
+        "parameters": [
+          {"name":"filter","in":"query","schema":{"type":"string"}},
+          {"name":"offset","in":"query","schema":{"type":"integer","minimum":0}},
+          {"name":"limit","in":"query","schema":{"type":"integer","minimum":0}}
+        ],
+        "responses": {"200": {"description": "List", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"hash":{"type":"string"}}}}}}}}}}
+      },
+      "post": {
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"preset": {"type": "object"}, "name": {"type": "string"}}, "required": ["preset","name"]}}}},
+        "responses": {"201": {"description": "Created"}, "409": {"description": "Conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}, "400": {"description": "Invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}
+      }
+    },
+    "/api/presets/{hash}/sdif": {
+      "get": {
+        "summary": "Export preset as SDIF (single frame)",
+        "parameters": [
+          {"name":"hash","in":"path","required":true,"schema":{"type":"string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary SDIF payload (attachment)",
+            "headers": {
+              "Content-Disposition": {"schema": {"type": "string"}, "description": "attachment; filename=\"{hash}.sdif\""}
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {"type": "string", "format": "binary"}
+              }
+            }
+          },
+          "404": {"description": "NotFound", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/presets/{hash}": {
+      "get": {"parameters": [{"name":"hash","in":"path","required":true,"schema":{"type":"string"}}],"responses": {"200": {"description": "OK"},"404": {"description": "NotFound", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}},
+      "delete": {"parameters": [{"name":"hash","in":"path","required":true,"schema":{"type":"string"}}],"responses": {"200": {"description": "OK"}}}
+    },
+    "/api/presets/import/sdif": {
+      "post": {
+        "summary": "Import SDIF → preset (single frame)",
+        "requestBody": {
+          "required": true,
+          "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}
+        },
+        "responses": {
+          "200": {"description": "Preset JSON", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"description": "Invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/presets/by-name/{name}": {
+      "delete": {"parameters": [{"name":"name","in":"path","required":true,"schema":{"type":"string"}}],"responses": {"200": {"description": "OK"}}}
+    },
+    "/api/presets/rename": {
+      "post": {"requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from","to"]}}}},
+        "responses": {"200": {"description": "OK"}, "404": {"description": "NotFound", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}, "409": {"description": "Conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {"type": "string"},
+          "message": {"type": "string"},
+          "trace_id": {"type": "string"}
+        },
+        "required": ["code","message"]
+      }
+    }
+  }
+}

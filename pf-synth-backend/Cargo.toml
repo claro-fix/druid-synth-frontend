@@ -19,6 +19,10 @@ uuid = { version = "1", features = ["v4", "fast-rng"] }
 # shared types + hashing
 pf-synth-shared = { path = "../pf-synth-shared" }
 
+# sdif writer/consumer and prime list utils
+sdif-crate = { path = "../../sdif-crate" }
+south_north = { path = "../../south_north" }
+
 [dev-dependencies]
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "http2"] }

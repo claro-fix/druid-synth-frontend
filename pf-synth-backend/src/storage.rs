@@ -1,7 +1,7 @@
 use crate::config::Config;
 use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, path::PathBuf};
+use std::{collections::BTreeMap, fs, io, path::{Path, PathBuf}};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -44,7 +44,7 @@ impl Index {
             fs::create_dir_all(dir).map_err(|e| StorageError::Io(format!("create index dir {}: {}", dir.display(), e)))?;
         }
         let json = serde_json::to_vec_pretty(self).map_err(|e| StorageError::Io(format!("serialize index: {}", e)))?;
-        fs::write(&path, json).map_err(|e| StorageError::Io(format!("write index {}: {}", path.display(), e)))?;
+        atomic_write(&path, &json)?;
         Ok(())
     }
 }
@@ -86,7 +86,7 @@ pub fn write_preset(cfg: &Config, name: &str, preset: &PfSynthPreset, fail_on_co
             let path = preset_file(cfg, &hash);
             if !path.exists() {
                 let json = serde_json::to_vec_pretty(preset).map_err(|e| StorageError::InvalidPreset(e.to_string()))?;
-                fs::write(&path, json).map_err(|e| StorageError::Io(format!("write preset {}: {}", path.display(), e)))?;
+                atomic_write(&path, &json)?;
             }
             return Ok((hash, name.to_string()));
         }
@@ -102,7 +102,7 @@ pub fn write_preset(cfg: &Config, name: &str, preset: &PfSynthPreset, fail_on_co
     let path = preset_file(cfg, &hash);
     if !path.exists() {
         let json = serde_json::to_vec_pretty(preset).map_err(|e| StorageError::InvalidPreset(e.to_string()))?;
-        fs::write(&path, json).map_err(|e| StorageError::Io(format!("write preset {}: {}", path.display(), e)))?;
+        atomic_write(&path, &json)?;
     }
 
     // Resolve name mapping
@@ -119,12 +119,12 @@ pub fn write_preset(cfg: &Config, name: &str, preset: &PfSynthPreset, fail_on_co
     Ok((hash, final_name))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone)]
 pub struct PresetsList {
     pub entries: Vec<NamedHash>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone)]
 pub struct NamedHash {
     pub name: String,
     pub hash: String,
@@ -149,4 +149,56 @@ pub fn delete_preset(cfg: &Config, hash: &str) -> Result<bool, StorageError> {
     let _ = fs::remove_file(path);
 
     Ok(changed)
+}
+
+pub fn delete_name_mapping(cfg: &Config, name: &str) -> Result<bool, StorageError> {
+    let mut idx = Index::load(cfg)?;
+    let changed = idx.nameToHash.remove(name).is_some();
+    idx.save(cfg)?;
+    Ok(changed)
+}
+
+pub fn rename_preset(cfg: &Config, from: &str, to: &str, fail_on_conflict: bool) -> Result<(), StorageError> {
+    let mut idx = Index::load(cfg)?;
+    let Some(hash) = idx.nameToHash.get(from).cloned() else { return Err(StorageError::NotFound); };
+    if let Some(existing) = idx.nameToHash.get(to) {
+        if existing != &hash {
+            if fail_on_conflict { return Err(StorageError::NameConflict); }
+            // else suffix the target name
+            let ts = chrono::Local::now().format("-%Y%m%d-%H%M%S");
+            let suffixed = format!("{}{}", to, ts);
+            idx.nameToHash.insert(suffixed, hash);
+        } else {
+            // same mapping: idempotent, no-op
+        }
+    } else {
+        idx.nameToHash.insert(to.to_string(), hash);
+    }
+    // remove the old name regardless
+    idx.nameToHash.remove(from);
+    idx.save(cfg)?;
+    Ok(())
+}
+
+fn atomic_write(path: &Path, data: &[u8]) -> Result<(), StorageError> {
+    use std::io::Write;
+    let dir = path.parent().ok_or_else(|| StorageError::Io("path has no parent".into()))?;
+    let file_name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| StorageError::Io("invalid file name".into()))?;
+    let mut tmp_name = String::from(file_name);
+    tmp_name.push_str(".tmp");
+    let tmp_path = dir.join(&tmp_name);
+
+    // Write to temp file
+    let mut f = fs::File::create(&tmp_path).map_err(|e| StorageError::Io(format!("create tmp {}: {}", tmp_path.display(), e)))?;
+    f.write_all(data).map_err(|e| StorageError::Io(format!("write tmp {}: {}", tmp_path.display(), e)))?;
+    f.sync_all().map_err(|e| StorageError::Io(format!("fsync tmp {}: {}", tmp_path.display(), e)))?;
+    drop(f);
+
+    // Rename into place
+    fs::rename(&tmp_path, path).map_err(|e| StorageError::Io(format!("rename {} -> {}: {}", tmp_path.display(), path.display(), e)))?;
+
+    // Fsync directory to persist rename
+    let dir_file = fs::File::open(dir).map_err(|e| StorageError::Io(format!("open dir {}: {}", dir.display(), e)))?;
+    dir_file.sync_all().map_err(|e| StorageError::Io(format!("fsync dir {}: {}", dir.display(), e)))?;
+    Ok(())
 }
