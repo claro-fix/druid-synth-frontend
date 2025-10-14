@@ -6,6 +6,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::registry().with(tracing_subscriber::EnvFilter::from_default_env()).with(tracing_subscriber::fmt::layer()).init();
 
     let cfg = Config::from_env();
+    cfg.validate()?;
     cfg.ensure_dirs()?;
 
     let app = build_app(&cfg);

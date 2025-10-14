@@ -15,6 +15,31 @@ What you need to know
 - Rendering: square black canvas, orange stroke; sizes: 512/1080/2160; deterministic outputs.
 - Frontend: split panes (left controls, right image), activation grid (binary/counts), per-cell undo, debounce render, accessible.
 
+## API errors and CORS
+
+- Error JSON shape is consistent across endpoints:
+	- `{ "code": string, "message": string, "trace_id"?: string }`
+	- `trace_id` appears only for HTTP 500 responses and is also logged at error level for correlation.
+- Canonical error codes:
+	- `not_found` — the requested resource does not exist (404)
+	- `name_conflict` — creating a preset with an existing name and different content when `fail_on_conflict=1` (409)
+	- `invalid_preset` — submitted payload is semantically invalid (400)
+	- `internal` — unexpected server failure; see `trace_id` in response (500)
+- CORS configuration via environment variable `ALLOW_ORIGIN`:
+	- Unset → very permissive (development convenience)
+	- `*` → allow any origin/headers/methods
+	- Comma-separated list (e.g. `https://a.com, https://b.com`) → only listed origins are allowed
+	- Preflight requests are handled by the server’s CORS layer.
+
+### Trace correlation (500 errors)
+
+- Each request is assigned a `trace_id` (UUID v4) via middleware.
+- When an unexpected server error occurs (HTTP 500), the response JSON includes this `trace_id` and the same value is logged at error level.
+- Example log line (tracing):
+	- `ERROR internal error trace=6f7f4d3a-97b8-4a7f-8f8b-4a6d3b6d8e21 detail="post_preset foo: io error: write index /.../index.json: Permission denied"`
+- Example response body:
+	- `{ "code": "internal", "message": "internal error", "trace_id": "6f7f4d3a-97b8-4a7f-8f8b-4a6d3b6d8e21" }`
+
 Getting started
 - Backend: see pf_synth_preset_editor_spec.md → API & config (DATA_DIR, INDEX_NAME, RENDER_TMP_DIR).
 - Frontend: Yew + Trunk; use split layout, call POST /api/render for preview.

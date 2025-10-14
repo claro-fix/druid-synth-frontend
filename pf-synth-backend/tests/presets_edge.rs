@@ -144,7 +144,7 @@ async fn conflict_flag_and_suffix_behavior() {
 }
 
 #[tokio::test]
-async fn write_error_returns_invalid_preset() {
+async fn write_error_returns_internal_with_trace() {
     let cfg = temp_config();
     let app = build_app(&cfg);
 
@@ -155,10 +155,11 @@ async fn write_error_returns_invalid_preset() {
     let preset = sample_preset();
     let body = serde_json::json!({"preset": preset, "name": "boom"});
     let resp = post_raw(app.clone(), "/api/presets", serde_json::to_vec(&body).unwrap(), Some("application/json")).await;
-    assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     let bytes = to_bytes(resp.into_body(), 16 * 1024).await.unwrap();
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(v.get("code"), Some(&serde_json::Value::String("invalid_preset".into())));
+    assert_eq!(v.get("code"), Some(&serde_json::Value::String("internal".into())));
+    assert!(v.get("trace_id").and_then(|t| t.as_str()).is_some());
 }
 
 #[tokio::test]
