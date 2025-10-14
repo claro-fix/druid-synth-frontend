@@ -2633,10 +2633,13 @@ name = "pf-synth-preset-editor"
 version = "0.1.0"
 dependencies = [
  "gloo 0.6.1",
+ "js-sys",
  "pf-synth-shared",
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "yew",
 ]
 
