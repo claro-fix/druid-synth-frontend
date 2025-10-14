@@ -1,6 +1,6 @@
 mod api;
 mod core;
-use api::{render_png, list_presets, get_preset};
+use api::{render_png, list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif};
 use core::{derive_cache_key, render_filename, RenderSize};
 use pf_synth_shared::PfSynthPreset;
 use wasm_bindgen::JsCast;
@@ -31,6 +31,8 @@ fn app() -> Html {
     let loading = use_state(|| false);
     let error = use_state(|| None::<String>);
     let preset_list = use_state(|| Vec::<(String, String)>::new()); // (name, hash)
+    let selected_hash = use_state(|| None::<String>);
+    let save_name = use_state(|| String::from(""));
 
     let refresh = {
         let preset = preset.clone();
@@ -176,16 +178,19 @@ fn app() -> Html {
                         {
                             let preset = preset.clone();
                             let refresh = refresh.clone();
+                            let selected_hash = selected_hash.clone();
                             Callback::from(move |e: Event| {
                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
                                 let hash = input.value();
                                 let preset = preset.clone();
                                 let refresh = refresh.clone();
+                                let selected_hash = selected_hash.clone();
                                 wasm_bindgen_futures::spawn_local(async move {
                                     if hash.is_empty() { return; }
                                     match get_preset(&hash).await {
                                         Ok(p) => {
                                             preset.set(p);
+                                            selected_hash.set(Some(hash));
                                             refresh.emit(());
                                         }
                                         Err(_) => {}
@@ -197,6 +202,25 @@ fn app() -> Html {
                         <option value="">{"--select--"}</option>
                         { for (*preset_list).iter().map(|(name, hash)| html!{<option value={hash.clone()}>{format!("{}", name)}</option>}) }
                     </select>
+                    <button onclick={
+                        {
+                            let selected_hash = selected_hash.clone();
+                            let preset_list = preset_list.clone();
+                            Callback::from(move |_| {
+                                if let Some(h) = (*selected_hash).clone() {
+                                    let selected_hash = selected_hash.clone();
+                                    let preset_list = preset_list.clone();
+                                    wasm_bindgen_futures::spawn_local(async move {
+                                        if delete_preset(&h).await.is_ok() {
+                                            // remove from list
+                                            preset_list.set((*preset_list).iter().filter(|(_, hh)| hh != &h).cloned().collect());
+                                            selected_hash.set(None);
+                                        }
+                                    });
+                                }
+                            })
+                        }
+                    } style="margin-left:8px;">{"Delete"}</button>
                 </div>
                 <label for="size">{ "Size: " }</label>
                 <select id="size" onchange={on_size_change}>
@@ -210,6 +234,79 @@ fn app() -> Html {
 
                 <button onclick={on_click_render} style="margin-left:12px;">{ if *loading { "Rendering…" } else { "Render" } }</button>
                 <button onclick={on_download} disabled={object_url.is_none()} style="margin-left:8px;">{"Download PNG"}</button>
+                <span style="margin-left:16px;">
+                    <input placeholder="Save name" value={(*save_name).clone()} oninput={{
+                        let save_name = save_name.clone();
+                        Callback::from(move |e: InputEvent| {
+                            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                            save_name.set(input.value());
+                        })
+                    }} />
+                    <button onclick={{
+                        let preset = preset.clone();
+                        let save_name = save_name.clone();
+                        let preset_list = preset_list.clone();
+                        Callback::from(move |_| {
+                            let p = (*preset).clone();
+                            let name = (*save_name).clone();
+                            if name.is_empty() { return; }
+                            let preset_list = preset_list.clone();
+                            wasm_bindgen_futures::spawn_local(async move {
+                                if let Ok(resp) = post_preset(&p, &name).await {
+                                    // append or update list
+                                    let mut list = (*preset_list).clone();
+                                    if !list.iter().any(|(_, h)| h == &resp.hash) {
+                                        list.push((resp.name.clone(), resp.hash.clone()));
+                                        list.sort_by(|a,b| a.0.cmp(&b.0));
+                                    }
+                                    preset_list.set(list);
+                                }
+                            });
+                        })
+                    }}> {"Save"} </button>
+                </span>
+                <span style="margin-left:16px;">
+                    <button onclick={{
+                        let selected_hash = selected_hash.clone();
+                        Callback::from(move |_| {
+                            if let Some(h) = (*selected_hash).clone() {
+                                wasm_bindgen_futures::spawn_local(async move {
+                                    if let Ok(bytes) = export_sdif(&h).await {
+                                        let array = js_sys::Uint8Array::from(bytes.as_slice());
+                                        let parts = js_sys::Array::new();
+                                        parts.push(&array);
+                                        let blob = Blob::new_with_u8_array_sequence(&parts).unwrap();
+                                        let url = Url::create_object_url_with_blob(&blob).unwrap();
+                                        let document = web_sys::window().unwrap().document().unwrap();
+                                        let a = document.create_element("a").unwrap().dyn_into::<HtmlAnchorElement>().unwrap();
+                                        a.set_href(&url);
+                                        a.set_download(&format!("{}.sdif", h));
+                                        a.click();
+                                        Url::revoke_object_url(&url).ok();
+                                    }
+                                });
+                            }
+                        })
+                    }}>{"Export SDIF"}</button>
+                    <input type="file" accept=".sdif" onchange={{
+                        let preset = preset.clone();
+                        Callback::from(move |e: Event| {
+                            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                            if let Some(files) = input.files() {
+                                if let Some(file) = files.item(0) {
+                                    let preset = preset.clone();
+                                    wasm_bindgen_futures::spawn_local(async move {
+                                        let blob = gloo_file::Blob::from(web_sys::File::from(file));
+                                        let bytes = gloo_file::futures::read_as_bytes(&blob).await.unwrap_or_default();
+                                        if let Ok(new_p) = import_sdif(bytes).await {
+                                            preset.set(new_p);
+                                        }
+                                    });
+                                }
+                            }
+                        })
+                    }} />
+                </span>
             </div>
 
             <div style="margin-top:16px; min-height: 520px; display:flex; align-items:center; justify-content:center; background:#111;">
