@@ -1,0 +1,10 @@
+# Trunk configuration for local dev
+[serve]
+addresses = ["127.0.0.1"]
+port = 8081
+open = true
+
+# Proxy all /api/* requests to the backend
+[[proxy]]
+rewrite = "/api/"
+backend = "http://127.0.0.1:8080/api"

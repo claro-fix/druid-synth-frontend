@@ -15,14 +15,15 @@ use routes::health;
 #[cfg(debug_assertions)]
 use routes::force_error;
 use crate::storage::{list_presets, read_preset, write_preset, delete_preset, delete_name_mapping, rename_preset, PresetsList, StorageError};
-use pf_synth_shared::{PfSynthPreset, Activation};
+use pf_synth_shared::PfSynthPreset;
 use std::sync::Arc;
 use crate::errors::{ApiError, ResultAnyhowExt};
 use sdif_crate::preset_adapter::{PrimePowerComponent, write_preset_single_frame};
 // Placeholder: We'll wire the actual south_north renderer in a follow-up; for now, generate a simple PNG.
 use sdif_crate::types::SdifHeader;
 // South North rendering API
-use south_north::{layer::Layer as SnLayer, style::{BlendMode as SnBlend, Color as SnColor, Stroke as SnStroke}, geometry as sn_geom, render::Renderer as SnRenderer};
+use south_north::pf_synth_render::render_preset_frame;
+use south_north::pf_synth_preset as sn_types;
 
 #[derive(Clone)]
 struct AppState {
@@ -328,72 +329,24 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
     // - Angle θ_k = 2π * k / N
     // - Radius r_k = r_min + norm(count_k) * (r_max - r_min)
     // - Color: fixed orange; optional center label
-    let n = body.preset.expected_l_len.max(1);
-    let (r_min, r_max) = {
-        let min_dim = (w.min(h) as f64) * 0.9; // leave padding
-        (min_dim * 0.15, min_dim * 0.45)
-    };
-    let counts: Vec<u32> = match &body.preset.activation {
-        Activation::Binary { v } => v.iter().map(|&b| if b { 1 } else { 0 }).collect(),
-        Activation::Counts { v } => v.clone(),
-    };
-    let max_count = counts.iter().copied().max().unwrap_or(0).max(1);
-    let two_pi = std::f64::consts::TAU;
-
-    let mut layers: Vec<SnLayer> = Vec::new();
-    // Optional faint grid for context
-    layers.push(SnLayer::polar_grid(
-        south_north::layer::PolarGrid {
-            ring_step: ((w.min(h) as f64) * 0.5 / 4.0).max(40.0),
-            radial_divisions: 12,
-            stroke: SnStroke::new(1.0, SnColor::new(1.0, 1.0, 1.0, 0.06)),
-        },
-        SnBlend::Normal,
-        -10,
-    ));
-
-    // Per-prime dot
-    for (i, &c) in counts.iter().enumerate().take(n) {
-        if c == 0 { continue; }
-        let theta = two_pi * (i as f64) / (n as f64);
-        let norm = (c as f64) / (max_count as f64);
-        let r = r_min + norm * (r_max - r_min);
-        // Narrow angular window around theta to define a dot in polar domain
-        let eps = 0.02; // radians
-        let geo = sn_geom::arc(move |th: f64, _t: f64| {
-            let mut d = (th - theta).abs();
-            if d > std::f64::consts::PI { d = two_pi - d; }
-            if d < eps { r } else { 0.0 }
-        });
-        layers.push(SnLayer::points_px(
-            5.0,
-            geo,
-            None,
-            Some(SnColor::new(1.0, 0.5, 0.2, 1.0)),
-            SnBlend::Add,
-            0,
-        ));
+    // Delegate to south_north preset renderer (convert shared preset to SN preset types)
+    fn to_sn_preset(p: &pf_synth_shared::PfSynthPreset) -> sn_types::PfSynthPreset {
+        let act = match &p.activation {
+            pf_synth_shared::Activation::Binary { v } => sn_types::Activation::Binary { v: v.clone() },
+            pf_synth_shared::Activation::Counts { v } => sn_types::Activation::Counts { v: v.clone() },
+        };
+        sn_types::PfSynthPreset {
+            label: p.label.clone(),
+            activation: act,
+            evolution: sn_types::Pair { alpha: p.evolution.alpha, beta: p.evolution.beta },
+            yarn: sn_types::Pair { alpha: p.yarn.alpha, beta: p.yarn.beta },
+            resolution: p.resolution,
+            expected_l_len: p.expected_l_len,
+            version: p.version,
+        }
     }
-
-    // Optional label
-    if body.include_label {
-        let title = body
-            .preset
-            .label
-            .clone()
-            .unwrap_or_else(|| "pf-synth preset".to_string());
-        layers.push(SnLayer::text_px(
-            title,
-            (0.0, (h as f64) * 0.38),
-            28.0,
-            SnColor::new(1.0, 1.0, 1.0, 1.0),
-            SnBlend::Normal,
-            10,
-        ));
-    }
-
-    // Render at t=0.0 using South North
-    let frame = SnRenderer::render(&layers, 0.0, (w, h));
+    let sn_preset = to_sn_preset(&body.preset);
+    let frame = render_preset_frame(&sn_preset, (w, h), body.include_label);
     let rgba = frame.data.clone();
 
     // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
@@ -451,16 +404,21 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
     let stride = w * 4;
     let mut raw = Vec::with_capacity(h * (1 + stride));
     for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y*stride..(y+1)*stride]); }
-    // Write as a single uncompressed DEFLATE block (BFINAL=1, BTYPE=00)
-    // Layout: BFINAL/BTYPE (1 byte) + LEN (2) + NLEN (2) + data
-    z.push(0x01);
-    let len = raw.len() as u16;
-    let nlen = !len;
-    let len_le = len.to_le_bytes();
-    let nlen_le = nlen.to_le_bytes();
-    z.extend_from_slice(&len_le);
-    z.extend_from_slice(&nlen_le);
-    z.extend_from_slice(&raw);
+    // Write as multiple uncompressed DEFLATE blocks of up to 65535 bytes each.
+    // For each block: 1 byte header (BFINAL/BTYPE), LEN (2 bytes LE), NLEN (2 bytes LE), then data.
+    let mut offset = 0usize;
+    while offset < raw.len() {
+        let remaining = raw.len() - offset;
+        let this_len = remaining.min(65_535);
+        let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 }; // BFINAL for last block
+        z.push(bfinal); // BTYPE=00 (stored), BFINAL set appropriately
+        let len_u16 = this_len as u16;
+        let nlen_u16 = !len_u16;
+        z.extend_from_slice(&len_u16.to_le_bytes());
+        z.extend_from_slice(&nlen_u16.to_le_bytes());
+        z.extend_from_slice(&raw[offset..offset + this_len]);
+        offset += this_len;
+    }
     // Adler-32
     let mut s1: u32 = 1; let mut s2: u32 = 0;
     for &b in &raw { s1 = (s1 + b as u32) % 65521; s2 = (s2 + s1) % 65521; }
