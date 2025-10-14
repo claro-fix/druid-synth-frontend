@@ -35,7 +35,6 @@ pub struct PostPresetBody<'a> {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PostPresetResp {
     pub hash: String,
-    pub path: String,
     pub name: String,
 }
 
@@ -51,6 +50,23 @@ pub async fn post_preset(preset: &PfSynthPreset, name: &str) -> Result<PostPrese
 
 pub async fn delete_preset(hash: &str) -> Result<(), String> {
     let resp = Request::delete(&format!("/api/presets/{}", hash)).send().await.map_err(|e| e.to_string())?;
+    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+struct RenameBody<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+pub async fn rename_preset(from: &str, to: &str, fail_on_conflict: bool) -> Result<(), String> {
+    let url = if fail_on_conflict { "/api/presets/rename?fail_on_conflict=1" } else { "/api/presets/rename" };
+    let body = RenameBody { from, to };
+    let resp = Request::post(url)
+        .header("Content-Type", "application/json")
+        .body(serde_json::to_string(&body).map_err(|e| e.to_string())?)
+        .send().await.map_err(|e| e.to_string())?;
     if !resp.ok() { return Err(format!("status {}", resp.status())); }
     Ok(())
 }
