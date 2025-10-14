@@ -5,6 +5,8 @@ pub mod storage;
 pub mod middleware;
 
 use axum::{ Router, routing::get, extract::{Path, State}, Json };
+use axum::routing::post;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use tower_http::trace::TraceLayer;
 use axum::middleware as ax_mw;
@@ -12,10 +14,15 @@ use tower_http::cors::{CorsLayer, Any, AllowOrigin};
 use routes::health;
 #[cfg(debug_assertions)]
 use routes::force_error;
-use crate::storage::{list_presets, read_preset, write_preset, delete_preset, PresetsList, StorageError};
-use pf_synth_shared::PfSynthPreset;
+use crate::storage::{list_presets, read_preset, write_preset, delete_preset, delete_name_mapping, rename_preset, PresetsList, StorageError};
+use pf_synth_shared::{PfSynthPreset, Activation};
 use std::sync::Arc;
 use crate::errors::{ApiError, ResultAnyhowExt};
+use sdif_crate::preset_adapter::{PrimePowerComponent, write_preset_single_frame};
+// Placeholder: We'll wire the actual south_north renderer in a follow-up; for now, generate a simple PNG.
+use sdif_crate::types::SdifHeader;
+// South North rendering API
+use south_north::{layer::Layer as SnLayer, style::{BlendMode as SnBlend, Color as SnColor, Stroke as SnStroke}, geometry as sn_geom, render::Renderer as SnRenderer};
 
 #[derive(Clone)]
 struct AppState {
@@ -46,8 +53,13 @@ pub fn build_app(cfg: &config::Config) -> Router {
 
     let router = Router::new()
         .route("/health", get(health))
-        .route("/api/presets", get(get_list).post(post_preset))
-        .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
+    .route("/api/presets", get(get_list).post(post_preset))
+    .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
+    .route("/api/presets/:hash/sdif", get(export_preset_sdif))
+    .route("/api/render", post(render_png))
+    .route("/api/presets/import/sdif", post(import_preset_sdif))
+    .route("/api/presets/by-name/:name", axum::routing::delete(delete_by_name))
+    .route("/api/presets/rename", axum::routing::post(rename_preset_route))
         .with_state(state)
     .layer(TraceLayer::new_for_http())
     .layer(ax_mw::from_fn(middleware::set_trace_id))
@@ -60,8 +72,20 @@ pub fn build_app(cfg: &config::Config) -> Router {
     router
 }
 
-async fn get_list(State(state): State<AppState>) -> Result<Json<PresetsList>, ApiError> {
-    let out = list_presets(&state.cfg).internal_ctx("list_presets")?;
+#[derive(serde::Deserialize)]
+struct ListQuery { filter: Option<String>, offset: Option<usize>, limit: Option<usize> }
+
+async fn get_list(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<ListQuery>) -> Result<Json<PresetsList>, ApiError> {
+    let mut out = list_presets(&state.cfg).internal_ctx("list_presets")?;
+    // filter by substring in name if provided
+    if let Some(f) = q.filter.as_deref() {
+        out.entries.retain(|e| e.name.contains(f));
+    }
+    let offset = q.offset.unwrap_or(0);
+    let limit = q.limit.unwrap_or(out.entries.len());
+    let end = offset.saturating_add(limit).min(out.entries.len());
+    let slice: Vec<_> = if offset >= out.entries.len() { vec![] } else { out.entries[offset..end].iter().cloned().collect() };
+    out.entries = slice;
     Ok(Json(out))
 }
 
@@ -72,6 +96,387 @@ async fn get_preset(State(state): State<AppState>, Path(hash): Path<String>) -> 
     Err(e @ StorageError::PresetCorrupt(_)) | Err(e @ StorageError::Io(_)) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
     Err(e) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
     }
+}
+
+/// Export a preset as a single-frame SDIF using EOSC/EENV.
+async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<String>) -> Result<axum::response::Response, ApiError> {
+    // Load preset
+    let preset = match read_preset(&state.cfg, &hash) {
+        Ok(p) => p,
+        Err(StorageError::NotFound) => return Err(ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() }),
+        Err(e) => return Err(ApiError::Internal { detail: Some(format!("export_preset_sdif {}: {}", hash, e)) }),
+    };
+
+    // Map preset activation to components.
+    // For spike: interpret Binary/Counts activation vectors as amplitudes per prime index (1-based).
+    // prime value lookup via prime_lut::list (deterministic, first N primes).
+    let mut components: Vec<PrimePowerComponent> = Vec::new();
+    // minimal primes list generator; enough to cover expected_l_len
+    fn gen_first_n_primes(n: usize) -> Vec<u64> {
+        let mut primes: Vec<u64> = Vec::new();
+        let mut candidate: u64 = 2;
+        while primes.len() < n {
+            let mut is_prime = true;
+            let limit = (candidate as f64).sqrt() as u64;
+            for &p in &primes {
+                if p > limit { break; }
+                if candidate % p == 0 { is_prime = false; break; }
+            }
+            if is_prime { primes.push(candidate); }
+            candidate += 1;
+        }
+        primes
+    }
+    let needed = preset.expected_l_len.max(1);
+    let primes = gen_first_n_primes(needed);
+    match &preset.activation {
+        pf_synth_shared::Activation::Binary { v } => {
+            for (i, &on) in v.iter().enumerate() {
+                if on {
+                    let p = *primes.get(i).ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
+                    components.push(PrimePowerComponent { prime: p, exponent: 1, activation: 1.0 });
+                }
+            }
+        }
+        pf_synth_shared::Activation::Counts { v } => {
+            for (i, &count) in v.iter().enumerate() {
+                if count > 0 {
+                    let p = *primes.get(i).ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
+                    components.push(PrimePowerComponent { prime: p, exponent: count as i32, activation: 1.0 });
+                }
+            }
+        }
+    }
+
+    // Write to an in-memory buffer
+    let mut buf = Vec::new();
+    let header = SdifHeader { special_frame_size: 8, spec_version: 3 };
+    write_preset_single_frame(&mut buf, &header, 1, &components)
+        .map_err(|e| ApiError::Internal { detail: Some(format!("sdif write failed: {}", e)) })?;
+
+    // Respond with application/octet-stream (or application/sdif)
+    let resp = axum::http::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
+        .header(axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.sdif\"", hash))
+        .body(axum::body::Body::from(buf))
+        .unwrap();
+    Ok(resp.into_response())
+}
+
+/// Import a single-frame SDIF (EENV/EOSC) into a PfSynthPreset JSON without storing it.
+async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError> {
+    use sdif_crate::consumer::EenvReader;
+
+    // Parse events from SDIF
+    let reader = EenvReader::new(&body[..]);
+    let events = reader.read_all().map_err(|e| ApiError::Invalid { code: "sdif_parse_failed".into(), message: format!("{}", e).into() })?;
+
+    if events.is_empty() {
+        return Err(ApiError::Invalid { code: "no_data_frame".into(), message: "no EENV data frame found".into() });
+    }
+    if events.len() != 1 {
+        return Err(ApiError::Invalid { code: "multiple_frames_unsupported".into(), message: format!("expected 1 frame, found {}", events.len()).into() });
+    }
+    let ev = &events[0];
+
+    // Helpers
+    fn approx_integer(x: f64, eps: f64) -> Option<u128> {
+        if !x.is_finite() { return None; }
+        let r = x.round();
+        if (x - r).abs() <= eps && r >= 0.0 { Some(r as u128) } else { None }
+    }
+    fn first_prime_factor(mut n: u128) -> Option<u128> {
+        if n % 2 == 0 { return Some(2); }
+        let mut f: u128 = 3;
+        while f * f <= n {
+            if n % f == 0 { return Some(f); }
+            f += 2;
+        }
+        None
+    }
+    fn prime_power(n: u128) -> Option<(u128, u32)> {
+        if n < 2 { return None; }
+        if let Some(p) = first_prime_factor(n) {
+            let mut m = n;
+            let mut k: u32 = 0;
+            while m % p == 0 { m /= p; k += 1; }
+            if m == 1 { Some((p, k)) } else { None }
+        } else {
+            // n is prime
+            Some((n, 1))
+        }
+    }
+    fn gen_primes_up_to(limit: u64) -> Vec<u64> {
+        let mut primes: Vec<u64> = Vec::new();
+        let mut cand: u64 = 2;
+        while cand <= limit {
+            let mut is_p = true;
+            let cap = (cand as f64).sqrt() as u64;
+            for &p in &primes {
+                if p > cap { break; }
+                if cand % p == 0 { is_p = false; break; }
+            }
+            if is_p { primes.push(cand); }
+            cand += 1;
+        }
+        primes
+    }
+    fn prime_index_of(p: u64) -> usize {
+        let primes = gen_primes_up_to(p);
+        primes.iter().position(|&x| x == p).map(|i| i + 1).unwrap_or(0)
+    }
+
+    // Decide activation shape by presence of exponent > 1
+    let eps = 1e-9;
+    let mut need_counts = false;
+    for part in &ev.partials {
+        if part.freq < 0.0 {
+            return Err(ApiError::Invalid { code: "negative_exponent_unsupported".into(), message: "negative frequency encodes negative exponent which is not supported by the current preset model".into() });
+        }
+        let v = approx_integer(part.freq.abs(), eps).ok_or_else(|| ApiError::Invalid { code: "freq_not_integer".into(), message: format!("frequency {} not within tolerance of integer", part.freq).into() })?;
+        if v < 2 { return Err(ApiError::Invalid { code: "freq_too_small".into(), message: "frequency must round to integer >= 2".into() }); }
+        let (_p, k) = prime_power(v).ok_or_else(|| ApiError::Invalid { code: "not_prime_power".into(), message: format!("{} is not a pure prime power", v).into() })?;
+        if k > 1 { need_counts = true; }
+        if !part.amp.is_finite() || part.amp < 0.0 {
+            return Err(ApiError::Invalid { code: "invalid_amplitude".into(), message: "amplitude must be finite and >= 0".into() });
+        }
+    }
+
+    // Build activation vectors
+    if need_counts {
+        // Counts: set exponent per prime index to the maximum k seen for that prime.
+        let mut max_index = 0usize;
+        let mut tmp: Vec<(usize, u32)> = Vec::new();
+        for part in &ev.partials {
+            let v = approx_integer(part.freq.abs(), eps).unwrap();
+            let (p, k) = prime_power(v).unwrap();
+            let p_u64 = p as u64;
+            let idx = prime_index_of(p_u64);
+            if idx == 0 { return Err(ApiError::Invalid { code: "prime_index_error".into(), message: format!("failed to compute prime index for {}", p_u64).into() }); }
+            max_index = max_index.max(idx);
+            tmp.push((idx, k));
+        }
+        let mut counts = vec![0u32; max_index];
+        for (idx, k) in tmp { let e = &mut counts[idx - 1]; *e = (*e).max(k); }
+        let preset = PfSynthPreset {
+            label: None,
+            activation: pf_synth_shared::Activation::Counts { v: counts },
+            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            resolution: std::num::NonZeroU32::new(1).unwrap(),
+            expected_l_len: max_index,
+            version: 1,
+        };
+        Ok(Json(preset))
+    } else {
+        // Binary: mark primes present
+        let mut max_index = 0usize;
+        let mut indices: Vec<usize> = Vec::new();
+        for part in &ev.partials {
+            let v = approx_integer(part.freq.abs(), eps).unwrap();
+            let (p, _k) = prime_power(v).unwrap();
+            let idx = prime_index_of(p as u64);
+            if idx == 0 { return Err(ApiError::Invalid { code: "prime_index_error".into(), message: "failed to compute prime index".into() }); }
+            max_index = max_index.max(idx);
+            indices.push(idx);
+        }
+        let mut binary = vec![false; max_index];
+        for idx in indices { binary[idx - 1] = true; }
+        let preset = PfSynthPreset {
+            label: None,
+            activation: pf_synth_shared::Activation::Binary { v: binary },
+            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            resolution: std::num::NonZeroU32::new(1).unwrap(),
+            expected_l_len: max_index,
+            version: 1,
+        };
+        Ok(Json(preset))
+    }
+}
+
+#[derive(serde::Deserialize, Debug, Clone, Copy)]
+#[serde(rename_all = "lowercase")] 
+enum RenderSize { Small, Medium, Large }
+
+impl RenderSize {
+    fn dims(self) -> (usize, usize) {
+        match self {
+            RenderSize::Small => (512, 512),
+            RenderSize::Medium => (1080, 1080),
+            RenderSize::Large => (2160, 2160),
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RenderBody {
+    preset: PfSynthPreset,
+    size: RenderSize,
+    #[serde(default = "default_true")] include_label: bool,
+}
+
+fn default_true() -> bool { true }
+
+/// Render a PNG image from a full preset payload (no persistence required).
+async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {
+    // Contract: Use South North to rasterize layers derived from the preset, then encode RGBA as PNG.
+    let (w, h) = body.size.dims();
+
+    // Map preset activation → polar dots at evenly spaced angles; radius scales with count.
+    // - Angle θ_k = 2π * k / N
+    // - Radius r_k = r_min + norm(count_k) * (r_max - r_min)
+    // - Color: fixed orange; optional center label
+    let n = body.preset.expected_l_len.max(1);
+    let (r_min, r_max) = {
+        let min_dim = (w.min(h) as f64) * 0.9; // leave padding
+        (min_dim * 0.15, min_dim * 0.45)
+    };
+    let counts: Vec<u32> = match &body.preset.activation {
+        Activation::Binary { v } => v.iter().map(|&b| if b { 1 } else { 0 }).collect(),
+        Activation::Counts { v } => v.clone(),
+    };
+    let max_count = counts.iter().copied().max().unwrap_or(0).max(1);
+    let two_pi = std::f64::consts::TAU;
+
+    let mut layers: Vec<SnLayer> = Vec::new();
+    // Optional faint grid for context
+    layers.push(SnLayer::polar_grid(
+        south_north::layer::PolarGrid {
+            ring_step: ((w.min(h) as f64) * 0.5 / 4.0).max(40.0),
+            radial_divisions: 12,
+            stroke: SnStroke::new(1.0, SnColor::new(1.0, 1.0, 1.0, 0.06)),
+        },
+        SnBlend::Normal,
+        -10,
+    ));
+
+    // Per-prime dot
+    for (i, &c) in counts.iter().enumerate().take(n) {
+        if c == 0 { continue; }
+        let theta = two_pi * (i as f64) / (n as f64);
+        let norm = (c as f64) / (max_count as f64);
+        let r = r_min + norm * (r_max - r_min);
+        // Narrow angular window around theta to define a dot in polar domain
+        let eps = 0.02; // radians
+        let geo = sn_geom::arc(move |th: f64, _t: f64| {
+            let mut d = (th - theta).abs();
+            if d > std::f64::consts::PI { d = two_pi - d; }
+            if d < eps { r } else { 0.0 }
+        });
+        layers.push(SnLayer::points_px(
+            5.0,
+            geo,
+            None,
+            Some(SnColor::new(1.0, 0.5, 0.2, 1.0)),
+            SnBlend::Add,
+            0,
+        ));
+    }
+
+    // Optional label
+    if body.include_label {
+        let title = body
+            .preset
+            .label
+            .clone()
+            .unwrap_or_else(|| "pf-synth preset".to_string());
+        layers.push(SnLayer::text_px(
+            title,
+            (0.0, (h as f64) * 0.38),
+            28.0,
+            SnColor::new(1.0, 1.0, 1.0, 1.0),
+            SnBlend::Normal,
+            10,
+        ));
+    }
+
+    // Render at t=0.0 using South North
+    let frame = SnRenderer::render(&layers, 0.0, (w, h));
+    let rgba = frame.data.clone();
+
+    // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
+    let mut png_bytes = Vec::new();
+    fn crc32(bytes: &[u8]) -> u32 {
+        const POLY: u32 = 0xEDB88320;
+        static mut TABLE: Option<[u32; 256]> = None;
+        unsafe {
+            if TABLE.is_none() {
+                let mut tbl = [0u32; 256];
+                for i in 0..256 {
+                    let mut c = i as u32;
+                    for _ in 0..8 {
+                        c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 };
+                    }
+                    tbl[i] = c;
+                }
+                TABLE = Some(tbl);
+            }
+            let tbl = TABLE.unwrap();
+            let mut c = 0xFFFF_FFFFu32;
+            for &b in bytes { c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8); }
+            !c
+        }
+    }
+    fn write_chunk(dst: &mut Vec<u8>, name: &[u8;4], data: &[u8]) {
+        dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        dst.extend_from_slice(name);
+        dst.extend_from_slice(data);
+        let mut cbuf = [0u8; 4];
+        let mut tmp = Vec::with_capacity(4 + data.len());
+        tmp.extend_from_slice(name);
+        tmp.extend_from_slice(data);
+        let c = crc32(&tmp);
+        cbuf.copy_from_slice(&c.to_be_bytes());
+        dst.extend_from_slice(&cbuf);
+    }
+    // PNG signature
+    png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+    // IHDR
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.push(8); // bit depth
+    ihdr.push(6); // color type RGBA
+    ihdr.push(0); // compression
+    ihdr.push(0); // filter
+    ihdr.push(0); // interlace
+    write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+    // IDAT: store uncompressed zlib with Adler32 to avoid heavy deps.
+    // zlib header CMF/FLG (CM=8, CINFO=7 => 32K window; FLG computed for mod 31)
+    let mut z = Vec::new();
+    z.push(0x78); z.push(0x01); // low compression
+    // Build raw scanlines with filter 0
+    let stride = w * 4;
+    let mut raw = Vec::with_capacity(h * (1 + stride));
+    for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y*stride..(y+1)*stride]); }
+    // Write as a single uncompressed DEFLATE block (BFINAL=1, BTYPE=00)
+    // Layout: BFINAL/BTYPE (1 byte) + LEN (2) + NLEN (2) + data
+    z.push(0x01);
+    let len = raw.len() as u16;
+    let nlen = !len;
+    let len_le = len.to_le_bytes();
+    let nlen_le = nlen.to_le_bytes();
+    z.extend_from_slice(&len_le);
+    z.extend_from_slice(&nlen_le);
+    z.extend_from_slice(&raw);
+    // Adler-32
+    let mut s1: u32 = 1; let mut s2: u32 = 0;
+    for &b in &raw { s1 = (s1 + b as u32) % 65521; s2 = (s2 + s1) % 65521; }
+    let adler = (s2 << 16) | s1;
+    z.extend_from_slice(&adler.to_be_bytes());
+    write_chunk(&mut png_bytes, b"IDAT", &z);
+    // IEND
+    write_chunk(&mut png_bytes, b"IEND", &[]);
+
+    let resp = axum::http::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "image/png")
+        .header(axum::http::header::CONTENT_DISPOSITION, "inline; filename=render.png")
+        .body(axum::body::Body::from(png_bytes))
+        .unwrap();
+    Ok(resp.into_response())
 }
 
 #[derive(serde::Deserialize)]
@@ -105,4 +510,22 @@ async fn post_preset(
 async fn delete_preset_route(State(state): State<AppState>, Path(hash): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
     let _changed = delete_preset(&state.cfg, &hash).internal_ctx(format!("delete_preset {}", hash))?;
     Ok(Json(serde_json::json!({"ok": true})))
+}
+
+async fn delete_by_name(State(state): State<AppState>, Path(name): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
+    let _changed = delete_name_mapping(&state.cfg, &name).internal_ctx(format!("delete_name {}", name))?;
+    Ok(Json(serde_json::json!({"ok": true})))
+}
+
+#[derive(serde::Deserialize)]
+struct RenameBody { from: String, to: String }
+
+async fn rename_preset_route(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>, Json(body): Json<RenameBody>) -> Result<Json<serde_json::Value>, ApiError> {
+    let fail_on_conflict = q.get("fail_on_conflict").map(|v| v == "1").unwrap_or(false);
+    match rename_preset(&state.cfg, &body.from, &body.to, fail_on_conflict) {
+        Ok(()) => Ok(Json(serde_json::json!({"ok": true}))),
+        Err(StorageError::NotFound) => Err(ApiError::NotFound { code: "not_found".into(), message: format!("name '{}' not found", body.from).into() }),
+        Err(StorageError::NameConflict) => Err(ApiError::Conflict { code: "name_conflict".into(), message: "name already exists".into() }),
+        Err(e) => Err(ApiError::Internal { detail: Some(format!("rename_preset {} -> {}: {}", body.from, body.to, e)) }),
+    }
 }
