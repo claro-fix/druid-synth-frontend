@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "pf-synth-shared"]
+members = [".", "pf-synth-shared", "pf-synth-backend"]
 
 [package]
 name = "pf-synth-preset-editor"
