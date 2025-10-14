@@ -194,9 +194,9 @@ fn app() -> Html {
     };
 
     html! {
-        <div>
-            <h1>{ "PF Synth Preset Editor" }</h1>
-            <div>
+        <div class="app">
+            <h1 class="h1">{ "PF Synth Preset Editor" }</h1>
+            <div class="toolbar" role="toolbar" aria-label="Main actions">
                 <div style="margin-bottom:8px;">
                     <label>{"Presets: "}</label>
                     <select onchange={
@@ -259,11 +259,11 @@ fn app() -> Html {
                     <option value="large" selected={matches!(*size, RenderSize::Large)}>{"2160"}</option>
                 </select>
 
-                <label for="label_toggle" style="margin-left:12px;">{ "Include label" }</label>
-                <input id="label_toggle" type="checkbox" checked={*include_label} onchange={on_label_toggle} />
+                <label for="label_toggle" class="label" style="margin-left:12px;">{ "Include label" }</label>
+                <input id="label_toggle" class="checkbox" type="checkbox" checked={*include_label} onchange={on_label_toggle} />
 
-                <button onclick={on_click_render} style="margin-left:12px;">{ if *loading { "Rendering…" } else { "Render" } }</button>
-                <button onclick={on_download} disabled={object_url.is_none()} style="margin-left:8px;">{"Download PNG"}</button>
+                <button onclick={on_click_render} class="btn btn-primary" style="margin-left:12px;">{ if *loading { "Rendering…" } else { "Render" } }</button>
+                <button onclick={on_download} class="btn" disabled={object_url.is_none()} style="margin-left:8px;">{"Download PNG"}</button>
                 <span style="margin-left:16px;">
                     <label for="label_text">{"Label: "}</label>
                     <input id="label_text" value={preset.label.clone().unwrap_or_default()} oninput={{
@@ -530,7 +530,7 @@ fn app() -> Html {
                                 }
                             });
                         })
-                    }}> { "Save" } </button>
+                    }} class="btn btn-primary"> { "Save" } </button>
                 </span>
                 <span style="margin-left:16px;">
                     <button onclick={{
@@ -558,7 +558,7 @@ fn app() -> Html {
                                 });
                             }
                         })
-                    }} disabled={selected_hash.is_none()}> {"Export SDIF"} </button>
+                    }} class="btn" disabled={selected_hash.is_none()}> {"Export SDIF"} </button>
                     <input type="file" accept=".sdif" onchange={{
                         let preset = preset.clone();
                         Callback::from(move |e: Event| {
@@ -580,9 +580,10 @@ fn app() -> Html {
                 </span>
             </div>
 
-            { if let Some(msg) = &*notice { html!{<div style="margin-top:8px; color:#bbb;">{msg.clone()}</div>} } else { html!{} } }
+            <div aria-live="polite" class="sr-only">{ if let Some(msg) = &*notice { msg.clone() } else { "".into() } }</div>
+            { if let Some(msg) = &*notice { html!{<div class="toast">{msg.clone()}</div>} } else { html!{} } }
 
-            <div style="margin-top:16px; min-height: 520px; display:flex; align-items:center; justify-content:center; background:#111;">
+            <div class="preview">
                 {
                     if let Some(url) = &*object_url {
                         html! { <img src={url.clone()} alt="render" style="max-width:100%; height:auto;"/> }
