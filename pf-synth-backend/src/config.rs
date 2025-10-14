@@ -1,4 +1,6 @@
 use std::{env, path::PathBuf, fs};
+use anyhow::{bail, Result};
+use axum::http::{HeaderValue, Uri};
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -24,6 +26,31 @@ impl Config {
     pub fn ensure_dirs(&self) -> std::io::Result<()> {
         fs::create_dir_all(&self.data_dir)?;
         fs::create_dir_all(&self.render_tmp_dir)?;
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        // bind_addr must parse
+        if self.bind_addr.parse::<std::net::SocketAddr>().is_err() {
+            bail!("invalid bind_addr")
+        }
+        // allow_origin if present must be '*' or comma-separated list of valid header values
+        if let Some(ref ao) = self.allow_origin {
+            if ao != "*" {
+                for s in ao.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                    // Require a well-formed http/https URI with authority
+                    let uri: Uri = s.parse().map_err(|_| anyhow::anyhow!("invalid allow_origin entry"))?;
+                    let scheme_ok = matches!(uri.scheme_str(), Some("http") | Some("https"));
+                    if !scheme_ok || uri.authority().is_none() {
+                        bail!("invalid allow_origin entry")
+                    }
+                    // Also ensure header value encoding is valid for later echo
+                    if HeaderValue::from_str(s).is_err() {
+                        bail!("invalid allow_origin entry")
+                    }
+                }
+            }
+        }
         Ok(())
     }
 }
