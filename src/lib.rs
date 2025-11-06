@@ -65,6 +65,24 @@ fn log(msg: &str) {
     web_sys::console::log_1(&JsValue::from_str(msg));
 }
 
+// First-N primes including 1 (treated as a pseudo-prime here by design)
+fn primes_including_one(n: usize) -> Vec<u32> {
+    if n == 0 { return vec![]; }
+    let mut out = Vec::with_capacity(n);
+    out.push(1);
+    let mut x: u32 = 2;
+    while out.len() < n {
+        let mut is_prime = true;
+        let xr = (x as f64).sqrt() as u32;
+        for d in 2..=xr.max(2) {
+            if x % d == 0 && x != d { is_prime = false; break; }
+        }
+        if is_prime { out.push(x); }
+        x = x.saturating_add(1);
+    }
+    out
+}
+
 // Note: simple tuple key used instead of a struct for cache
 
 #[function_component(App)]
@@ -74,8 +92,8 @@ fn app() -> Html {
     let preset = use_state(|| PfSynthPreset {
         label: Some("Untitled".to_string()),
         activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
-        evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-        yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+        evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
+        yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         resolution: std::num::NonZeroU32::new(1).unwrap(),
         expected_l_len: 8,
         version: 1,
@@ -83,9 +101,10 @@ fn app() -> Html {
 
     // Default fast and crisp: 1400 px
     let size = use_state(|| RenderSize::Px1400);
-    // Viewport state (1400x1400 window); pan/zoom controls wired in follow-up
+    // Viewport state; pan/zoom controls use the container's current size (not a fixed 1400 box)
     let view = use_state(|| ViewState::new(RenderSize::Px1400.pixels()));
-    let include_label = use_state(|| true);
+    // Default: do not include label on image
+    let include_label = use_state(|| false);
 
     // LRU in-memory render cache: key -> object URL
     let cache = use_mut_ref(|| LruCache::new(12));
@@ -100,6 +119,17 @@ fn app() -> Html {
     let save_name = use_state(|| String::from(""));
     let rename_from = use_state(|| String::new());
     let rename_to = use_state(|| String::new());
+
+    // Activations panel state
+    let resolution = use_state(|| 12u32); // dropdown default per spec list (4,12,18,32,50,100); choose 12 for a mid option
+    let activations = {
+        let n = *resolution as usize;
+        use_state(move || vec![0.0_f32; n])
+    };
+    let muted = {
+        let n = *resolution as usize;
+        use_state(move || vec![false; n])
+    };
 
     // Orchestration state: debounce timer and monotonic request id for latest-wins
     let next_req_id = use_mut_ref(|| 0u64);
@@ -136,13 +166,16 @@ fn app() -> Html {
             let Some(container) = container_ref.cast::<HtmlDivElement>() else { return; };
             let Some(content) = content_ref.cast::<web_sys::HtmlElement>() else { return; };
             let v = (*view).clone();
-            let zoom = if v.fit { if v.render_px <= 1400 { 1.0 } else { 1400.0 / (v.render_px as f32) } } else { v.zoom };
+            // derive viewport side from current container size (square viewport)
+            let vw = container.client_width().max(1) as f32;
+            let vh = container.client_height().max(1) as f32;
+            let vp = vw.min(vh);
+            let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
             let w = (v.render_px as f32) * zoom;
             let h = (v.render_px as f32) * zoom;
             content.style().set_property("width", &format!("{}px", w as i32)).ok();
             content.style().set_property("height", &format!("{}px", h as i32)).ok();
             // center to view.center_ux/uy
-            let vw = 1400.0_f32; let vh = 1400.0_f32;
             let mut sx = (v.center_ux * w - vw * 0.5).max(0.0).min((w - vw).max(0.0));
             let mut sy = (v.center_uy * h - vh * 0.5).max(0.0).min((h - vh).max(0.0));
             // Avoid NaN/infinite
@@ -165,6 +198,8 @@ fn app() -> Html {
         let last_completed_id = last_completed_id.clone();
         let debounce_handle = debounce_handle.clone();
     let img_decode_flag = img_decoding.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
         Callback::from(move |_| {
             // Cancel previous debounce
             if let Some(h) = debounce_handle.borrow_mut().take() { h.cancel(); }
@@ -179,6 +214,11 @@ fn app() -> Html {
             let next_req_id = next_req_id.clone();
             let last_completed_id = last_completed_id.clone();
             let img_decode_flag = img_decode_flag.clone();
+            let _effective_acts: Vec<f32> = {
+                let a = (*activations).clone();
+                let m = (*muted).clone();
+                a.into_iter().zip(m.into_iter()).map(|(x, mm)| if mm { 0.0 } else { x.max(0.0) }).collect()
+            };
             let handle = gloo::timers::callback::Timeout::new(250, move || {
                 let req_id = {
                     let id = *next_req_id.borrow();
@@ -208,6 +248,7 @@ fn app() -> Html {
                         return;
                     }
 
+                    // TODO: include effective_acts and resolution in payload when backend supports it
                     // Call API with small retry (2 attempts)
                     let mut attempt = 0u32;
                     let bytes = loop {
@@ -340,6 +381,33 @@ fn app() -> Html {
         });
     }
 
+    // Load persisted activations state
+    {
+        let resolution = resolution.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        use_effect_with((), move |_| {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                if let Ok(Some(rs)) = storage.get_item("pfse:resolution") {
+                    if let Ok(n) = rs.parse::<u32>() {
+                        resolution.set(n);
+                    }
+                }
+                if let Ok(Some(a)) = storage.get_item("pfse:activations") {
+                    if let Ok(v) = serde_json::from_str::<Vec<f32>>(&a) {
+                        activations.set(v);
+                    }
+                }
+                if let Ok(Some(m)) = storage.get_item("pfse:muted") {
+                    if let Ok(v) = serde_json::from_str::<Vec<bool>>(&m) {
+                        muted.set(v);
+                    }
+                }
+            }
+            || ()
+        });
+    }
+
     // Download handler uses cached object URL
     let on_download = {
         let object_url = object_url.clone();
@@ -460,11 +528,12 @@ fn app() -> Html {
                 *dragging.borrow_mut() = false;
                 if let Some(container) = container_ref.cast::<HtmlDivElement>() {
                     let v = (*view_state).clone();
-                    let zoom = if v.fit { if v.render_px <= 1400 { 1.0 } else { 1400.0 / (v.render_px as f32) } } else { v.zoom };
+                    let vw = container.client_width().max(1) as f32; let vh = container.client_height().max(1) as f32; let vp = vw.min(vh);
+                    let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
                     let w = (v.render_px as f32) * zoom;
                     let h = (v.render_px as f32) * zoom;
-                    let cx = (container.scroll_left() as f32 + 700.0) / w.max(1.0);
-                    let cy = (container.scroll_top() as f32 + 700.0) / h.max(1.0);
+                    let cx = (container.scroll_left() as f32 + vw * 0.5) / w.max(1.0);
+                    let cy = (container.scroll_top() as f32 + vh * 0.5) / h.max(1.0);
                     let mut nv = v.clone();
                     nv.center_ux = cx.clamp(0.0, 1.0);
                     nv.center_uy = cy.clamp(0.0, 1.0);
@@ -553,11 +622,12 @@ fn app() -> Html {
                 }
                 // Update center after nudge
                 let v = (*view_state).clone();
-                let zoom = if v.fit { if v.render_px <= 1400 { 1.0 } else { 1400.0 / (v.render_px as f32) } } else { v.zoom };
+                let vw = container.client_width().max(1) as f32; let vh = container.client_height().max(1) as f32; let vp = vw.min(vh);
+                let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
                 let w = (v.render_px as f32) * zoom;
                 let h = (v.render_px as f32) * zoom;
-                let cx = (container.scroll_left() as f32 + 700.0) / w.max(1.0);
-                let cy = (container.scroll_top() as f32 + 700.0) / h.max(1.0);
+                let cx = (container.scroll_left() as f32 + vw * 0.5) / w.max(1.0);
+                let cy = (container.scroll_top() as f32 + vh * 0.5) / h.max(1.0);
                 let mut nv = v.clone();
                 nv.center_ux = cx.clamp(0.0, 1.0);
                 nv.center_uy = cy.clamp(0.0, 1.0);
@@ -603,6 +673,91 @@ fn app() -> Html {
             if !fit { v.zoom = factor.clamp(0.25, 6.0); }
             view_state.set(v);
         })
+    };
+
+    // Precompute activations grid Html (avoids let-statements inside html! macro)
+    let activations_grid: Html = {
+        let curr_res = *resolution;
+        let primes = primes_including_one(curr_res as usize);
+        let grid_css = "display:grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap:8px;";
+        let mut cells: Vec<Html> = Vec::new();
+        for i in 0..primes.len() {
+            let idx1 = i + 1;
+            let prime = primes[i];
+            let a_state = activations.clone();
+            let m_state = muted.clone();
+            let refresh = refresh.clone();
+            let is_muted = (*m_state)[i];
+            let val_display = format!("{:.3}", (*a_state)[i]);
+            let cell_style = if is_muted { "opacity:0.6;" } else { "" };
+            cells.push(html!{
+                <div role="gridcell" aria-label={format!("Activation cell {} prime {}", idx1, prime)} style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}>
+                    <div style="display:flex; justify-content:space-between; color:#aaa; font-size:12px;">
+                        <span>{format!("#{}", idx1)}</span>
+                        <span>{format!("prime={} ", prime)}</span>
+                    </div>
+                    <div style="display:flex; gap:8px; margin-top:6px; align-items:stretch;">
+                        <input aria-label={format!("Activation value {} prime {}", idx1, prime)} type="text" value={val_display.clone()} oninput={{
+                            let a_state = a_state.clone(); let refresh = refresh.clone(); let i = i; Callback::from(move |e: InputEvent| {
+                                let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                                if let Ok(v) = input.value().parse::<f32>() {
+                                    if v.is_finite() && v >= 0.0 {
+                                        let mut a = (*a_state).clone(); a[i] = v; a_state.set(a);
+                                        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                            let _ = storage.set_item("pfse:activations", &serde_json::to_string(&*a_state).unwrap_or_default());
+                                        }
+                                        refresh.emit(());
+                                    }
+                                }
+                            })
+                        }} style="flex:1; min-width:0;" />
+                        <div style="display:flex; flex-direction:column; gap:4px;">
+                            <button aria-label={format!("Increase {}", idx1)} onclick={{
+                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |e: MouseEvent| {
+                                    let mut step = 0.1; if e.shift_key() { step=1.0; } if e.ctrl_key() { step=0.01; }
+                                    let mut a = (*a_state).clone(); a[i] = (a[i] + step).max(0.0); a_state.set(a.clone());
+                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
+                                    }
+                                    refresh.emit(());
+                                })
+                            }}>{"+"}</button>
+                            <button aria-label={format!("Decrease {}", idx1)} onclick={{
+                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |e: MouseEvent| {
+                                    let mut step = 0.1; if e.shift_key() { step=1.0; } if e.ctrl_key() { step=0.01; }
+                                    let mut a = (*a_state).clone(); a[i] = (a[i] - step).max(0.0); a_state.set(a.clone());
+                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
+                                    }
+                                    refresh.emit(());
+                                })
+                            }}>{"-"}</button>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:4px;">
+                            <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
+                                let m_state = m_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
+                                    let mut m = (*m_state).clone(); m[i] = !m[i]; m_state.set(m.clone());
+                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                        let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m).unwrap_or_default());
+                                    }
+                                    refresh.emit(());
+                                })
+                            }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>
+                            <button aria-label={format!("Clear {}", idx1)} onclick={{
+                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
+                                    let mut a = (*a_state).clone(); a[i] = 0.0; a_state.set(a.clone());
+                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
+                                    }
+                                    refresh.emit(());
+                                })
+                            }}>{"Clear"}</button>
+                        </div>
+                    </div>
+                </div>
+            });
+        }
+        html!{<div role="grid" style={grid_css}>{ for cells }</div>}
     };
 
     html! {
@@ -712,8 +867,8 @@ fn app() -> Html {
                             preset.set(PfSynthPreset {
                                 label: Some("Untitled".into()),
                                 activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
-                                evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-                                yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+                                evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
+                                yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
                                 resolution: std::num::NonZeroU32::new(1).unwrap(),
                                 expected_l_len: 8,
                                 version: 1,
@@ -756,7 +911,43 @@ fn app() -> Html {
                 </span>
 
                 <div style="margin-top:12px; padding:8px; border:1px solid #222; background:#0a0a0a;">
-                    <div style="margin-bottom:6px; color:#bbb;">{"Activation (edit)"}</div>
+                    <div style="margin-bottom:6px; color:#bbb;">{"Activations (float)"}</div>
+                    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+                        <label for="res_sel">{"Resolution: "}</label>
+                        <select id="res_sel" onchange={{
+                            let resolution = resolution.clone();
+                            let activations = activations.clone();
+                            let muted = muted.clone();
+                            let refresh = refresh.clone();
+                            Callback::from(move |e: Event| {
+                                let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                let val = input.value();
+                                let n = val.parse::<u32>().unwrap_or(12);
+                                resolution.set(n);
+                                let new_n = n as usize;
+                                // resize activations and muted vectors deterministically
+                                let mut a = (*activations).clone(); a.resize(new_n, 0.0);
+                                let mut m = (*muted).clone(); m.resize(new_n, false);
+                                // persist before moving into state setters
+                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
+                                    let _ = storage.set_item("pfse:resolution", &n.to_string());
+                                    let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a.clone()).unwrap_or_default());
+                                    let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m.clone()).unwrap_or_default());
+                                }
+                                // If shrinking, truncation already handled by resize
+                                activations.set(a);
+                                muted.set(m);
+                                refresh.emit(());
+                            })
+                        }}>
+                            { for [4u32,12,18,32,50,100].into_iter().map(|v| {
+                                let sel = *resolution == v;
+                                html!{<option value={v.to_string()} selected={sel}>{v}</option>}
+                            }) }
+                        </select>
+                    </div>
+
+                    { activations_grid.clone() }
                     {
                         match &*preset {
                             p if matches!(p.activation, pf_synth_shared::Activation::Binary { .. }) => {
@@ -1081,8 +1272,8 @@ fn app() -> Html {
             <div class="preview" ref={container_ref.clone()} tabindex=0 aria-label="Preview image viewport"
                 onmousedown={{ let f = focus_preview.clone(); let h = on_mouse_down.clone(); Callback::from(move |e: MouseEvent| { f.emit(()); h.emit(e); }) }}
                 onmousemove={on_mouse_move} onmouseup={on_mouse_up} onwheel={on_wheel} ondblclick={on_double_click}
-                style={format!("width:1400px; height:1400px; overflow:auto; border:1px solid #333; background:#000; cursor:{}; outline:none;", if *dragging.borrow() || *space_down { "grabbing" } else { "grab" })}>
-                <div ref={content_ref.clone()} style="position:relative; width:1400px; height:1400px; display:flex; align-items:center; justify-content:center;">
+                style={format!("width:100%; height:100%; overflow:auto; border:1px solid #333; background:#000; cursor:{}; outline:none;", if *dragging.borrow() || *space_down { "grabbing" } else { "grab" })}>
+                <div ref={content_ref.clone()} style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
                     {
                         if let Some(url) = &*object_url {
                             html! { <img src={url.clone()} alt="render" style="width:100%; height:100%; image-rendering: crisp-edges;"/ > }
