@@ -98,20 +98,12 @@ async fn internal_error_includes_trace_id_and_cors() {
         bind_addr: "127.0.0.1:0".into(),
     };
     let app = build_app(&cfg);
-    let req = axum::http::Request::builder()
-        .uri("/test/force_error")
-        .header("Origin", "http://foo")
-        .body(axum::body::Body::empty())
-        .unwrap();
+    let req = axum::http::Request::builder().uri("/test/force_error").header("Origin", "http://foo").body(axum::body::Body::empty()).unwrap();
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     // CORS any should include ACAO: * when request has Origin header; we simulate with one
     let app = build_app(&cfg);
-    let req = axum::http::Request::builder()
-        .uri("/test/force_error")
-        .header("Origin", "http://foo")
-        .body(axum::body::Body::empty())
-        .unwrap();
+    let req = axum::http::Request::builder().uri("/test/force_error").header("Origin", "http://foo").body(axum::body::Body::empty()).unwrap();
     let resp = app.oneshot(req).await.unwrap();
     let bytes = to_bytes(resp.into_body(), 8 * 1024).await.unwrap();
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();

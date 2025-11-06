@@ -44,5 +44,15 @@ Getting started
 - Backend: see pf_synth_preset_editor_spec.md → API & config (DATA_DIR, INDEX_NAME, RENDER_TMP_DIR).
 - Frontend: Yew + Trunk; use split layout, call POST /api/render for preview.
 
+Local dev quickstart
+- In one terminal: run the backend
+	- cargo run -p pf-synth-backend
+- In another terminal: serve the frontend (Trunk injects the wasm app and proxies /api/* to the backend per Trunk.toml)
+	- trunk serve
+- Open http://127.0.0.1:8081 and try:
+	- New → tweak activation length and toggles → Render → Download PNG
+	- Save with a name → it appears in the Presets dropdown
+	- Delete, Reset, Rename, Export SDIF, Import SDIF as needed
+
 LLM hint
 - For full context, read pf_synth_preset_editor_spec.md first, then the frontend spec, then USER_STORIES.md.

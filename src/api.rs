@@ -16,13 +16,17 @@ pub struct PresetIndexList {
 
 pub async fn list_presets() -> Result<PresetIndexList, String> {
     let resp = Request::get("/api/presets").send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.json::<PresetIndexList>().await.map_err(|e| e.to_string())
 }
 
 pub async fn get_preset(hash: &str) -> Result<PfSynthPreset, String> {
     let resp = Request::get(&format!("/api/presets/{}", hash)).send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.json::<PfSynthPreset>().await.map_err(|e| e.to_string())
 }
 
@@ -43,14 +47,20 @@ pub async fn post_preset(preset: &PfSynthPreset, name: &str) -> Result<PostPrese
     let resp = Request::post("/api/presets")
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&body).map_err(|e| e.to_string())?)
-        .send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.json::<PostPresetResp>().await.map_err(|e| e.to_string())
 }
 
 pub async fn delete_preset(hash: &str) -> Result<(), String> {
     let resp = Request::delete(&format!("/api/presets/{}", hash)).send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     Ok(())
 }
 
@@ -66,8 +76,12 @@ pub async fn rename_preset(from: &str, to: &str, fail_on_conflict: bool) -> Resu
     let resp = Request::post(url)
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&body).map_err(|e| e.to_string())?)
-        .send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     Ok(())
 }
 
@@ -76,22 +90,28 @@ pub async fn render_png(preset: &PfSynthPreset, size: RenderSize, include_label:
     let resp = Request::post("/api/render")
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
-        .send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.binary().await.map_err(|e| format!("binary: {:?}", e))
 }
 
 pub async fn export_sdif(hash: &str) -> Result<Vec<u8>, String> {
     let resp = Request::get(&format!("/api/presets/{}/sdif", hash)).send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.binary().await.map_err(|e| format!("binary: {:?}", e))
 }
 
 pub async fn import_sdif(bytes: Vec<u8>) -> Result<PfSynthPreset, String> {
-    let resp = Request::post("/api/presets/import/sdif")
-        .header("Content-Type", "application/octet-stream")
-        .body(bytes)
-        .send().await.map_err(|e| e.to_string())?;
-    if !resp.ok() { return Err(format!("status {}", resp.status())); }
+    let resp =
+        Request::post("/api/presets/import/sdif").header("Content-Type", "application/octet-stream").body(bytes).send().await.map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
     resp.json::<PfSynthPreset>().await.map_err(|e| e.to_string())
 }

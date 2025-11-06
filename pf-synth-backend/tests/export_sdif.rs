@@ -1,5 +1,8 @@
 use pf_synth_backend::{build_app, config::Config};
-use axum::{body::Body, http::{Request, StatusCode}};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
 use tower::ServiceExt;
 use http_body_util::BodyExt;
 use pf_synth_shared::{PfSynthPreset, Activation, Pair};

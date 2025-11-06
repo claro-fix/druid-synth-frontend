@@ -22,7 +22,12 @@ pub enum ApiError {
 }
 
 #[derive(Serialize)]
-struct ErrorBody<'a> { code: &'a str, message: Cow<'a, str>, #[serde(skip_serializing_if = "Option::is_none")] trace_id: Option<Cow<'a, str>> }
+struct ErrorBody<'a> {
+    code: &'a str,
+    message: Cow<'a, str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trace_id: Option<Cow<'a, str>>,
+}
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
@@ -34,7 +39,11 @@ impl IntoResponse for ApiError {
                     Some(ref d) => error!(%trace, detail=%d, "internal error"),
                     None => error!(%trace, "internal error"),
                 }
-                (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(ErrorBody { code: "internal", message: Cow::Borrowed("internal error"), trace_id: Some(Cow::Owned(trace)) })).into_response()
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    axum::Json(ErrorBody { code: "internal", message: Cow::Borrowed("internal error"), trace_id: Some(Cow::Owned(trace)) }),
+                )
+                    .into_response()
             }
             ApiError::NotFound { code, message } => (StatusCode::NOT_FOUND, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
             ApiError::Invalid { code, message } => (StatusCode::BAD_REQUEST, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),

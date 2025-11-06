@@ -1,10 +1,15 @@
 pub mod config;
 pub mod errors;
+pub mod middleware;
 pub mod routes;
 pub mod storage;
-pub mod middleware;
 
-use axum::{ Router, routing::get, extract::{Path, State}, Json };
+use axum::{
+    Router,
+    routing::get,
+    extract::{Path, State},
+    Json,
+};
 use axum::routing::post;
 use axum::body::Bytes;
 use axum::response::IntoResponse;
@@ -34,17 +39,9 @@ pub fn build_app(cfg: &config::Config) -> Router {
     // CORS from config: "*" => any, else comma-separated list of origins
     let cors = match cfg.allow_origin.as_deref() {
         None => CorsLayer::very_permissive(),
-        Some("*") => CorsLayer::new()
-            .allow_methods(Any)
-            .allow_headers(Any)
-            .allow_origin(Any),
+        Some("*") => CorsLayer::new().allow_methods(Any).allow_headers(Any).allow_origin(Any),
         Some(list) => {
-            let origins: Vec<_> = list
-                .split(',')
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .filter_map(|s| s.parse().ok())
-                .collect();
+            let origins: Vec<_> = list.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).filter_map(|s| s.parse().ok()).collect();
             let allow = AllowOrigin::list(origins);
             CorsLayer::new().allow_methods(Any).allow_headers(Any).allow_origin(allow)
         }
@@ -54,16 +51,17 @@ pub fn build_app(cfg: &config::Config) -> Router {
 
     let router = Router::new()
         .route("/health", get(health))
-    .route("/api/presets", get(get_list).post(post_preset))
-    .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
-    .route("/api/presets/:hash/sdif", get(export_preset_sdif))
-    .route("/api/render", post(render_png))
-    .route("/api/presets/import/sdif", post(import_preset_sdif))
-    .route("/api/presets/by-name/:name", axum::routing::delete(delete_by_name))
-    .route("/api/presets/rename", axum::routing::post(rename_preset_route))
+        .route("/api/health", get(health))
+        .route("/api/presets", get(get_list).post(post_preset))
+        .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
+        .route("/api/presets/:hash/sdif", get(export_preset_sdif))
+        .route("/api/render", post(render_png))
+        .route("/api/presets/import/sdif", post(import_preset_sdif))
+        .route("/api/presets/by-name/:name", axum::routing::delete(delete_by_name))
+        .route("/api/presets/rename", axum::routing::post(rename_preset_route))
         .with_state(state)
-    .layer(TraceLayer::new_for_http())
-    .layer(ax_mw::from_fn(middleware::set_trace_id))
+        .layer(TraceLayer::new_for_http())
+        .layer(ax_mw::from_fn(middleware::set_trace_id))
         .layer(cors);
 
     #[cfg(debug_assertions)]
@@ -74,7 +72,11 @@ pub fn build_app(cfg: &config::Config) -> Router {
 }
 
 #[derive(serde::Deserialize)]
-struct ListQuery { filter: Option<String>, offset: Option<usize>, limit: Option<usize> }
+struct ListQuery {
+    filter: Option<String>,
+    offset: Option<usize>,
+    limit: Option<usize>,
+}
 
 async fn get_list(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<ListQuery>) -> Result<Json<PresetsList>, ApiError> {
     let mut out = list_presets(&state.cfg).internal_ctx("list_presets")?;
@@ -94,8 +96,10 @@ async fn get_preset(State(state): State<AppState>, Path(hash): Path<String>) -> 
     match read_preset(&state.cfg, &hash) {
         Ok(p) => Ok(Json(p)),
         Err(StorageError::NotFound) => Err(ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() }),
-    Err(e @ StorageError::PresetCorrupt(_)) | Err(e @ StorageError::Io(_)) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
-    Err(e) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
+        Err(e @ StorageError::PresetCorrupt(_)) | Err(e @ StorageError::Io(_)) => {
+            Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) })
+        }
+        Err(e) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
     }
 }
 
@@ -120,10 +124,17 @@ async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<Stri
             let mut is_prime = true;
             let limit = (candidate as f64).sqrt() as u64;
             for &p in &primes {
-                if p > limit { break; }
-                if candidate % p == 0 { is_prime = false; break; }
+                if p > limit {
+                    break;
+                }
+                if candidate % p == 0 {
+                    is_prime = false;
+                    break;
+                }
             }
-            if is_prime { primes.push(candidate); }
+            if is_prime {
+                primes.push(candidate);
+            }
             candidate += 1;
         }
         primes
@@ -134,7 +145,9 @@ async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<Stri
         pf_synth_shared::Activation::Binary { v } => {
             for (i, &on) in v.iter().enumerate() {
                 if on {
-                    let p = *primes.get(i).ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
+                    let p = *primes
+                        .get(i)
+                        .ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
                     components.push(PrimePowerComponent { prime: p, exponent: 1, activation: 1.0 });
                 }
             }
@@ -142,7 +155,9 @@ async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<Stri
         pf_synth_shared::Activation::Counts { v } => {
             for (i, &count) in v.iter().enumerate() {
                 if count > 0 {
-                    let p = *primes.get(i).ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
+                    let p = *primes
+                        .get(i)
+                        .ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
                     components.push(PrimePowerComponent { prime: p, exponent: count as i32, activation: 1.0 });
                 }
             }
@@ -152,8 +167,7 @@ async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<Stri
     // Write to an in-memory buffer
     let mut buf = Vec::new();
     let header = SdifHeader { special_frame_size: 8, spec_version: 3 };
-    write_preset_single_frame(&mut buf, &header, 1, &components)
-        .map_err(|e| ApiError::Internal { detail: Some(format!("sdif write failed: {}", e)) })?;
+    write_preset_single_frame(&mut buf, &header, 1, &components).map_err(|e| ApiError::Internal { detail: Some(format!("sdif write failed: {}", e)) })?;
 
     // Respond with application/octet-stream (or application/sdif)
     let resp = axum::http::Response::builder()
@@ -183,26 +197,45 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
 
     // Helpers
     fn approx_integer(x: f64, eps: f64) -> Option<u128> {
-        if !x.is_finite() { return None; }
+        if !x.is_finite() {
+            return None;
+        }
         let r = x.round();
-        if (x - r).abs() <= eps && r >= 0.0 { Some(r as u128) } else { None }
+        if (x - r).abs() <= eps && r >= 0.0 {
+            Some(r as u128)
+        } else {
+            None
+        }
     }
     fn first_prime_factor(mut n: u128) -> Option<u128> {
-        if n % 2 == 0 { return Some(2); }
+        if n % 2 == 0 {
+            return Some(2);
+        }
         let mut f: u128 = 3;
         while f * f <= n {
-            if n % f == 0 { return Some(f); }
+            if n % f == 0 {
+                return Some(f);
+            }
             f += 2;
         }
         None
     }
     fn prime_power(n: u128) -> Option<(u128, u32)> {
-        if n < 2 { return None; }
+        if n < 2 {
+            return None;
+        }
         if let Some(p) = first_prime_factor(n) {
             let mut m = n;
             let mut k: u32 = 0;
-            while m % p == 0 { m /= p; k += 1; }
-            if m == 1 { Some((p, k)) } else { None }
+            while m % p == 0 {
+                m /= p;
+                k += 1;
+            }
+            if m == 1 {
+                Some((p, k))
+            } else {
+                None
+            }
         } else {
             // n is prime
             Some((n, 1))
@@ -215,10 +248,17 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
             let mut is_p = true;
             let cap = (cand as f64).sqrt() as u64;
             for &p in &primes {
-                if p > cap { break; }
-                if cand % p == 0 { is_p = false; break; }
+                if p > cap {
+                    break;
+                }
+                if cand % p == 0 {
+                    is_p = false;
+                    break;
+                }
             }
-            if is_p { primes.push(cand); }
+            if is_p {
+                primes.push(cand);
+            }
             cand += 1;
         }
         primes
@@ -233,12 +273,23 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
     let mut need_counts = false;
     for part in &ev.partials {
         if part.freq < 0.0 {
-            return Err(ApiError::Invalid { code: "negative_exponent_unsupported".into(), message: "negative frequency encodes negative exponent which is not supported by the current preset model".into() });
+            return Err(ApiError::Invalid {
+                code: "negative_exponent_unsupported".into(),
+                message: "negative frequency encodes negative exponent which is not supported by the current preset model".into(),
+            });
         }
-        let v = approx_integer(part.freq.abs(), eps).ok_or_else(|| ApiError::Invalid { code: "freq_not_integer".into(), message: format!("frequency {} not within tolerance of integer", part.freq).into() })?;
-        if v < 2 { return Err(ApiError::Invalid { code: "freq_too_small".into(), message: "frequency must round to integer >= 2".into() }); }
-        let (_p, k) = prime_power(v).ok_or_else(|| ApiError::Invalid { code: "not_prime_power".into(), message: format!("{} is not a pure prime power", v).into() })?;
-        if k > 1 { need_counts = true; }
+        let v = approx_integer(part.freq.abs(), eps).ok_or_else(|| ApiError::Invalid {
+            code: "freq_not_integer".into(),
+            message: format!("frequency {} not within tolerance of integer", part.freq).into(),
+        })?;
+        if v < 2 {
+            return Err(ApiError::Invalid { code: "freq_too_small".into(), message: "frequency must round to integer >= 2".into() });
+        }
+        let (_p, k) =
+            prime_power(v).ok_or_else(|| ApiError::Invalid { code: "not_prime_power".into(), message: format!("{} is not a pure prime power", v).into() })?;
+        if k > 1 {
+            need_counts = true;
+        }
         if !part.amp.is_finite() || part.amp < 0.0 {
             return Err(ApiError::Invalid { code: "invalid_amplitude".into(), message: "amplitude must be finite and >= 0".into() });
         }
@@ -254,12 +305,17 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
             let (p, k) = prime_power(v).unwrap();
             let p_u64 = p as u64;
             let idx = prime_index_of(p_u64);
-            if idx == 0 { return Err(ApiError::Invalid { code: "prime_index_error".into(), message: format!("failed to compute prime index for {}", p_u64).into() }); }
+            if idx == 0 {
+                return Err(ApiError::Invalid { code: "prime_index_error".into(), message: format!("failed to compute prime index for {}", p_u64).into() });
+            }
             max_index = max_index.max(idx);
             tmp.push((idx, k));
         }
         let mut counts = vec![0u32; max_index];
-        for (idx, k) in tmp { let e = &mut counts[idx - 1]; *e = (*e).max(k); }
+        for (idx, k) in tmp {
+            let e = &mut counts[idx - 1];
+            *e = (*e).max(k);
+        }
         let preset = PfSynthPreset {
             label: None,
             activation: pf_synth_shared::Activation::Counts { v: counts },
@@ -278,12 +334,16 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
             let v = approx_integer(part.freq.abs(), eps).unwrap();
             let (p, _k) = prime_power(v).unwrap();
             let idx = prime_index_of(p as u64);
-            if idx == 0 { return Err(ApiError::Invalid { code: "prime_index_error".into(), message: "failed to compute prime index".into() }); }
+            if idx == 0 {
+                return Err(ApiError::Invalid { code: "prime_index_error".into(), message: "failed to compute prime index".into() });
+            }
             max_index = max_index.max(idx);
             indices.push(idx);
         }
         let mut binary = vec![false; max_index];
-        for idx in indices { binary[idx - 1] = true; }
+        for idx in indices {
+            binary[idx - 1] = true;
+        }
         let preset = PfSynthPreset {
             label: None,
             activation: pf_synth_shared::Activation::Binary { v: binary },
@@ -298,8 +358,12 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
 }
 
 #[derive(serde::Deserialize, Debug, Clone, Copy)]
-#[serde(rename_all = "lowercase")] 
-enum RenderSize { Small, Medium, Large }
+#[serde(rename_all = "lowercase")]
+enum RenderSize {
+    Small,
+    Medium,
+    Large,
+}
 
 impl RenderSize {
     fn dims(self) -> (usize, usize) {
@@ -315,10 +379,13 @@ impl RenderSize {
 struct RenderBody {
     preset: PfSynthPreset,
     size: RenderSize,
-    #[serde(default = "default_true")] include_label: bool,
+    #[serde(default = "default_true")]
+    include_label: bool,
 }
 
-fn default_true() -> bool { true }
+fn default_true() -> bool {
+    true
+}
 
 /// Render a PNG image from a full preset payload (no persistence required).
 async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {
@@ -368,11 +435,13 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
             }
             let tbl = TABLE.unwrap();
             let mut c = 0xFFFF_FFFFu32;
-            for &b in bytes { c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8); }
+            for &b in bytes {
+                c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+            }
             !c
         }
     }
-    fn write_chunk(dst: &mut Vec<u8>, name: &[u8;4], data: &[u8]) {
+    fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
         dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
         dst.extend_from_slice(name);
         dst.extend_from_slice(data);
@@ -399,11 +468,15 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
     // IDAT: store uncompressed zlib with Adler32 to avoid heavy deps.
     // zlib header CMF/FLG (CM=8, CINFO=7 => 32K window; FLG computed for mod 31)
     let mut z = Vec::new();
-    z.push(0x78); z.push(0x01); // low compression
-    // Build raw scanlines with filter 0
+    z.push(0x78);
+    z.push(0x01); // low compression
+                  // Build raw scanlines with filter 0
     let stride = w * 4;
     let mut raw = Vec::with_capacity(h * (1 + stride));
-    for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y*stride..(y+1)*stride]); }
+    for y in 0..h {
+        raw.push(0);
+        raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
+    }
     // Write as multiple uncompressed DEFLATE blocks of up to 65535 bytes each.
     // For each block: 1 byte header (BFINAL/BTYPE), LEN (2 bytes LE), NLEN (2 bytes LE), then data.
     let mut offset = 0usize;
@@ -420,8 +493,12 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
         offset += this_len;
     }
     // Adler-32
-    let mut s1: u32 = 1; let mut s2: u32 = 0;
-    for &b in &raw { s1 = (s1 + b as u32) % 65521; s2 = (s2 + s1) % 65521; }
+    let mut s1: u32 = 1;
+    let mut s2: u32 = 0;
+    for &b in &raw {
+        s1 = (s1 + b as u32) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
     let adler = (s2 << 16) | s1;
     z.extend_from_slice(&adler.to_be_bytes());
     write_chunk(&mut png_bytes, b"IDAT", &z);
@@ -476,9 +553,16 @@ async fn delete_by_name(State(state): State<AppState>, Path(name): Path<String>)
 }
 
 #[derive(serde::Deserialize)]
-struct RenameBody { from: String, to: String }
+struct RenameBody {
+    from: String,
+    to: String,
+}
 
-async fn rename_preset_route(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>, Json(body): Json<RenameBody>) -> Result<Json<serde_json::Value>, ApiError> {
+async fn rename_preset_route(
+    State(state): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    Json(body): Json<RenameBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     let fail_on_conflict = q.get("fail_on_conflict").map(|v| v == "1").unwrap_or(false);
     match rename_preset(&state.cfg, &body.from, &body.to, fail_on_conflict) {
         Ok(()) => Ok(Json(serde_json::json!({"ok": true}))),

@@ -1,7 +1,11 @@
 use crate::config::Config;
 use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -160,10 +164,14 @@ pub fn delete_name_mapping(cfg: &Config, name: &str) -> Result<bool, StorageErro
 
 pub fn rename_preset(cfg: &Config, from: &str, to: &str, fail_on_conflict: bool) -> Result<(), StorageError> {
     let mut idx = Index::load(cfg)?;
-    let Some(hash) = idx.nameToHash.get(from).cloned() else { return Err(StorageError::NotFound); };
+    let Some(hash) = idx.nameToHash.get(from).cloned() else {
+        return Err(StorageError::NotFound);
+    };
     if let Some(existing) = idx.nameToHash.get(to) {
         if existing != &hash {
-            if fail_on_conflict { return Err(StorageError::NameConflict); }
+            if fail_on_conflict {
+                return Err(StorageError::NameConflict);
+            }
             // else suffix the target name
             let ts = chrono::Local::now().format("-%Y%m%d-%H%M%S");
             let suffixed = format!("{}{}", to, ts);

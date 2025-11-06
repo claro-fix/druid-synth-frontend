@@ -24,11 +24,7 @@ pub struct CacheKey {
     pub include_label: bool,
 }
 
-pub fn derive_cache_key(
-    preset: &PfSynthPreset,
-    size: RenderSize,
-    include_label: bool,
-) -> Result<CacheKey, String> {
+pub fn derive_cache_key(preset: &PfSynthPreset, size: RenderSize, include_label: bool) -> Result<CacheKey, String> {
     let hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
     Ok(CacheKey { hash, size: size.as_str(), include_label })
 }
@@ -37,11 +33,7 @@ pub fn render_filename(preset_name: &str, hash: &str, size: RenderSize) -> Strin
     format!("{}-{}-{}.png", preset_name, hash, size.as_str())
 }
 
-pub fn render_request_payload(
-    preset: &PfSynthPreset,
-    size: RenderSize,
-    include_label: bool,
-) -> serde_json::Value {
+pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool) -> serde_json::Value {
     serde_json::json!({
         "preset": preset,
         "size": size.as_str(),

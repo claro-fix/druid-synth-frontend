@@ -86,15 +86,16 @@ fn app() -> Html {
                     match render_png(&preset, size_val, include_label_val).await {
                         Ok(b) => break Ok(b),
                         Err(e) => {
-                            if attempt >= 2 { break Err(e); }
+                            if attempt >= 2 {
+                                break Err(e);
+                            }
                             let delay = next_delay_ms(attempt);
                             attempt += 1;
                             gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
                         }
                     }
                 };
-                match bytes
-                {
+                match bytes {
                     Ok(bytes) => {
                         log("App: render_png ok");
                         // Create Blob and Object URL
@@ -125,7 +126,7 @@ fn app() -> Html {
                 match list_presets().await {
                     Ok(list) => {
                         let mut entries: Vec<(String, String)> = list.entries.into_iter().map(|e| (e.name, e.hash)).collect();
-                        entries.sort_by(|a,b| a.0.cmp(&b.0));
+                        entries.sort_by(|a, b| a.0.cmp(&b.0));
                         preset_list_set.set(entries);
                     }
                     Err(_e) => {}
@@ -148,11 +149,7 @@ fn app() -> Html {
                 let hash = pf_synth_shared::canonical_hash_hex(&p).unwrap_or_else(|_| "hash".into());
                 let filename = render_filename(&name, &hash, *size);
                 let document = web_sys::window().unwrap().document().unwrap();
-                let a = document
-                    .create_element("a")
-                    .unwrap()
-                    .dyn_into::<HtmlAnchorElement>()
-                    .unwrap();
+                let a = document.create_element("a").unwrap().dyn_into::<HtmlAnchorElement>().unwrap();
                 a.set_href(&url);
                 a.set_download(&filename);
                 a.click();
@@ -453,6 +450,80 @@ fn app() -> Html {
                             _ => html!{}
                         }
                     }
+                </div>
+
+                <div style="margin-top:12px; padding:8px; border:1px solid #222; background:#0a0a0a;">
+                    <div style="margin-bottom:6px; color:#bbb;">{"Evolution / Yarn"}</div>
+                    <div style="display:flex; gap:16px; flex-wrap:wrap;">
+                        <label>{"Eα: "}
+                            <input type="range" min="0" max="1" step="0.001"
+                                value={format!("{:.3}", (*preset).evolution.alpha)}
+                                oninput={{
+                                    let preset = preset.clone();
+                                    let refresh = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = input.value().parse::<f32>() {
+                                            let mut p = (*preset).clone();
+                                            p.evolution.alpha = v.clamp(0.0, 1.0);
+                                            preset.set(p);
+                                            refresh.emit(());
+                                        }
+                                    })
+                                }} />
+                        </label>
+                        <label>{"Eβ: "}
+                            <input type="range" min="0" max="1" step="0.001"
+                                value={format!("{:.3}", (*preset).evolution.beta)}
+                                oninput={{
+                                    let preset = preset.clone();
+                                    let refresh = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = input.value().parse::<f32>() {
+                                            let mut p = (*preset).clone();
+                                            p.evolution.beta = v.clamp(0.0, 1.0);
+                                            preset.set(p);
+                                            refresh.emit(());
+                                        }
+                                    })
+                                }} />
+                        </label>
+                        <label>{"Yα: "}
+                            <input type="range" min="0" max="1" step="0.001"
+                                value={format!("{:.3}", (*preset).yarn.alpha)}
+                                oninput={{
+                                    let preset = preset.clone();
+                                    let refresh = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = input.value().parse::<f32>() {
+                                            let mut p = (*preset).clone();
+                                            p.yarn.alpha = v.clamp(0.0, 1.0);
+                                            preset.set(p);
+                                            refresh.emit(());
+                                        }
+                                    })
+                                }} />
+                        </label>
+                        <label>{"Yβ: "}
+                            <input type="range" min="0" max="1" step="0.001"
+                                value={format!("{:.3}", (*preset).yarn.beta)}
+                                oninput={{
+                                    let preset = preset.clone();
+                                    let refresh = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = input.value().parse::<f32>() {
+                                            let mut p = (*preset).clone();
+                                            p.yarn.beta = v.clamp(0.0, 1.0);
+                                            preset.set(p);
+                                            refresh.emit(());
+                                        }
+                                    })
+                                }} />
+                        </label>
+                    </div>
                 </div>
 
                 <span style="margin-left:16px;">
