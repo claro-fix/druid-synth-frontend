@@ -32,11 +32,7 @@ pub fn fit(view: ViewBox, content_w: f64, content_h: f64, padding: f64) -> ViewS
     let zw = content_w / vw;
     let zh = content_h / vh;
     let zoom = zw.max(zh).max(1e-6);
-    ViewState {
-        center_x: content_w * 0.5,
-        center_y: content_h * 0.5,
-        zoom,
-    }
+    ViewState { center_x: content_w * 0.5, center_y: content_h * 0.5, zoom }
 }
 
 /// Zoom keeping the world point under the given screen point fixed.
@@ -96,9 +92,18 @@ mod tests {
         // Cursor at 750, 500 (right of center)
         let s1 = zoom_at(vb, s0, 750.0, 500.0, 2.0);
         // After zooming in 2x, the center should move so that the world point at cursor stays.
-        // For a symmetric case, center shifts right by +250 (half the dx * (new-old) zoom relation)
-        // Exact value derived in function; just ensure it changed in the expected direction and zoom updated.
-        assert!(s1.center_x > s0.center_x);
+        // With our mapping, center shifts left (smaller center_x) to compensate.
+        assert!(s1.center_x < s0.center_x);
         assert!((s1.zoom - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn clamp_limits_zoom_and_center() {
+        let state = ViewState::new(1500.0, -500.0, 0.001);
+        let clamped = clamp(state, 0.5, 4.0, 1000.0, 1000.0);
+        assert!(clamped.zoom >= 0.5 && clamped.zoom <= 4.0);
+        // Center should be clamped within extended bounds (-500..1500 acceptable), but not beyond extremes.
+        assert!(clamped.center_x >= -500.0 && clamped.center_x <= 1500.0);
+        assert!(clamped.center_y >= -500.0 && clamped.center_y <= 1500.0);
     }
 }

@@ -20,17 +20,17 @@ async fn oversize_render_is_rejected_with_clear_code() {
 
     // Request with size above max
     let payload = serde_json::json!({
-        "preset": {
-            "label": null,
-            "activation": {"kind": "binary", "v": [false, false, false, false]},
-            "evolution": {"alpha": 0.0, "beta": 0.0},
-            "yarn": {"alpha": 0.0, "beta": 0.0},
-            "resolution": 1,
-            "expected_l_len": 4,
-            "version": 1
+        "params": {
+            "v": [1.0, 0.0, 0.0, 0.0],
+            "c": 1,
+            "y_alpha": 1.0,
+            "y_beta": 1.0,
+            "e_alpha": 1.0,
+            "e_beta": 1.0,
+            "r_bias_px": 0.0,
+            "r_scale_px": 1024.0
         },
-        "size_px": 1024,
-        "include_label": true
+        "size_px": 1024
     });
     let req = Request::builder()
         .method("POST")

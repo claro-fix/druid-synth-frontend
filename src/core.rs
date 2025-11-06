@@ -1,4 +1,5 @@
-use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
+use pf_synth_shared::{canonical_hash_hex, PfSynthPreset, Activation};
+use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RenderSize {
@@ -21,14 +22,16 @@ impl RenderSize {
             RenderSize::Px5600 => 5600,
         }
     }
-    pub fn label(&self) -> &'static str { match self {
-        RenderSize::Px512 => "512",
-        RenderSize::Px700 => "700",
-        RenderSize::Px1400 => "1400",
-        RenderSize::Px2100 => "2100",
-        RenderSize::Px2800 => "2800",
-        RenderSize::Px5600 => "5600",
-    }}
+    pub fn label(&self) -> &'static str {
+        match self {
+            RenderSize::Px512 => "512",
+            RenderSize::Px700 => "700",
+            RenderSize::Px1400 => "1400",
+            RenderSize::Px2100 => "2100",
+            RenderSize::Px2800 => "2800",
+            RenderSize::Px5600 => "5600",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,12 +50,107 @@ pub fn render_filename(preset_name: &str, hash: &str, size: RenderSize) -> Strin
     format!("{}-{}-{}.png", preset_name, hash, size.pixels())
 }
 
-pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool) -> serde_json::Value {
-    serde_json::json!({
+// Legacy: preset-path payload (kept for compatibility in some calls)
+pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> serde_json::Value {
+    let mut obj = serde_json::json!({
         "preset": preset,
         "size_px": size.pixels(),
         "include_label": include_label,
+    });
+    if let Some(v) = v_values {
+        // Preserve exact floats including negatives; serialize as f32 numbers
+        let arr: Vec<serde_json::Value> =
+            v.iter().map(|&x| serde_json::Value::Number(serde_json::Number::from_f64(x as f64).unwrap_or(serde_json::Number::from(0)))).collect();
+        if let Some(m) = obj.as_object_mut() {
+            m.insert("v_values".into(), serde_json::Value::Array(arr));
+        }
+    }
+    obj
+}
+
+// New: params-path payload. Build PfSynthArgs-like object from V and size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Params {
+    pub v: Vec<f64>,
+    pub c: u32,
+    pub y_alpha: f64,
+    pub y_beta: f64,
+    pub e_alpha: f64,
+    pub e_beta: f64,
+    pub r_bias_px: f64,
+    pub r_scale_px: f64,
+}
+
+pub fn build_params_from_v(v_values: &[f32], size_px: u32) -> Params {
+    Params {
+        v: v_values.iter().map(|&x| x as f64).collect(),
+        // canonical defaults per SN PfSynthArgs::with_v
+        c: 1,
+        y_alpha: 1.0,
+        y_beta: 1.0,
+        e_alpha: 1.0,
+        e_beta: 1.0,
+        r_bias_px: 0.0,
+        r_scale_px: size_px as f64, // direct mapping as per policy
+    }
+}
+
+pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_json::Value {
+    serde_json::json!({
+        "params": {
+            "v": params.v,
+            "c": params.c,
+            "y_alpha": params.y_alpha,
+            "y_beta": params.y_beta,
+            "e_alpha": params.e_alpha,
+            "e_beta": params.e_beta,
+            "r_bias_px": params.r_bias_px,
+            "r_scale_px": params.r_scale_px,
+        },
+        "size_px": size_px
     })
+}
+
+/// Map float activations (including negatives) with muted flags into a boolean presence vector.
+/// Rule: presence = (not muted) && (value != 0.0). Trailing falses are trimmed for canonical form.
+pub fn map_activations_to_binary(values: &[f32], muted: &[bool]) -> Vec<bool> {
+    let n = values.len().min(muted.len());
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let v = values[i];
+        let m = muted[i];
+        out.push(!m && v != 0.0);
+    }
+    while out.last().copied() == Some(false) {
+        out.pop();
+    }
+    out
+}
+
+/// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
+pub fn preset_with_binary_activation(p: &PfSynthPreset, presence: Vec<bool>) -> PfSynthPreset {
+    let mut clone = p.clone();
+    clone.activation = Activation::Binary { v: presence.clone() };
+    clone.expected_l_len = presence.len();
+    clone
+}
+
+/// Compute a stable hash for the V values (exact f32 bit patterns).
+pub fn v_values_hash_hex(v: &[f32]) -> String {
+    // Encode as array of 8-char lowercase hex bit strings for determinism
+    let bit_hex: Vec<String> = v.iter().map(|&x| format!("{:08x}", x.to_bits())).collect();
+    let json = serde_json::Value::Array(bit_hex.into_iter().map(serde_json::Value::String).collect());
+    let mut hasher = Sha256::new();
+    hasher.update(serde_json::to_vec(&json).unwrap());
+    hex::encode(hasher.finalize())
+}
+
+/// Cache key that incorporates both the preset structural hash and the exact V values hash.
+pub fn derive_cache_key_with_v(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: &[f32]) -> Result<CacheKey, String> {
+    let p_hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
+    let v_hash = v_values_hash_hex(v_values);
+    let combined = format!("{}:{}", p_hash, v_hash);
+    Ok(CacheKey { hash: combined, size: size.pixels(), include_label })
 }
 
 // Viewport state for pan/zoom
@@ -121,7 +219,7 @@ mod tests {
     #[test]
     fn payload_shape() {
         let p = base_preset();
-        let v = render_request_payload(&p, RenderSize::Px512, true);
+        let v = render_request_payload(&p, RenderSize::Px512, true, None);
         let obj = v.as_object().unwrap();
         assert!(obj.contains_key("preset"));
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 512u64);
@@ -136,5 +234,50 @@ mod tests {
         assert_eq!(next_delay_ms(3), 4000);
         assert_eq!(next_delay_ms(4), 8000);
         assert_eq!(next_delay_ms(5), 8000);
+    }
+
+    #[test]
+    fn mapping_negative_and_zero_and_muted() {
+        let vals = vec![0.0, -1.0, 2.5, 0.0, -0.0];
+        let muted = vec![false, false, true, false, false];
+        let b = map_activations_to_binary(&vals, &muted);
+        // indices: 0=false (0.0), 1=true (-1.0), 2=false (muted), 3=false (0.0), 4=false (-0.0 equals 0.0)
+        assert_eq!(b, vec![false, true]); // trailing falses trimmed
+    }
+
+    #[test]
+    fn cache_key_changes_with_v_values() {
+        let p = base_preset();
+        let v1 = vec![0.0, -1.0, 0.0];
+        let v2 = vec![0.0, 2.0, 0.0]; // same presence, different magnitude/sign -> different key
+        let k1 = derive_cache_key_with_v(&p, RenderSize::Px700, true, &v1).unwrap();
+        let k2 = derive_cache_key_with_v(&p, RenderSize::Px700, true, &v2).unwrap();
+        assert_ne!(k1, k2);
+    }
+
+    #[test]
+    fn payload_includes_v_values_and_preserves_sign() {
+        let p = base_preset();
+        let vv = vec![0.0, -1.25, 3.5];
+        let val = render_request_payload(&p, RenderSize::Px512, false, Some(&vv));
+        let obj = val.as_object().unwrap();
+        let arr = obj.get("v_values").unwrap().as_array().unwrap();
+        assert_eq!(arr.len(), 3);
+        assert!(arr[1].as_f64().unwrap() < 0.0);
+        assert!(arr[2].as_f64().unwrap() > 3.0);
+    }
+
+    #[test]
+    fn params_payload_shape_and_scale_mapping() {
+        let vals = vec![0.0_f32, -1.0, 2.5];
+        let params = build_params_from_v(&vals, 1400);
+        assert_eq!(params.v, vec![0.0, -1.0, 2.5]);
+        assert_eq!(params.r_scale_px, 1400.0);
+        let json = render_request_params_payload(&params, 1400);
+        let obj = json.as_object().unwrap();
+        assert!(obj.get("include_label").is_none());
+        let p = obj.get("params").unwrap().as_object().unwrap();
+        assert_eq!(p.get("r_scale_px").unwrap().as_f64().unwrap(), 1400.0);
+        assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
     }
 }

@@ -1,19 +1,48 @@
 mod api;
+mod components;
 mod core;
-mod view;
 mod events;
 mod persistence;
 mod primes;
-mod components;
-use api::{render_png, list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
-use core::{derive_cache_key, render_filename, next_delay_ms, RenderSize, ViewState};
+mod render_orchestrator;
+mod view;
+use api::{list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
+use core::{render_filename, RenderSize, ViewState};
 use pf_synth_shared::PfSynthPreset;
 use wasm_bindgen::JsCast;
-use web_sys::{Blob, HtmlAnchorElement, Url, HtmlDivElement, HtmlImageElement, KeyboardEvent, WheelEvent, MouseEvent};
+use web_sys::{Blob, HtmlAnchorElement, Url, HtmlDivElement, KeyboardEvent, WheelEvent, MouseEvent};
 use yew::prelude::*;
 use wasm_bindgen::JsValue;
 use std::collections::{HashMap, VecDeque};
-use wasm_bindgen_futures::JsFuture;
+#[cfg(target_arch = "wasm32")]
+use crate::events::web::{wheel_payload, mouse_payload, key_payload};
+#[cfg(not(target_arch = "wasm32"))]
+mod event_shims {
+    use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
+    pub fn wheel_payload(e: &WheelEvent) -> crate::events::WheelPayload {
+        crate::events::WheelPayload { delta_y: e.delta_y(), ctrl: e.ctrl_key(), shift: e.shift_key(), alt: e.alt_key() }
+    }
+    pub fn mouse_payload(e: &MouseEvent) -> crate::events::MousePayload {
+        crate::events::MousePayload {
+            x: e.client_x() as f64,
+            y: e.client_y() as f64,
+            button: e.button(),
+            ctrl: e.ctrl_key(),
+            shift: e.shift_key(),
+            alt: e.alt_key(),
+        }
+    }
+    pub fn key_payload(e: &KeyboardEvent) -> crate::events::KeyPayload {
+        let mut ch = '\0';
+        if let Some(c) = e.key().chars().next() {
+            ch = c;
+        }
+        crate::events::KeyPayload { key: ch, ctrl: e.ctrl_key(), shift: e.shift_key(), alt: e.alt_key() }
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+use event_shims::{wheel_payload, mouse_payload, key_payload};
+use crate::view::{ViewBox, ViewState as VState, zoom_at as zoom_at_helper, clamp as clamp_helper};
 
 // Tiny LRU cache for object URLs (revokes on eviction)
 type CacheKeyT = (String, u32, bool);
@@ -126,10 +155,27 @@ fn app() -> Html {
         use_state(move || vec![format!("{:.3}", 0.0); n])
     };
 
-    // Orchestration state: debounce timer and monotonic request id for latest-wins
+    // Render orchestration state
+    let loading = use_state(|| false);
+    let error = use_state(|| None::<String>);
     let next_req_id = use_mut_ref(|| 0u64);
     let last_completed_id = use_mut_ref(|| 0u64);
     let debounce_handle = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
+    let refresh = crate::render_orchestrator::make_refresh(
+        preset.clone(),
+        size.clone(),
+        include_label.clone(),
+        cache.clone(),
+        object_url.clone(),
+        loading.clone(),
+        error.clone(),
+        img_decoding.clone(),
+        activations.clone(),
+        muted.clone(),
+        next_req_id.clone(),
+        last_completed_id.clone(),
+        debounce_handle.clone(),
+    );
 
     // Viewport refs and interaction state
     let container_ref = use_node_ref();
@@ -156,154 +202,46 @@ fn app() -> Html {
     let apply_view = {
         let container_ref = container_ref.clone();
         let content_ref = content_ref.clone();
-        let view = view.clone();
+        let view_state = view.clone();
         Callback::from(move |_| {
-            let Some(container) = container_ref.cast::<HtmlDivElement>() else { return; };
-            let Some(content) = content_ref.cast::<web_sys::HtmlElement>() else { return; };
-            let v = (*view).clone();
-            // derive viewport side from current container size (square viewport)
+            let Some(container) = container_ref.cast::<HtmlDivElement>() else {
+                return;
+            };
+            let Some(content) = content_ref.cast::<web_sys::HtmlElement>() else {
+                return;
+            };
+            let v = (*view_state).clone();
             let vw = container.client_width().max(1) as f32;
             let vh = container.client_height().max(1) as f32;
             let vp = vw.min(vh);
-            let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
-            let w = (v.render_px as f32) * zoom;
-            let h = (v.render_px as f32) * zoom;
-            content.style().set_property("width", &format!("{}px", w as i32)).ok();
-            content.style().set_property("height", &format!("{}px", h as i32)).ok();
-            // center to view.center_ux/uy
-            let mut sx = (v.center_ux * w - vw * 0.5).max(0.0).min((w - vw).max(0.0));
-            let mut sy = (v.center_uy * h - vh * 0.5).max(0.0).min((h - vh).max(0.0));
-            // Avoid NaN/infinite
-            if !sx.is_finite() { sx = 0.0; }
-            if !sy.is_finite() { sy = 0.0; }
+            let zoom = if v.fit {
+                if (v.render_px as f32) <= vp {
+                    1.0
+                } else {
+                    vp / (v.render_px as f32)
+                }
+            } else {
+                v.zoom
+            };
+            let side = (v.render_px as f32) * zoom;
+            content.style().set_property("width", &format!("{}px", side as i32)).ok();
+            content.style().set_property("height", &format!("{}px", side as i32)).ok();
+            // Use clamping helpers to ensure center bounds, then translate to scroll
+            let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+            let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, zoom as f64);
+            let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
+            let cx_px = clamped.center_x as f32; // world pixels
+            let cy_px = clamped.center_y as f32;
+            let mut sx = (cx_px * zoom - vw * 0.5).max(0.0).min((side - vw).max(0.0));
+            let mut sy = (cy_px * zoom - vh * 0.5).max(0.0).min((side - vh).max(0.0));
+            if !sx.is_finite() {
+                sx = 0.0;
+            }
+            if !sy.is_finite() {
+                sy = 0.0;
+            }
             container.set_scroll_left(sx as i32);
             container.set_scroll_top(sy as i32);
-        })
-    };
-
-    let refresh = {
-        let preset = preset.clone();
-        let size = size.clone();
-        let include_label = include_label.clone();
-        let cache = cache.clone();
-        let object_url = object_url.clone();
-        let loading = loading.clone();
-        let error = error.clone();
-        let next_req_id = next_req_id.clone();
-        let last_completed_id = last_completed_id.clone();
-        let debounce_handle = debounce_handle.clone();
-    let img_decode_flag = img_decoding.clone();
-        let activations = activations.clone();
-        let muted = muted.clone();
-        Callback::from(move |_| {
-            // Cancel previous debounce
-            if let Some(h) = debounce_handle.borrow_mut().take() { h.cancel(); }
-            // Schedule new debounce
-            let preset = (*preset).clone();
-            let size_val = (*size).clone();
-            let include_label_val = *include_label;
-            let cache = cache.clone();
-            let object_url = object_url.clone();
-            let loading = loading.clone();
-            let error = error.clone();
-            let next_req_id = next_req_id.clone();
-            let last_completed_id = last_completed_id.clone();
-            let img_decode_flag = img_decode_flag.clone();
-            let _effective_acts: Vec<f32> = {
-                let a = (*activations).clone();
-                let m = (*muted).clone();
-                a.into_iter().zip(m.into_iter()).map(|(x, mm)| if mm { 0.0 } else { x.max(0.0) }).collect()
-            };
-            let handle = gloo::timers::callback::Timeout::new(250, move || {
-                let req_id = {
-                    let id = *next_req_id.borrow();
-                    *next_req_id.borrow_mut() = id.wrapping_add(1);
-                    id
-                };
-                wasm_bindgen_futures::spawn_local(async move {
-                    loading.set(true);
-                    error.set(None);
-                    // Compute cache key
-                    let key = match derive_cache_key(&preset, size_val, include_label_val) {
-                        Ok(k) => (k.hash, k.size, k.include_label),
-                        Err(e) => {
-                            error.set(Some(format!("hash error: {}", e)));
-                            loading.set(false);
-                            return;
-                        }
-                    };
-                    if let Some(url) = cache.borrow_mut().get(&key).cloned() {
-                        log("App: cache hit");
-                        // Only set if still latest
-                        if req_id >= *last_completed_id.borrow() {
-                            object_url.set(Some(url));
-                            *last_completed_id.borrow_mut() = req_id;
-                        }
-                        loading.set(false);
-                        return;
-                    }
-
-                    // TODO: include effective_acts and resolution in payload when backend supports it
-                    // Call API with small retry (2 attempts)
-                    let mut attempt = 0u32;
-                    let bytes = loop {
-                        match render_png(&preset, size_val, include_label_val).await {
-                            Ok(b) => break Ok(b),
-                            Err(e) => {
-                                if attempt >= 2 {
-                                    break Err(e);
-                                }
-                                let delay = next_delay_ms(attempt);
-                                attempt += 1;
-                                gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
-                            }
-                        }
-                    };
-                    match bytes {
-                        Ok(bytes) => {
-                            // If stale, drop silently
-                            if req_id < *last_completed_id.borrow() { return; }
-                            log("App: render_png ok");
-                            let array = js_sys::Uint8Array::from(bytes.as_slice());
-                            let blob_parts = js_sys::Array::new();
-                            blob_parts.push(&array);
-                            let blob = Blob::new_with_u8_array_sequence(&blob_parts).unwrap();
-                            let url = Url::create_object_url_with_blob(&blob).unwrap();
-                            cache.borrow_mut().put(key, url.clone());
-                            // Decode before swap to avoid flicker
-                            img_decode_flag.set(true);
-                            let object_url = object_url.clone();
-                            let img_decode_flag2 = img_decode_flag.clone();
-                            wasm_bindgen_futures::spawn_local(async move {
-                                let image = HtmlImageElement::new().unwrap();
-                                image.set_src(&url);
-                                // decode() returns a Promise; await it and ignore failure
-                                let decoded = {
-                                    let p = image.decode();
-                                    JsFuture::from(p).await.is_ok()
-                                };
-                                if decoded {
-                                    object_url.set(Some(url));
-                                } else {
-                                    // fallback to immediate swap
-                                    object_url.set(Some(url));
-                                }
-                                img_decode_flag2.set(false);
-                            });
-                            *last_completed_id.borrow_mut() = req_id;
-                        }
-                        Err(e) => {
-                            // Only set the error if still the latest request
-                            if req_id >= *last_completed_id.borrow() {
-                                error.set(Some(format!("request error: {}", e)));
-                                *last_completed_id.borrow_mut() = req_id;
-                            }
-                        }
-                    }
-                    loading.set(false);
-                });
-            });
-            debounce_handle.borrow_mut().replace(handle);
         })
     };
 
@@ -331,33 +269,33 @@ fn app() -> Html {
                     Err(_e) => {}
                 }
                 // Load persisted view and size
-                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                    if let Ok(Some(json)) = storage.get_item("pfse:view") {
-                        if let Ok(v) = serde_json::from_str::<PersistedView>(&json) {
-                            // Clamp size to allowed set and limits
-                            let allowed = [512u32,700,1400,2100,2800,5600];
-                            let mut size_px = if allowed.contains(&v.size_px) { v.size_px } else { 1400 };
-                            if let Some(l) = &*limits_set {
-                                if size_px > l.max_render_px { size_px = l.max_render_px; }
+                if let Some(json) = crate::persistence::get_str(crate::persistence::keys::VIEW_STATE) {
+                    if let Ok(v) = serde_json::from_str::<PersistedView>(&json) {
+                        // Clamp size to allowed set and limits
+                        let allowed = [512u32, 700, 1400, 2100, 2800, 5600];
+                        let mut size_px = if allowed.contains(&v.size_px) { v.size_px } else { 1400 };
+                        if let Some(l) = &*limits_set {
+                            if size_px > l.max_render_px {
+                                size_px = l.max_render_px;
                             }
-                            let render_size = match size_px {
-                                512 => RenderSize::Px512,
-                                700 => RenderSize::Px700,
-                                1400 => RenderSize::Px1400,
-                                2100 => RenderSize::Px2100,
-                                2800 => RenderSize::Px2800,
-                                5600 => RenderSize::Px5600,
-                                _ => RenderSize::Px1400,
-                            };
-                            size_set.set(render_size);
-                            let mut vs = ViewState::new(render_size.pixels());
-                            vs.zoom = v.zoom;
-                            vs.center_ux = v.center_ux;
-                            vs.center_uy = v.center_uy;
-                            vs.fit = v.fit;
-                            vs.clamp();
-                            view_set.set(vs);
                         }
+                        let render_size = match size_px {
+                            512 => RenderSize::Px512,
+                            700 => RenderSize::Px700,
+                            1400 => RenderSize::Px1400,
+                            2100 => RenderSize::Px2100,
+                            2800 => RenderSize::Px2800,
+                            5600 => RenderSize::Px5600,
+                            _ => RenderSize::Px1400,
+                        };
+                        size_set.set(render_size);
+                        let mut vs = ViewState::new(render_size.pixels());
+                        vs.zoom = v.zoom;
+                        vs.center_ux = v.center_ux;
+                        vs.center_uy = v.center_uy;
+                        vs.fit = v.fit;
+                        vs.clamp();
+                        view_set.set(vs);
                     }
                 }
             });
@@ -370,8 +308,12 @@ fn app() -> Html {
     {
         let apply_view = apply_view.clone();
         let dep = (*view).clone();
-        use_effect_with(dep, move |_| {
+        use_effect_with(dep, move |v_now| {
             apply_view.emit(());
+            // Save view state snapshot (use the dependency value, not the handles)
+            let v = v_now.clone();
+            let pv = PersistedView { size_px: v.render_px, zoom: v.zoom, center_ux: v.center_ux, center_uy: v.center_uy, fit: v.fit };
+            crate::persistence::set_json(crate::persistence::keys::VIEW_STATE, &pv);
             || ()
         });
     }
@@ -383,26 +325,24 @@ fn app() -> Html {
         let muted = muted.clone();
         let activations_edit_handle = activations_edit.clone();
         use_effect_with((), move |_| {
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                if let Ok(Some(rs)) = storage.get_item("pfse:resolution") {
-                    if let Ok(n) = rs.parse::<u32>() {
-                        resolution.set(n);
-                    }
+            if let Some(rs) = crate::persistence::get_str(crate::persistence::keys::ACTIVATIONS_RES) {
+                if let Ok(n) = rs.parse::<u32>() {
+                    resolution.set(n);
                 }
-                if let Ok(Some(a)) = storage.get_item("pfse:activations") {
-                    if let Ok(v) = serde_json::from_str::<Vec<f32>>(&a) {
-                        activations.set(v);
-                    }
+            }
+            if let Some(a) = crate::persistence::get_str(crate::persistence::keys::ACTIVATIONS_VALUES) {
+                if let Ok(v) = serde_json::from_str::<Vec<f32>>(&a) {
+                    activations.set(v);
                 }
-                if let Ok(Some(m)) = storage.get_item("pfse:muted") {
-                    if let Ok(v) = serde_json::from_str::<Vec<bool>>(&m) {
-                        muted.set(v);
-                    }
+            }
+            if let Some(m) = crate::persistence::get_str(crate::persistence::keys::ACTIVATIONS_MUTED) {
+                if let Ok(v) = serde_json::from_str::<Vec<bool>>(&m) {
+                    muted.set(v);
                 }
-                if let Ok(Some(s)) = storage.get_item("pfse:activations_edit") {
-                    if let Ok(v) = serde_json::from_str::<Vec<String>>(&s) {
-                        activations_edit_handle.set(v);
-                    }
+            }
+            if let Some(s) = crate::persistence::get_str(crate::persistence::keys::ACTIVATIONS_EDIT) {
+                if let Ok(v) = serde_json::from_str::<Vec<String>>(&s) {
+                    activations_edit_handle.set(v);
                 }
             }
             || ()
@@ -420,11 +360,15 @@ fn app() -> Html {
                 let name = p.label.clone().unwrap_or_else(|| "preset".to_string());
                 let hash = pf_synth_shared::canonical_hash_hex(&p).unwrap_or_else(|_| "hash".into());
                 let filename = render_filename(&name, &hash, *size);
-                let document = web_sys::window().unwrap().document().unwrap();
-                let a = document.create_element("a").unwrap().dyn_into::<HtmlAnchorElement>().unwrap();
-                a.set_href(&url);
-                a.set_download(&filename);
-                a.click();
+                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                    if let Ok(el) = doc.create_element("a") {
+                        if let Ok(a) = el.dyn_into::<HtmlAnchorElement>() {
+                            a.set_href(&url);
+                            a.set_download(&filename);
+                            a.click();
+                        }
+                    }
+                }
             }
         })
     };
@@ -434,6 +378,7 @@ fn app() -> Html {
         let refresh = refresh.clone();
         let limits = limits.clone();
         let view = view.clone();
+        let notice = notice.clone();
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
             let val = input.value();
@@ -448,7 +393,13 @@ fn app() -> Html {
             };
             if let Some(l) = &*limits {
                 if next.pixels() > l.max_render_px {
-                    web_sys::window().unwrap().alert_with_message(&format!("Selected size exceeds server max ({}px)", l.max_render_px)).ok();
+                    // Non-blocking toast instead of alert; keep previous selection unchanged
+                    notice.set(Some(format!("Size {}px exceeds server max {}; selection unchanged", next.pixels(), l.max_render_px)));
+                    let notice2 = notice.clone();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        gloo::timers::future::sleep(std::time::Duration::from_millis(2500)).await;
+                        notice2.set(None);
+                    });
                     return;
                 }
             }
@@ -460,7 +411,9 @@ fn app() -> Html {
             // persist selection
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
                 let pv = PersistedView { size_px: next.pixels(), zoom: nv.zoom, center_ux: nv.center_ux, center_uy: nv.center_uy, fit: nv.fit };
-                if let Ok(s) = serde_json::to_string(&pv) { let _ = storage.set_item("pfse:view", &s); }
+                if let Ok(s) = serde_json::to_string(&pv) {
+                    let _ = storage.set_item("pfse:view", &s);
+                }
             }
             refresh.emit(());
         })
@@ -489,10 +442,11 @@ fn app() -> Html {
         let drag_start = drag_start.clone();
         let scroll_start = scroll_start.clone();
         Callback::from(move |e: MouseEvent| {
-            if e.button() == 0 {
+            let mp = mouse_payload(&e);
+            if mp.button == 0 {
                 if let Some(container) = container_ref.cast::<HtmlDivElement>() {
                     *dragging.borrow_mut() = true;
-                    *drag_start.borrow_mut() = (e.client_x() as f64, e.client_y() as f64);
+                    *drag_start.borrow_mut() = (mp.x, mp.y);
                     *scroll_start.borrow_mut() = (container.scroll_left() as f64, container.scroll_top() as f64);
                 }
                 e.prevent_default();
@@ -510,8 +464,9 @@ fn app() -> Html {
                 if let Some(container) = container_ref.cast::<HtmlDivElement>() {
                     let (sx0, sy0) = *scroll_start.borrow();
                     let (x0, y0) = *drag_start.borrow();
-                    let dx = (e.client_x() as f64) - x0;
-                    let dy = (e.client_y() as f64) - y0;
+                    let mp = mouse_payload(&e);
+                    let dx = mp.x - x0;
+                    let dy = mp.y - y0;
                     container.set_scroll_left((sx0 - dx) as i32);
                     container.set_scroll_top((sy0 - dy) as i32);
                 }
@@ -529,15 +484,29 @@ fn app() -> Html {
                 *dragging.borrow_mut() = false;
                 if let Some(container) = container_ref.cast::<HtmlDivElement>() {
                     let v = (*view_state).clone();
-                    let vw = container.client_width().max(1) as f32; let vh = container.client_height().max(1) as f32; let vp = vw.min(vh);
-                    let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
-                    let w = (v.render_px as f32) * zoom;
-                    let h = (v.render_px as f32) * zoom;
-                    let cx = (container.scroll_left() as f32 + vw * 0.5) / w.max(1.0);
-                    let cy = (container.scroll_top() as f32 + vh * 0.5) / h.max(1.0);
+                    let vw = container.client_width().max(1) as f32;
+                    let vh = container.client_height().max(1) as f32;
+                    let vp = vw.min(vh);
+                    let zoom = if v.fit {
+                        if (v.render_px as f32) <= vp {
+                            1.0
+                        } else {
+                            vp / (v.render_px as f32)
+                        }
+                    } else {
+                        v.zoom
+                    };
+                    let _w = (v.render_px as f32) * zoom;
+                    let _h = (v.render_px as f32) * zoom;
+                    // Use view helpers as if viewport is a square render_px box; map scroll center
+                    let center_world_x = (container.scroll_left() as f32 + vw * 0.5) / zoom;
+                    let center_world_y = (container.scroll_top() as f32 + vh * 0.5) / zoom;
+                    let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                    let vs = VState::new(center_world_x as f64, center_world_y as f64, zoom as f64);
+                    let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                     let mut nv = v.clone();
-                    nv.center_ux = cx.clamp(0.0, 1.0);
-                    nv.center_uy = cy.clamp(0.0, 1.0);
+                    nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                    nv.center_uy = (clamped.center_y / v.render_px as f64).clamp(0.0, 1.0) as f32;
                     view_state.set(nv);
                 }
             }
@@ -548,37 +517,43 @@ fn app() -> Html {
         let container_ref = container_ref.clone();
         let view_state = view.clone();
         Callback::from(move |e: WheelEvent| {
-            if e.ctrl_key() {
+            let wp = wheel_payload(&e);
+            if wp.ctrl {
                 e.prevent_default();
-                let Some(container) = container_ref.cast::<HtmlDivElement>() else { return; };
+                let Some(container) = container_ref.cast::<HtmlDivElement>() else {
+                    return;
+                };
                 // Use event offsets relative to target to avoid Element geometry API
                 let cx = e.offset_x() as f32;
                 let cy = e.offset_y() as f32;
                 let v = (*view_state).clone();
-                let zoom = if v.fit { if v.render_px <= 1400 { 1.0 } else { 1400.0 / (v.render_px as f32) } } else { v.zoom };
-                let factor = if e.delta_y() < 0.0 { 1.1 } else { 0.9 };
-                let mut new_zoom = (zoom * factor).clamp(0.25, 6.0);
-                // Keep 100% and 200% snap points near
+                let base_zoom = if v.fit {
+                    if v.render_px <= 1400 {
+                        1.0
+                    } else {
+                        1400.0 / (v.render_px as f32)
+                    }
+                } else {
+                    v.zoom
+                };
+                let factor = if wp.delta_y < 0.0 { 1.1 } else { 0.9 };
+                let mut new_zoom = (base_zoom * factor).clamp(0.25, 6.0);
                 let snaps = [1.0_f32, 2.0_f32, 3.0_f32];
-                for s in snaps { if (new_zoom - s).abs() < 0.05 { new_zoom = s; } }
-                // Preserve point under cursor
-                let w = (v.render_px as f32) * zoom;
-                let h = (v.render_px as f32) * zoom;
-                let ix = (container.scroll_left() as f32 + cx) / w.max(1.0);
-                let iy = (container.scroll_top() as f32 + cy) / h.max(1.0);
-                let w2 = (v.render_px as f32) * new_zoom;
-                let h2 = (v.render_px as f32) * new_zoom;
-                let sx2 = ix * w2 - cx;
-                let sy2 = iy * h2 - cy;
+                for s in snaps {
+                    if (new_zoom - s).abs() < 0.05 {
+                        new_zoom = s;
+                    }
+                }
+                // Translate to view.rs types (world space maps to render_px square)
+                let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, base_zoom as f64);
+                let zoomed = zoom_at_helper(vb, vs, cx as f64, cy as f64, (new_zoom / base_zoom) as f64);
+                let clamped = clamp_helper(zoomed, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                 let mut nv = v.clone();
                 nv.fit = false;
-                nv.zoom = new_zoom;
-                // Update center from intended scroll
-                let cx2 = (sx2 + 700.0) / w2.max(1.0);
-                let cy2 = (sy2 + 700.0) / h2.max(1.0);
-                nv.center_ux = cx2.clamp(0.0, 1.0);
-                nv.center_uy = cy2.clamp(0.0, 1.0);
-                // Respect server max px? zoom doesn't change render_px, so ok.
+                nv.zoom = clamped.zoom as f32;
+                nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                nv.center_uy = (clamped.center_y / v.render_px as f64).clamp(0.0, 1.0) as f32;
                 view_state.set(nv);
             }
         })
@@ -586,9 +561,23 @@ fn app() -> Html {
 
     let on_double_click = {
         let view_state = view.clone();
+        let container_ref = container_ref.clone();
         Callback::from(move |_e: MouseEvent| {
             let mut v = (*view_state).clone();
-            if v.fit { v.fit = false; v.zoom = 1.0; } else { v.fit = true; }
+            if v.fit {
+                // Exit fit: reset to 100%
+                v.fit = false;
+                v.zoom = 1.0;
+            } else {
+                v.fit = true;
+                // Use view::fit semantics approximating viewport square
+                if let Some(container) = container_ref.cast::<HtmlDivElement>() {
+                    let side = v.render_px as f64;
+                    let vb = ViewBox::new(side, side);
+                    let fitted = crate::view::fit(vb, side, side, 0.0);
+                    v.zoom = (fitted.zoom as f32).min(1.0); // ensure we don't upscale beyond 100% in fit
+                }
+            }
             view_state.set(v);
         })
     };
@@ -604,43 +593,79 @@ fn app() -> Html {
             let space_down_reset = space_down_set.clone();
             let keydown = gloo::events::EventListener::new(&window, "keydown", move |event| {
                 let e = event.dyn_ref::<KeyboardEvent>().unwrap();
-                if e.key() == "?" || (e.key() == "h" && e.ctrl_key()) { // well-known: ? often shows help
+                let kp = key_payload(e);
+                if kp.key == '?' || (kp.key == 'h' && kp.ctrl) {
+                    // well-known: ? often shows help
                     // Toggle help
                     // Prevent typing into inputs from triggering this: only when body/preview focused
                     e.prevent_default();
                     // Use a separate state to open/close
                     // Can't capture kb_help_open here (moved); we attach a dedicated listener below
                 }
-                if e.code() == "Space" { space_down_set.set(true); e.prevent_default(); return; }
-                let Some(container) = container_ref.cast::<HtmlDivElement>() else { return; };
+                if e.code() == "Space" {
+                    space_down_set.set(true);
+                    e.prevent_default();
+                    return;
+                }
+                let Some(container) = container_ref.cast::<HtmlDivElement>() else {
+                    return;
+                };
                 let step = if e.shift_key() { 80 } else { 20 };
                 match e.key().as_str() {
-                    "ArrowLeft" => { container.set_scroll_left(container.scroll_left() - step); e.prevent_default(); }
-                    "ArrowRight" => { container.set_scroll_left(container.scroll_left() + step); e.prevent_default(); }
-                    "ArrowUp" => { container.set_scroll_top(container.scroll_top() - step); e.prevent_default(); }
-                    "ArrowDown" => { container.set_scroll_top(container.scroll_top() + step); e.prevent_default(); }
+                    "ArrowLeft" => {
+                        container.set_scroll_left(container.scroll_left() - step);
+                        e.prevent_default();
+                    }
+                    "ArrowRight" => {
+                        container.set_scroll_left(container.scroll_left() + step);
+                        e.prevent_default();
+                    }
+                    "ArrowUp" => {
+                        container.set_scroll_top(container.scroll_top() - step);
+                        e.prevent_default();
+                    }
+                    "ArrowDown" => {
+                        container.set_scroll_top(container.scroll_top() + step);
+                        e.prevent_default();
+                    }
                     _ => {}
                 }
-                // Update center after nudge
+                // Update center after nudge using helpers
                 let v = (*view_state).clone();
-                let vw = container.client_width().max(1) as f32; let vh = container.client_height().max(1) as f32; let vp = vw.min(vh);
-                let zoom = if v.fit { if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) } } else { v.zoom };
-                let w = (v.render_px as f32) * zoom;
-                let h = (v.render_px as f32) * zoom;
-                let cx = (container.scroll_left() as f32 + vw * 0.5) / w.max(1.0);
-                let cy = (container.scroll_top() as f32 + vh * 0.5) / h.max(1.0);
+                let vw = container.client_width().max(1) as f32;
+                let vh = container.client_height().max(1) as f32;
+                let vp = vw.min(vh);
+                let zoom = if v.fit {
+                    if (v.render_px as f32) <= vp {
+                        1.0
+                    } else {
+                        vp / (v.render_px as f32)
+                    }
+                } else {
+                    v.zoom
+                };
+                let center_world_x = (container.scroll_left() as f32 + vw * 0.5) / zoom;
+                let center_world_y = (container.scroll_top() as f32 + vh * 0.5) / zoom;
+                let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                let vs = VState::new(center_world_x as f64, center_world_y as f64, zoom as f64);
+                let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                 let mut nv = v.clone();
-                nv.center_ux = cx.clamp(0.0, 1.0);
-                nv.center_uy = cy.clamp(0.0, 1.0);
+                nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                nv.center_uy = (clamped.center_y / v.render_px as f64).clamp(0.0, 1.0) as f32;
                 view_state.set(nv);
             });
 
             let keyup = gloo::events::EventListener::new(&window, "keyup", move |event| {
                 let e = event.dyn_ref::<KeyboardEvent>().unwrap();
-                if e.code() == "Space" { space_down_reset.set(false); }
+                if e.code() == "Space" {
+                    space_down_reset.set(false);
+                }
             });
             // cleanup
-            move || { drop(keydown); drop(keyup); }
+            move || {
+                drop(keydown);
+                drop(keyup);
+            }
         });
     }
 
@@ -651,17 +676,25 @@ fn app() -> Html {
             let window = web_sys::window().unwrap();
             let key = gloo::events::EventListener::new(&window, "keydown", move |event| {
                 let e = event.dyn_ref::<KeyboardEvent>().unwrap();
+                let kp = key_payload(e);
                 if e.key() == "Escape" {
-                    if *kb_help_open { kb_help_open.set(false); }
-                } else if e.key() == "?" || e.key().to_lowercase() == "h" {
+                    if *kb_help_open {
+                        kb_help_open.set(false);
+                    }
+                } else if kp.key == '?' || kp.key.to_ascii_lowercase() == 'h' {
                     // Avoid when typing in inputs
                     let tgt = e.target();
                     let tag = tgt.and_then(|t| t.dyn_ref::<web_sys::Element>().map(|el| el.tag_name()));
                     let is_input = tag.as_deref() == Some("INPUT") || tag.as_deref() == Some("TEXTAREA");
-                    if !is_input { kb_help_open.set(!*kb_help_open); e.prevent_default(); }
+                    if !is_input {
+                        kb_help_open.set(!*kb_help_open);
+                        e.prevent_default();
+                    }
                 }
             });
-            move || { drop(key); }
+            move || {
+                drop(key);
+            }
         });
     }
 
@@ -671,7 +704,9 @@ fn app() -> Html {
         Callback::from(move |_| {
             let mut v = (*view_state).clone();
             v.fit = fit;
-            if !fit { v.zoom = factor.clamp(0.25, 6.0); }
+            if !fit {
+                v.zoom = factor.clamp(0.25, 6.0);
+            }
             view_state.set(v);
         })
     };
@@ -682,7 +717,7 @@ fn app() -> Html {
         <div class="app">
             <h1 class="h1">{ "PF Synth Preset Editor" }</h1>
             <div class="toolbar" role="toolbar" aria-label="Main actions">
-                <div style="margin-bottom:8px;">
+                <div class="mb-8">
                     <label>{"Presets: "}</label>
                     <select onchange={
                         {
@@ -712,7 +747,7 @@ fn app() -> Html {
                         <option value="">{"--select--"}</option>
                         { for (*preset_list).iter().map(|(name, hash)| html!{<option value={hash.clone()}>{format!("{}", name)}</option>}) }
                     </select>
-                    <button onclick={
+                    <button class="btn ml-8" onclick={
                         {
                             let selected_hash = selected_hash.clone();
                             let preset_list = preset_list.clone();
@@ -735,30 +770,31 @@ fn app() -> Html {
                                 }
                             })
                         }
-                    } style="margin-left:8px;" disabled={selected_hash.is_none()}> {"Delete"} </button>
+                    } disabled={selected_hash.is_none()}> {"Delete"} </button>
                 </div>
                 <label for="size">{ "Size: " }</label>
                 <select id="size" onchange={on_size_change}>
                     { for [RenderSize::Px512, RenderSize::Px700, RenderSize::Px1400, RenderSize::Px2100, RenderSize::Px2800, RenderSize::Px5600].into_iter().map(|s| {
                         let sel = *size == s;
-                        html!{<option value={s.pixels().to_string()} selected={sel}>{s.label()}</option>}
+                        let dis = if let Some(l) = &*limits { s.pixels() > l.max_render_px } else { false };
+                        html!{<option value={s.pixels().to_string()} selected={sel} disabled={dis}>{s.label()}</option>}
                     })}
                 </select>
 
-                <label for="label_toggle" class="label" style="margin-left:12px;">{ "Include label" }</label>
+                <label for="label_toggle" class="label ml-12">{ "Include label" }</label>
                 <input id="label_toggle" class="checkbox" type="checkbox" checked={*include_label} onchange={on_label_toggle} />
 
-                <button onclick={on_click_render} class="btn btn-primary" style="margin-left:12px;">{ if *loading { "Rendering…" } else { "Render" } }</button>
-                <button onclick={on_download} class="btn" disabled={object_url.is_none()} style="margin-left:8px;">{"Download PNG"}</button>
-                <span style="margin-left:16px;">
+                <button onclick={on_click_render} class="btn btn-primary ml-12">{ if *loading { "Rendering…" } else { "Render" } }</button>
+                <button onclick={on_download} class="btn ml-8" disabled={object_url.is_none()}> {"Download PNG"} </button>
+                <span class="ml-16">
                     <button onclick={set_zoom(0.0, true)} class="btn">{"Fit"}</button>
                     <button onclick={set_zoom(1.0, false)} class="btn">{"100%"}</button>
                     <button onclick={set_zoom(2.0, false)} class="btn">{"200%"}</button>
                     <button onclick={set_zoom((*view).zoom * 0.8, false)} class="btn">{"-"}</button>
                     <button onclick={set_zoom((*view).zoom * 1.25, false)} class="btn">{"+"}</button>
                 </span>
-                <button class="btn" style="margin-left:16px;" onclick={{ let kb_help_open = kb_help_open.clone(); Callback::from(move |_| kb_help_open.set(true)) }}>{"Keyboard Shortcuts"}</button>
-                <span style="margin-left:16px;">
+                <button class="btn ml-16" onclick={{ let kb_help_open = kb_help_open.clone(); Callback::from(move |_| kb_help_open.set(true)) }}>{"Keyboard Shortcuts"}</button>
+                <span class="ml-16">
                     <label for="label_text">{"Label: "}</label>
                     <input id="label_text" value={preset.label.clone().unwrap_or_default()} oninput={{
                         let preset = preset.clone();
@@ -773,7 +809,7 @@ fn app() -> Html {
                         })
                     }} />
                 </span>
-                <span style="margin-left:16px;">
+                <span class="ml-16">
                     <button onclick={{
                         let preset = preset.clone();
                         let refresh = refresh.clone();
@@ -828,9 +864,9 @@ fn app() -> Html {
                     }} disabled={selected_hash.is_none()}> {"Reset"} </button>
                 </span>
 
-                <div style="margin-top:12px; padding:8px; border:1px solid #222; background:#0a0a0a;">
-                    <div style="margin-bottom:6px; color:#bbb;">{"Activations (float)"}</div>
-                    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+                <div class="panel">
+                    <div class="panel-title">{"Activations (float)"}</div>
+                    <div class="row items-center wrap gap-16 mb-8">
                         <label for="res_sel">{"Resolution: "}</label>
                         <select id="res_sel" onchange={{
                             let resolution = resolution.clone();
@@ -850,12 +886,10 @@ fn app() -> Html {
                                 // also resize edit strings
                                 let mut ae = (*activations_edit).clone(); ae.resize(new_n, String::from("0.000"));
                                 // persist before moving into state setters
-                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                    let _ = storage.set_item("pfse:resolution", &n.to_string());
-                                    let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a.clone()).unwrap_or_default());
-                                    let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m.clone()).unwrap_or_default());
-                                    let _ = storage.set_item("pfse:activations_edit", &serde_json::to_string(&ae.clone()).unwrap_or_default());
-                                }
+                                crate::persistence::set_str(crate::persistence::keys::ACTIVATIONS_RES, &n.to_string());
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_EDIT, &ae);
                                 // If shrinking, truncation already handled by resize
                                 activations.set(a);
                                 muted.set(m);
@@ -925,7 +959,7 @@ fn app() -> Html {
                                             });
                                         }
                                     }
-                                    html!{<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">{ for items }</div>}
+                                    html!{<div class="mt-6 row wrap gap-6">{ for items }</div>}
                                 };
                                 html!{<div>{length_input}{toggles}</div>}
                             }
@@ -981,7 +1015,7 @@ fn app() -> Html {
                                             });
                                         }
                                     }
-                                    html!{<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:8px;">{ for items }</div>}
+                                    html!{<div class="mt-6 row wrap gap-8">{ for items }</div>}
                                 };
                                 html!{<div>{length_input}{inputs}</div>}
                             }
@@ -990,9 +1024,9 @@ fn app() -> Html {
                     }
                 </div>
 
-                <div style="margin-top:12px; padding:8px; border:1px solid #222; background:#0a0a0a;">
-                    <div style="margin-bottom:6px; color:#bbb;">{"Evolution / Yarn"}</div>
-                    <div style="display:flex; gap:16px; flex-wrap:wrap;">
+                <div class="panel">
+                    <div class="panel-title">{"Evolution / Yarn"}</div>
+                    <div class="row wrap gap-16">
                         <label>{"Eα: "}
                             <input type="range" min="0" max="1" step="0.001"
                                 value={format!("{:.3}", (*preset).evolution.alpha)}
@@ -1189,42 +1223,47 @@ fn app() -> Html {
                 </span>
             </div>
 
+            { if let Some(l) = &*limits {
+                html!{ <div class="text-muted mt-6">{format!("Server limits: max_render_px = {}", l.max_render_px)}</div> }
+            } else { html!{} } }
+
             <div aria-live="polite" class="sr-only">{ if let Some(msg) = &*notice { msg.clone() } else { "".into() } }</div>
             { if let Some(msg) = &*notice { html!{<div class="toast">{msg.clone()}</div>} } else { html!{} } }
 
             <div class="preview" ref={container_ref.clone()} tabindex=0 aria-label="Preview image viewport"
                 onmousedown={{ let f = focus_preview.clone(); let h = on_mouse_down.clone(); Callback::from(move |e: MouseEvent| { f.emit(()); h.emit(e); }) }}
                 onmousemove={on_mouse_move} onmouseup={on_mouse_up} onwheel={on_wheel} ondblclick={on_double_click}
-                style={format!("width:100%; height:100%; overflow:auto; border:1px solid #333; background:#000; cursor:{}; outline:none;", if *dragging.borrow() || *space_down { "grabbing" } else { "grab" })}>
-                <div ref={content_ref.clone()} style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
+                style={format!("width:100%; height:100%; cursor:{}; outline:none;", if *dragging.borrow() || *space_down { "grabbing" } else { "grab" })}>
+                <div ref={content_ref.clone()} class="preview-content">
                     {
                         if let Some(url) = &*object_url {
-                            html! { <img src={url.clone()} alt="render" style="width:100%; height:100%; image-rendering: crisp-edges;"/ > }
+                            html! { <img src={url.clone()} alt="render" /> }
                         } else if *loading {
-                            html! { <div style="color:#999;">{"Loading preview…"}</div> }
+                            html! { <div class="text-subtle">{"Loading preview…"}</div> }
                         } else if let Some(err) = &*error {
-                            html! { <div style="color:#d33;">{format!("Error: {}", err)}</div> }
+                            html! { <div class="text-error">{format!("Error: {}", err)}</div> }
                         } else {
-                            html! { <div style="color:#999;">{"No preview yet."}</div> }
+                            html! { <div class="text-subtle">{"No preview yet."}</div> }
                         }
                     }
                 </div>
-                { if *img_decoding { html!{<div style="position:sticky; bottom:8px; left:8px; padding:4px 8px; background:rgba(0,0,0,0.6); color:#ccc;">{"Loading image…"}</div>} } else { html!{} } }
+                { if *img_decoding { html!{<div class="loading-pill">{"Loading image…"}</div>} } else { html!{} } }
             </div>
 
             { if *kb_help_open {
                 html!{
-                    <div role="dialog" aria-modal="true" aria-labelledby="kb-title" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:9999;">
-                        <div style="background:#111; color:#ddd; border:1px solid #333; padding:16px; width:600px; max-width:95vw; max-height:80vh; overflow:auto;">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div role="dialog" aria-modal="true" aria-labelledby="kb-title" class="overlay">
+                        <div class="dialog">
+                            <div class="dialog-titlebar">
                                 <h2 id="kb-title" style="margin:0;">{"Keyboard Shortcuts"}</h2>
                                 <button class="btn" onclick={{ let kb_help_open = kb_help_open.clone(); Callback::from(move |_| kb_help_open.set(false)) }}>{"Esc"}</button>
                             </div>
-                            <p style="color:#aaa;">{"Use well-known conventions. Press Esc to close. H or ? to toggle this help."}</p>
-                            <ul style="line-height:1.6;">
+                            <p class="text-muted">{"Use well-known conventions. Press Esc to close. H or ? to toggle this help."}</p>
+                            { if let Some(l) = &*limits { html!{<p class="text-muted">{format!("Server max render size: {} px", l.max_render_px)}</p>} } else { html!{} } }
+                            <ul>
                                 <li><strong>{"Pan:"}</strong>{" Click-drag (left mouse), Arrow keys to nudge, Shift+Arrows for larger steps, Space (hold) to hand tool."}</li>
-                                <li><strong>{"Zoom:"}</strong>{" Ctrl + Mouse Wheel to zoom at cursor; Double-click toggles Fit 
-↔ 100%; Toolbar provides Fit / 100% / 200% / +/-"}</li>
+                                <li><strong>{"Zoom:"}</strong>{" Ctrl + Mouse Wheel to zoom at cursor; Double-click toggles Fit
+    ↔ 100%; Toolbar provides Fit / 100% / 200% / +/-"}</li>
                                 <li><strong>{"Fit:"}</strong>{" Toggle with toolbar or double-click."}</li>
                                 <li><strong>{"Selection:"}</strong>{" Use Tab to focus controls; Enter/Space to activate buttons."}</li>
                                 <li><strong>{"Help:"}</strong>{" Press H or ? to open this overlay; Esc to close."}</li>

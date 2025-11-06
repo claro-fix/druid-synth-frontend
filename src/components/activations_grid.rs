@@ -5,7 +5,7 @@ use crate::primes::primes_prefix;
 #[derive(Properties, PartialEq, Clone)]
 pub struct Props {
     pub resolution: UseStateHandle<u32>,
-    pub activations: UseStateHandle<Vec<f32>>, // numeric values
+    pub activations: UseStateHandle<Vec<f32>>,         // numeric values
     pub activations_edit: UseStateHandle<Vec<String>>, // string mirror
     pub muted: UseStateHandle<Vec<bool>>,
     pub on_change: Callback<()>, // trigger refresh
@@ -46,9 +46,7 @@ pub fn activations_grid(props: &Props) -> Html {
                             if let Ok(v) = (*edit_state)[i].parse::<f32>() {
                                 if v.is_finite() && v >= 0.0 {
                                     let mut a = (*a_state).clone(); a[i] = v; a_state.set(a.clone());
-                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                    }
+                                    crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                                     refresh.emit(());
                                 }
                             }
@@ -59,9 +57,7 @@ pub fn activations_grid(props: &Props) -> Html {
                             let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
                                 let mut a = (*a_state).clone(); a[i] = (a[i] + 1.0).max(0.0); a_state.set(a.clone());
                                 let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
-                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                    let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                }
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                                 refresh.emit(());
                             })
                         }}>{"+"}</button>
@@ -69,9 +65,7 @@ pub fn activations_grid(props: &Props) -> Html {
                             let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
                                 let mut a = (*a_state).clone(); a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
                                 let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
-                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                    let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                }
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                                 refresh.emit(());
                             })
                         }}>{"-"}</button>
@@ -80,9 +74,7 @@ pub fn activations_grid(props: &Props) -> Html {
                         <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
                             let m_state = m_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
                                 let mut m = (*m_state).clone(); m[i] = !m[i]; m_state.set(m.clone());
-                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                    let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m).unwrap_or_default());
-                                }
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
                                 refresh.emit(());
                             })
                         }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>

@@ -32,23 +32,11 @@ pub mod web {
     use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
 
     pub fn wheel_payload(e: &WheelEvent) -> WheelPayload {
-        WheelPayload {
-            delta_y: e.delta_y(),
-            ctrl: e.ctrl_key(),
-            shift: e.shift_key(),
-            alt: e.alt_key(),
-        }
+        WheelPayload { delta_y: e.delta_y(), ctrl: e.ctrl_key(), shift: e.shift_key(), alt: e.alt_key() }
     }
 
     pub fn mouse_payload(e: &MouseEvent) -> MousePayload {
-        MousePayload {
-            x: e.client_x() as f64,
-            y: e.client_y() as f64,
-            button: e.button(),
-            ctrl: e.ctrl_key(),
-            shift: e.shift_key(),
-            alt: e.alt_key(),
-        }
+        MousePayload { x: e.client_x() as f64, y: e.client_y() as f64, button: e.button(), ctrl: e.ctrl_key(), shift: e.shift_key(), alt: e.alt_key() }
     }
 
     pub fn key_payload(e: &KeyboardEvent) -> KeyPayload {
@@ -57,11 +45,6 @@ pub mod web {
         if let Some(c) = e.key().chars().next() {
             ch = c;
         }
-        KeyPayload {
-            key: ch,
-            ctrl: e.ctrl_key(),
-            shift: e.shift_key(),
-            alt: e.alt_key(),
-        }
+        KeyPayload { key: ch, ctrl: e.ctrl_key(), shift: e.shift_key(), alt: e.alt_key() }
     }
 }

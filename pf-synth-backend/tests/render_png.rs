@@ -18,20 +18,19 @@ async fn post_render_png_small() {
     cfg.ensure_dirs().unwrap();
     let app = pf_synth_backend::build_app(&cfg);
 
-    // Minimal preset (binary zeros)
-    let preset = pf_synth_shared::PfSynthPreset {
-        label: None,
-        activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
-        evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-        yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-        resolution: std::num::NonZeroU32::new(1).unwrap(),
-        expected_l_len: 8,
-        version: 1,
-    };
+    // Params payload: exact V (floats, negatives allowed), omit L; size_px maps to r_scale_px
     let body = serde_json::json!({
-        "preset": preset,
-        "size": "small",
-        "include_label": true
+        "params": {
+            "v": [0.0, -1.0, 2.0, 0.0],
+            "c": 1,
+            "y_alpha": 1.0,
+            "y_beta": 1.0,
+            "e_alpha": 1.0,
+            "e_beta": 1.0,
+            "r_bias_px": 0.0,
+            "r_scale_px": 512.0
+        },
+        "size_px": 512
     });
 
     let req = Request::builder()
@@ -69,19 +68,18 @@ async fn oversize_render_is_rejected_quickly() {
     cfg.ensure_dirs().unwrap();
     let app = pf_synth_backend::build_app(&cfg);
 
-    let preset = pf_synth_shared::PfSynthPreset {
-        label: None,
-        activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
-        evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-        yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-        resolution: std::num::NonZeroU32::new(1).unwrap(),
-        expected_l_len: 8,
-        version: 1,
-    };
     let body = serde_json::json!({
-        "preset": preset,
-        "size_px": 1024,
-        "include_label": false
+        "params": {
+            "v": [0.0, 1.0, 0.0],
+            "c": 1,
+            "y_alpha": 1.0,
+            "y_beta": 1.0,
+            "e_alpha": 1.0,
+            "e_beta": 1.0,
+            "r_bias_px": 0.0,
+            "r_scale_px": 1024.0
+        },
+        "size_px": 1024
     });
 
     let req = Request::builder()
