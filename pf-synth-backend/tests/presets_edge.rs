@@ -14,6 +14,9 @@ fn temp_config() -> Config {
         index_name: "index-test.json".to_string(),
         allow_origin: None,
         bind_addr: "127.0.0.1:0".to_string(),
+        fsync_writes: false,
+        render_timeout_ms: 10_000,
+        max_render_px: 5_600,
     }
 }
 

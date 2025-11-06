@@ -61,6 +61,9 @@ fn config_ensure_dirs_creates_directories() {
         index_name: "index.json".to_string(),
         allow_origin: None,
         bind_addr: "127.0.0.1:0".to_string(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000,
+        max_render_px: 5_600,
     };
     cfg.ensure_dirs().unwrap();
     assert!(data_dir.is_dir());
@@ -76,6 +79,9 @@ fn config_validate_checks_bind_addr_and_origin() {
         index_name: "i.json".into(),
         allow_origin: Some("http://ok.com, bad header\n".into()),
         bind_addr: "not-a-socket".into(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000,
+        max_render_px: 5_600,
     };
     assert!(cfg.validate().is_err());
 
@@ -96,6 +102,9 @@ async fn internal_error_includes_trace_id_and_cors() {
         index_name: "i.json".into(),
         allow_origin: Some("*".into()),
         bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000,
+        max_render_px: 5_600,
     };
     let app = build_app(&cfg);
     let req = axum::http::Request::builder().uri("/test/force_error").header("Origin", "http://foo").body(axum::body::Body::empty()).unwrap();
@@ -119,6 +128,9 @@ async fn cors_restricts_to_listed_origins() {
         index_name: "i.json".into(),
         allow_origin: Some("https://allowed.com, https://also.com".into()),
         bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000,
+        max_render_px: 5_600,
     };
     let app = build_app(&cfg);
     // Allowed origin should echo ACAO

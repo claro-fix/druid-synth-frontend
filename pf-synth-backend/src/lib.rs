@@ -207,7 +207,7 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
             None
         }
     }
-    fn first_prime_factor(mut n: u128) -> Option<u128> {
+    fn first_prime_factor(n: u128) -> Option<u128> {
         if n % 2 == 0 {
             return Some(2);
         }
@@ -359,18 +359,18 @@ async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError
 
 #[derive(serde::Deserialize, Debug, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
-enum RenderSize {
+enum RenderSizeLegacy {
     Small,
     Medium,
     Large,
 }
 
-impl RenderSize {
+impl RenderSizeLegacy {
     fn dims(self) -> (usize, usize) {
         match self {
-            RenderSize::Small => (512, 512),
-            RenderSize::Medium => (1080, 1080),
-            RenderSize::Large => (2160, 2160),
+            RenderSizeLegacy::Small => (512, 512),
+            RenderSizeLegacy::Medium => (1080, 1080),
+            RenderSizeLegacy::Large => (2160, 2160),
         }
     }
 }
@@ -378,7 +378,12 @@ impl RenderSize {
 #[derive(serde::Deserialize)]
 struct RenderBody {
     preset: PfSynthPreset,
-    size: RenderSize,
+    /// Preferred new API: exact square size in pixels.
+    #[serde(default)]
+    size_px: Option<u32>,
+    /// Backwards-compat support for prior clients.
+    #[serde(default)]
+    size: Option<RenderSizeLegacy>,
     #[serde(default = "default_true")]
     include_label: bool,
 }
@@ -388,9 +393,20 @@ fn default_true() -> bool {
 }
 
 /// Render a PNG image from a full preset payload (no persistence required).
-async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {
+async fn render_png(
+    State(state): State<AppState>,
+    Json(body): Json<RenderBody>,
+) -> Result<axum::response::Response, ApiError> {
     // Contract: Use South North to rasterize layers derived from the preset, then encode RGBA as PNG.
-    let (w, h) = body.size.dims();
+    let (w, h) = if let Some(px) = body.size_px {
+        let s = (px.max(1) as usize, px.max(1) as usize);
+        s
+    } else if let Some(sz) = body.size {
+        sz.dims()
+    } else {
+        // Sensible default if neither provided
+        (700, 700)
+    };
 
     // Map preset activation → polar dots at evenly spaced angles; radius scales with count.
     // - Angle θ_k = 2π * k / N
@@ -412,99 +428,83 @@ async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Resp
             version: p.version,
         }
     }
-    let sn_preset = to_sn_preset(&body.preset);
-    let frame = render_preset_frame(&sn_preset, (w, h), body.include_label);
-    let rgba = frame.data.clone();
+    // Enforce max render size from config to avoid excessive CPU/memory use
+    let max_px = state.cfg.max_render_px as usize;
+    if w > max_px || h > max_px { return Err(ApiError::Invalid { code: "size_too_large".into(), message: format!("max render size is {} px", max_px).into() }); }
 
-    // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
-    let mut png_bytes = Vec::new();
-    fn crc32(bytes: &[u8]) -> u32 {
-        const POLY: u32 = 0xEDB88320;
-        static mut TABLE: Option<[u32; 256]> = None;
-        unsafe {
-            if TABLE.is_none() {
+    // Do the heavy work off-thread and bound total time
+    let cfg = state.cfg.clone();
+    let preset_copy = body.preset.clone();
+    let include_label = body.include_label;
+    let result = tokio::time::timeout(std::time::Duration::from_millis(cfg.render_timeout_ms), tokio::task::spawn_blocking(move || {
+        let sn_preset = {
+            let p = &preset_copy;
+            let act = match &p.activation {
+                pf_synth_shared::Activation::Binary { v } => sn_types::Activation::Binary { v: v.clone() },
+                pf_synth_shared::Activation::Counts { v } => sn_types::Activation::Counts { v: v.clone() },
+            };
+            sn_types::PfSynthPreset {
+                label: p.label.clone(),
+                activation: act,
+                evolution: sn_types::Pair { alpha: p.evolution.alpha, beta: p.evolution.beta },
+                yarn: sn_types::Pair { alpha: p.yarn.alpha, beta: p.yarn.beta },
+                resolution: p.resolution,
+                expected_l_len: p.expected_l_len,
+                version: p.version,
+            }
+        };
+        let frame = render_preset_frame(&sn_preset, (w, h), include_label);
+        // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
+        let rgba = frame.data;
+        let mut png_bytes = Vec::new();
+        // inner helpers copied here
+        fn crc32(bytes: &[u8]) -> u32 {
+            use std::sync::OnceLock;
+            const POLY: u32 = 0xEDB88320;
+            static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
+            let tbl = TABLE.get_or_init(|| {
                 let mut tbl = [0u32; 256];
-                for i in 0..256 {
-                    let mut c = i as u32;
-                    for _ in 0..8 {
-                        c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 };
-                    }
-                    tbl[i] = c;
-                }
-                TABLE = Some(tbl);
-            }
-            let tbl = TABLE.unwrap();
+                for i in 0..256 { let mut c = i as u32; for _ in 0..8 { c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 }; } tbl[i] = c; }
+                tbl
+            });
             let mut c = 0xFFFF_FFFFu32;
-            for &b in bytes {
-                c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
-            }
+            for &b in bytes { c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8); }
             !c
         }
-    }
-    fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
-        dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        dst.extend_from_slice(name);
-        dst.extend_from_slice(data);
-        let mut cbuf = [0u8; 4];
-        let mut tmp = Vec::with_capacity(4 + data.len());
-        tmp.extend_from_slice(name);
-        tmp.extend_from_slice(data);
-        let c = crc32(&tmp);
-        cbuf.copy_from_slice(&c.to_be_bytes());
-        dst.extend_from_slice(&cbuf);
-    }
-    // PNG signature
-    png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
-    // IHDR
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
-    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
-    ihdr.push(8); // bit depth
-    ihdr.push(6); // color type RGBA
-    ihdr.push(0); // compression
-    ihdr.push(0); // filter
-    ihdr.push(0); // interlace
-    write_chunk(&mut png_bytes, b"IHDR", &ihdr);
-    // IDAT: store uncompressed zlib with Adler32 to avoid heavy deps.
-    // zlib header CMF/FLG (CM=8, CINFO=7 => 32K window; FLG computed for mod 31)
-    let mut z = Vec::new();
-    z.push(0x78);
-    z.push(0x01); // low compression
-                  // Build raw scanlines with filter 0
-    let stride = w * 4;
-    let mut raw = Vec::with_capacity(h * (1 + stride));
-    for y in 0..h {
-        raw.push(0);
-        raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
-    }
-    // Write as multiple uncompressed DEFLATE blocks of up to 65535 bytes each.
-    // For each block: 1 byte header (BFINAL/BTYPE), LEN (2 bytes LE), NLEN (2 bytes LE), then data.
-    let mut offset = 0usize;
-    while offset < raw.len() {
-        let remaining = raw.len() - offset;
-        let this_len = remaining.min(65_535);
-        let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 }; // BFINAL for last block
-        z.push(bfinal); // BTYPE=00 (stored), BFINAL set appropriately
-        let len_u16 = this_len as u16;
-        let nlen_u16 = !len_u16;
-        z.extend_from_slice(&len_u16.to_le_bytes());
-        z.extend_from_slice(&nlen_u16.to_le_bytes());
-        z.extend_from_slice(&raw[offset..offset + this_len]);
-        offset += this_len;
-    }
-    // Adler-32
-    let mut s1: u32 = 1;
-    let mut s2: u32 = 0;
-    for &b in &raw {
-        s1 = (s1 + b as u32) % 65521;
-        s2 = (s2 + s1) % 65521;
-    }
-    let adler = (s2 << 16) | s1;
-    z.extend_from_slice(&adler.to_be_bytes());
-    write_chunk(&mut png_bytes, b"IDAT", &z);
-    // IEND
-    write_chunk(&mut png_bytes, b"IEND", &[]);
+        fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
+            dst.extend_from_slice(&(data.len() as u32).to_be_bytes()); dst.extend_from_slice(name); dst.extend_from_slice(data);
+            let mut tmp = Vec::with_capacity(4 + data.len()); tmp.extend_from_slice(name); tmp.extend_from_slice(data);
+            let c = crc32(&tmp); dst.extend_from_slice(&c.to_be_bytes());
+        }
+        // PNG signature
+        png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+        // IHDR
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&(w as u32).to_be_bytes()); ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+        ihdr.push(8); ihdr.push(6); ihdr.push(0); ihdr.push(0); ihdr.push(0);
+        write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+        // IDAT
+        let stride = w * 4; let mut raw = Vec::with_capacity(h * (1 + stride));
+        for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]); }
+        let mut z = Vec::new(); z.push(0x78); z.push(0x01);
+        let mut offset = 0usize; while offset < raw.len() {
+            let remaining = raw.len() - offset; let this_len = remaining.min(65_535);
+            let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 };
+            z.push(bfinal); let len_u16 = this_len as u16; let nlen_u16 = !len_u16;
+            z.extend_from_slice(&len_u16.to_le_bytes()); z.extend_from_slice(&nlen_u16.to_le_bytes());
+            z.extend_from_slice(&raw[offset..offset + this_len]); offset += this_len;
+        }
+        let mut s1: u32 = 1; let mut s2: u32 = 0; for &b in &raw { s1 = (s1 + b as u32) % 65521; s2 = (s2 + s1) % 65521; }
+        let adler = (s2 << 16) | s1; z.extend_from_slice(&adler.to_be_bytes());
+        write_chunk(&mut png_bytes, b"IDAT", &z);
+        write_chunk(&mut png_bytes, b"IEND", &[]);
+        png_bytes
+    })).await;
 
+    let png_bytes = match result {
+        Err(_elapsed) => return Err(ApiError::Internal { detail: Some("render timeout".into()) }),
+        Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
+    };
     let resp = axum::http::Response::builder()
         .status(axum::http::StatusCode::OK)
         .header(axum::http::header::CONTENT_TYPE, "image/png")

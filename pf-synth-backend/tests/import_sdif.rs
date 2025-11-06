@@ -1,3 +1,5 @@
+//! SDIF import integration test (gated by `sdif-tests` feature).
+//! Enable via: `cargo test -p pf-synth-backend --features sdif-tests`.
 use axum::{
     body::Body,
     http::{Request, StatusCode},

@@ -11,6 +11,9 @@ async fn post_render_png_small() {
         index_name: "index-local.json".into(),
         allow_origin: Some("*".into()),
         bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: false,
+        render_timeout_ms: 10_000,
+        max_render_px: 5_600,
     };
     cfg.ensure_dirs().unwrap();
     let app = pf_synth_backend::build_app(&cfg);

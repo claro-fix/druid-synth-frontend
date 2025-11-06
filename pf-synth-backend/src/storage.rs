@@ -48,7 +48,7 @@ impl Index {
             fs::create_dir_all(dir).map_err(|e| StorageError::Io(format!("create index dir {}: {}", dir.display(), e)))?;
         }
         let json = serde_json::to_vec_pretty(self).map_err(|e| StorageError::Io(format!("serialize index: {}", e)))?;
-        atomic_write(&path, &json)?;
+        atomic_write(&path, &json, cfg.fsync_writes)?;
         Ok(())
     }
 }
@@ -90,7 +90,7 @@ pub fn write_preset(cfg: &Config, name: &str, preset: &PfSynthPreset, fail_on_co
             let path = preset_file(cfg, &hash);
             if !path.exists() {
                 let json = serde_json::to_vec_pretty(preset).map_err(|e| StorageError::InvalidPreset(e.to_string()))?;
-                atomic_write(&path, &json)?;
+                atomic_write(&path, &json, cfg.fsync_writes)?;
             }
             return Ok((hash, name.to_string()));
         }
@@ -106,7 +106,7 @@ pub fn write_preset(cfg: &Config, name: &str, preset: &PfSynthPreset, fail_on_co
     let path = preset_file(cfg, &hash);
     if !path.exists() {
         let json = serde_json::to_vec_pretty(preset).map_err(|e| StorageError::InvalidPreset(e.to_string()))?;
-        atomic_write(&path, &json)?;
+        atomic_write(&path, &json, cfg.fsync_writes)?;
     }
 
     // Resolve name mapping
@@ -188,7 +188,7 @@ pub fn rename_preset(cfg: &Config, from: &str, to: &str, fail_on_conflict: bool)
     Ok(())
 }
 
-fn atomic_write(path: &Path, data: &[u8]) -> Result<(), StorageError> {
+fn atomic_write(path: &Path, data: &[u8], fsync_writes: bool) -> Result<(), StorageError> {
     use std::io::Write;
     let dir = path.parent().ok_or_else(|| StorageError::Io("path has no parent".into()))?;
     let file_name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| StorageError::Io("invalid file name".into()))?;
@@ -199,14 +199,18 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), StorageError> {
     // Write to temp file
     let mut f = fs::File::create(&tmp_path).map_err(|e| StorageError::Io(format!("create tmp {}: {}", tmp_path.display(), e)))?;
     f.write_all(data).map_err(|e| StorageError::Io(format!("write tmp {}: {}", tmp_path.display(), e)))?;
-    f.sync_all().map_err(|e| StorageError::Io(format!("fsync tmp {}: {}", tmp_path.display(), e)))?;
+    if fsync_writes {
+        f.sync_all().map_err(|e| StorageError::Io(format!("fsync tmp {}: {}", tmp_path.display(), e)))?;
+    }
     drop(f);
 
     // Rename into place
     fs::rename(&tmp_path, path).map_err(|e| StorageError::Io(format!("rename {} -> {}: {}", tmp_path.display(), path.display(), e)))?;
 
-    // Fsync directory to persist rename
-    let dir_file = fs::File::open(dir).map_err(|e| StorageError::Io(format!("open dir {}: {}", dir.display(), e)))?;
-    dir_file.sync_all().map_err(|e| StorageError::Io(format!("fsync dir {}: {}", dir.display(), e)))?;
+    // Fsync directory to persist rename (optional)
+    if fsync_writes {
+        let dir_file = fs::File::open(dir).map_err(|e| StorageError::Io(format!("open dir {}: {}", dir.display(), e)))?;
+        dir_file.sync_all().map_err(|e| StorageError::Io(format!("fsync dir {}: {}", dir.display(), e)))?;
+    }
     Ok(())
 }

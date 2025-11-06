@@ -1,3 +1,5 @@
+//! SDIF export integration test (gated by `sdif-tests` feature).
+//! Enable via: `cargo test -p pf-synth-backend --features sdif-tests`.
 use pf_synth_backend::{build_app, config::Config};
 use axum::{
     body::Body,

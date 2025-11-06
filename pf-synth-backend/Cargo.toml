@@ -3,6 +3,11 @@ name = "pf-synth-backend"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# Opt-in test feature to build and run heavy SDIF integration tests.
+# Not enabled by default to keep test binaries light and avoid OOM during link.
+sdif-tests = []
+
 [dependencies]
 axum = { version = "0.7", features = ["macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -28,3 +33,13 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "http2"] }
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
+
+[[test]]
+name = "export_sdif"
+path = "tests/export_sdif.rs"
+required-features = ["sdif-tests"]
+
+[[test]]
+name = "import_sdif"
+path = "tests/import_sdif.rs"
+required-features = ["sdif-tests"]

@@ -9,6 +9,9 @@ pub struct Config {
     pub index_name: String,
     pub allow_origin: Option<String>,
     pub bind_addr: String,
+    pub fsync_writes: bool,
+    pub render_timeout_ms: u64,
+    pub max_render_px: u32,
 }
 
 impl Config {
@@ -18,8 +21,20 @@ impl Config {
         let index_name = env::var("INDEX_NAME").unwrap_or_else(|_| "index-local.json".to_string());
         let allow_origin = env::var("ALLOW_ORIGIN").ok();
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+        let fsync_writes = env::var("FSYNC_WRITES").ok().map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(true);
+        let render_timeout_ms = env::var("RENDER_TIMEOUT_MS").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(20_000);
+        let max_render_px = env::var("MAX_RENDER_PX").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(5_600);
 
-        let cfg = Self { data_dir: PathBuf::from(&data_dir), render_tmp_dir: PathBuf::from(render_tmp_dir), index_name, allow_origin, bind_addr };
+        let cfg = Self {
+            data_dir: PathBuf::from(&data_dir),
+            render_tmp_dir: PathBuf::from(render_tmp_dir),
+            index_name,
+            allow_origin,
+            bind_addr,
+            fsync_writes,
+            render_timeout_ms,
+            max_render_px,
+        };
         cfg
     }
 
@@ -50,6 +65,9 @@ impl Config {
                     }
                 }
             }
+        }
+        if self.max_render_px == 0 {
+            bail!("MAX_RENDER_PX must be > 0")
         }
         Ok(())
     }

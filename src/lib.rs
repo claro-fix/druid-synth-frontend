@@ -1,7 +1,7 @@
 mod api;
 mod core;
 use api::{render_png, list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset};
-use core::{derive_cache_key, render_filename, next_delay_ms, RenderSize};
+use core::{derive_cache_key, render_filename, next_delay_ms, RenderSize, ViewState};
 use pf_synth_shared::PfSynthPreset;
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, HtmlAnchorElement, Url};
@@ -28,11 +28,14 @@ fn app() -> Html {
         version: 1,
     });
 
-    let size = use_state(|| RenderSize::Small);
+    // Default fast and crisp: 1400 px
+    let size = use_state(|| RenderSize::Px1400);
+    // Viewport state (1400x1400 window); pan/zoom controls wired in follow-up
+    let view = use_state(|| ViewState::new(RenderSize::Px1400.pixels()));
     let include_label = use_state(|| true);
 
     // Simple in-memory render cache: key -> object URL
-    let cache = use_mut_ref(|| std::collections::HashMap::<(String, &'static str, bool), String>::new());
+    let cache = use_mut_ref(|| std::collections::HashMap::<(String, u32, bool), String>::new());
     let object_url = use_state(|| None::<String>);
     let loading = use_state(|| false);
     let error = use_state(|| None::<String>);
@@ -164,11 +167,18 @@ fn app() -> Html {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
             let val = input.value();
             let next = match val.as_str() {
-                "small" => RenderSize::Small,
-                "medium" => RenderSize::Medium,
-                "large" => RenderSize::Large,
-                _ => RenderSize::Small,
+                "512" => RenderSize::Px512,
+                "700" => RenderSize::Px700,
+                "1400" => RenderSize::Px1400,
+                "2100" => RenderSize::Px2100,
+                "2800" => RenderSize::Px2800,
+                "5600" => RenderSize::Px5600,
+                _ => RenderSize::Px1400,
             };
+            let mut nv = (*view).clone();
+            nv.render_px = next.pixels();
+            nv.fit = nv.render_px > 1400;
+            view.set(nv);
             size.set(next);
             refresh.emit(());
         })
@@ -251,9 +261,10 @@ fn app() -> Html {
                 </div>
                 <label for="size">{ "Size: " }</label>
                 <select id="size" onchange={on_size_change}>
-                    <option value="small" selected={matches!(*size, RenderSize::Small)}>{"512"}</option>
-                    <option value="medium" selected={matches!(*size, RenderSize::Medium)}>{"1080"}</option>
-                    <option value="large" selected={matches!(*size, RenderSize::Large)}>{"2160"}</option>
+                    { for [RenderSize::Px512, RenderSize::Px700, RenderSize::Px1400, RenderSize::Px2100, RenderSize::Px2800, RenderSize::Px5600].into_iter().map(|s| {
+                        let sel = *size == s;
+                        html!{<option value={s.pixels().to_string()} selected={sel}>{s.label()}</option>}
+                    })}
                 </select>
 
                 <label for="label_toggle" class="label" style="margin-left:12px;">{ "Include label" }</label>
@@ -654,10 +665,12 @@ fn app() -> Html {
             <div aria-live="polite" class="sr-only">{ if let Some(msg) = &*notice { msg.clone() } else { "".into() } }</div>
             { if let Some(msg) = &*notice { html!{<div class="toast">{msg.clone()}</div>} } else { html!{} } }
 
-            <div class="preview">
+            <div class="preview" style="width:1400px; height:1400px; overflow:auto; border:1px solid #333; background:#000; display:flex; align-items:center; justify-content:center;">
                 {
                     if let Some(url) = &*object_url {
-                        html! { <img src={url.clone()} alt="render" style="max-width:100%; height:auto;"/> }
+                        // For now: basic display. Pan/zoom will apply CSS transforms next.
+                        let img_style = if (*view).render_px as i32 <= 1400 { "max-width:100%; height:auto;" } else { "width:auto; height:auto;" };
+                        html! { <img src={url.clone()} alt="render" style={img_style}/ > }
                     } else if *loading {
                         html! { <div style="color:#999;">{"Loading preview…"}</div> }
                     } else if let Some(err) = &*error {
