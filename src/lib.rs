@@ -1,5 +1,10 @@
 mod api;
 mod core;
+mod view;
+mod events;
+mod persistence;
+mod primes;
+mod components;
 use api::{render_png, list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
 use core::{derive_cache_key, render_filename, next_delay_ms, RenderSize, ViewState};
 use pf_synth_shared::PfSynthPreset;
@@ -66,22 +71,7 @@ fn log(msg: &str) {
 }
 
 // First-N primes including 1 (treated as a pseudo-prime here by design)
-fn primes_including_one(n: usize) -> Vec<u32> {
-    if n == 0 { return vec![]; }
-    let mut out = Vec::with_capacity(n);
-    out.push(1);
-    let mut x: u32 = 2;
-    while out.len() < n {
-        let mut is_prime = true;
-        let xr = (x as f64).sqrt() as u32;
-        for d in 2..=xr.max(2) {
-            if x % d == 0 && x != d { is_prime = false; break; }
-        }
-        if is_prime { out.push(x); }
-        x = x.saturating_add(1);
-    }
-    out
-}
+// primes functionality moved to src/primes.rs
 
 // Note: simple tuple key used instead of a struct for cache
 
@@ -686,95 +676,7 @@ fn app() -> Html {
         })
     };
 
-    // Precompute activations grid Html (avoids let-statements inside html! macro)
-    let activations_grid: Html = {
-        let curr_res = *resolution;
-        let primes = primes_including_one(curr_res as usize);
-        let grid_css = "display:grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap:8px;";
-        let mut cells: Vec<Html> = Vec::new();
-        for i in 0..primes.len() {
-            let idx1 = i + 1;
-            let prime = primes[i];
-            let a_state = activations.clone();
-            let m_state = muted.clone();
-            let refresh = refresh.clone();
-            let is_muted = (*m_state)[i];
-            let edit_state = activations_edit.clone();
-            let val_display = (*edit_state)[i].clone();
-            let cell_style = if is_muted { "opacity:0.6;" } else { "" };
-            cells.push(html!{
-                <div role="gridcell" aria-label={format!("Activation cell {} prime {}", idx1, prime)} style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}>
-                    <div style="display:flex; justify-content:space-between; color:#aaa; font-size:12px;">
-                        <span>{format!("#{}", idx1)}</span>
-                        <span>{format!("prime={} ", prime)}</span>
-                    </div>
-                    <div style="display:flex; gap:8px; margin-top:6px; align-items:stretch;">
-                        <input aria-label={format!("Activation value {} prime {}", idx1, prime)} type="text" value={val_display.clone()} oninput={{
-                            let edit_state = edit_state.clone(); let i = i; Callback::from(move |e: InputEvent| {
-                                let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                                let mut s = (*edit_state).clone(); s[i] = input.value(); edit_state.set(s);
-                            })
-                        }} onblur={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
-                                if let Ok(v) = (*edit_state)[i].parse::<f32>() {
-                                    if v.is_finite() && v >= 0.0 {
-                                        let mut a = (*a_state).clone(); a[i] = v; a_state.set(a.clone());
-                                        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                            let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                        }
-                                        refresh.emit(());
-                                    }
-                                }
-                            })
-                        }} style="flex:1; min-width:0;" />
-                        <div style="display:flex; flex-direction:column; gap:4px;">
-                            <button aria-label={format!("Increase {}", idx1)} onclick={{
-                                let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
-                                    let mut a = (*a_state).clone(); a[i] = (a[i] + 1.0).max(0.0); a_state.set(a.clone());
-                                    let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
-                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                    }
-                                    refresh.emit(());
-                                })
-                            }}>{"+"}</button>
-                            <button aria-label={format!("Decrease {}", idx1)} onclick={{
-                                let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
-                                    let mut a = (*a_state).clone(); a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
-                                    let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
-                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                    }
-                                    refresh.emit(());
-                                })
-                            }}>{"-"}</button>
-                        </div>
-                        <div style="display:flex; flex-direction:column; gap:4px;">
-                            <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
-                                let m_state = m_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
-                                    let mut m = (*m_state).clone(); m[i] = !m[i]; m_state.set(m.clone());
-                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                        let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m).unwrap_or_default());
-                                    }
-                                    refresh.emit(());
-                                })
-                            }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>
-                            <button aria-label={format!("Clear {}", idx1)} onclick={{
-                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
-                                    let mut a = (*a_state).clone(); a[i] = 0.0; a_state.set(a.clone());
-                                    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                        let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                    }
-                                    refresh.emit(());
-                                })
-                            }}>{"Clear"}</button>
-                        </div>
-                    </div>
-                </div>
-            });
-        }
-        html!{<div role="grid" style={grid_css}>{ for cells }</div>}
-    };
+    use crate::components::activations_grid::ActivationsGrid;
 
     html! {
         <div class="app">
@@ -968,7 +870,7 @@ fn app() -> Html {
                         </select>
                     </div>
 
-                    { activations_grid.clone() }
+                    <ActivationsGrid resolution={resolution.clone()} activations={activations.clone()} activations_edit={activations_edit.clone()} muted={muted.clone()} on_change={refresh.clone()} />
                     {
                         match &*preset {
                             p if matches!(p.activation, pf_synth_shared::Activation::Binary { .. }) => {
