@@ -130,6 +130,11 @@ fn app() -> Html {
         let n = *resolution as usize;
         use_state(move || vec![false; n])
     };
+    // String mirror for editable inputs (controlled inputs)
+    let activations_edit = {
+        let n = *resolution as usize;
+        use_state(move || vec![format!("{:.3}", 0.0); n])
+    };
 
     // Orchestration state: debounce timer and monotonic request id for latest-wins
     let next_req_id = use_mut_ref(|| 0u64);
@@ -386,6 +391,7 @@ fn app() -> Html {
         let resolution = resolution.clone();
         let activations = activations.clone();
         let muted = muted.clone();
+        let activations_edit_handle = activations_edit.clone();
         use_effect_with((), move |_| {
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
                 if let Ok(Some(rs)) = storage.get_item("pfse:resolution") {
@@ -401,6 +407,11 @@ fn app() -> Html {
                 if let Ok(Some(m)) = storage.get_item("pfse:muted") {
                     if let Ok(v) = serde_json::from_str::<Vec<bool>>(&m) {
                         muted.set(v);
+                    }
+                }
+                if let Ok(Some(s)) = storage.get_item("pfse:activations_edit") {
+                    if let Ok(v) = serde_json::from_str::<Vec<String>>(&s) {
+                        activations_edit_handle.set(v);
                     }
                 }
             }
@@ -688,7 +699,8 @@ fn app() -> Html {
             let m_state = muted.clone();
             let refresh = refresh.clone();
             let is_muted = (*m_state)[i];
-            let val_display = format!("{:.3}", (*a_state)[i]);
+            let edit_state = activations_edit.clone();
+            let val_display = (*edit_state)[i].clone();
             let cell_style = if is_muted { "opacity:0.6;" } else { "" };
             cells.push(html!{
                 <div role="gridcell" aria-label={format!("Activation cell {} prime {}", idx1, prime)} style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}>
@@ -698,13 +710,17 @@ fn app() -> Html {
                     </div>
                     <div style="display:flex; gap:8px; margin-top:6px; align-items:stretch;">
                         <input aria-label={format!("Activation value {} prime {}", idx1, prime)} type="text" value={val_display.clone()} oninput={{
-                            let a_state = a_state.clone(); let refresh = refresh.clone(); let i = i; Callback::from(move |e: InputEvent| {
+                            let edit_state = edit_state.clone(); let i = i; Callback::from(move |e: InputEvent| {
                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                                                if let Ok(v) = input.value().parse::<f32>() {
+                                let mut s = (*edit_state).clone(); s[i] = input.value(); edit_state.set(s);
+                            })
+                        }} onblur={{
+                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
+                                if let Ok(v) = (*edit_state)[i].parse::<f32>() {
                                     if v.is_finite() && v >= 0.0 {
-                                        let mut a = (*a_state).clone(); a[i] = v; a_state.set(a);
+                                        let mut a = (*a_state).clone(); a[i] = v; a_state.set(a.clone());
                                         if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                            let _ = storage.set_item("pfse:activations", &serde_json::to_string(&*a_state).unwrap_or_default());
+                                            let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
                                         }
                                         refresh.emit(());
                                     }
@@ -713,9 +729,9 @@ fn app() -> Html {
                         }} style="flex:1; min-width:0;" />
                         <div style="display:flex; flex-direction:column; gap:4px;">
                             <button aria-label={format!("Increase {}", idx1)} onclick={{
-                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |e: MouseEvent| {
-                                    let mut step = 0.1; if e.shift_key() { step=1.0; } if e.ctrl_key() { step=0.01; }
-                                    let mut a = (*a_state).clone(); a[i] = (a[i] + step).max(0.0); a_state.set(a.clone());
+                                let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
+                                    let mut a = (*a_state).clone(); a[i] = (a[i] + 1.0).max(0.0); a_state.set(a.clone());
+                                    let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
                                     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
                                         let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
                                     }
@@ -723,9 +739,9 @@ fn app() -> Html {
                                 })
                             }}>{"+"}</button>
                             <button aria-label={format!("Decrease {}", idx1)} onclick={{
-                                let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |e: MouseEvent| {
-                                    let mut step = 0.1; if e.shift_key() { step=1.0; } if e.ctrl_key() { step=0.01; }
-                                    let mut a = (*a_state).clone(); a[i] = (a[i] - step).max(0.0); a_state.set(a.clone());
+                                let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
+                                    let mut a = (*a_state).clone(); a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
+                                    let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
                                     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
                                         let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
                                     }
@@ -918,6 +934,7 @@ fn app() -> Html {
                             let resolution = resolution.clone();
                             let activations = activations.clone();
                             let muted = muted.clone();
+                            let activations_edit = activations_edit.clone();
                             let refresh = refresh.clone();
                             Callback::from(move |e: Event| {
                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
@@ -928,15 +945,19 @@ fn app() -> Html {
                                 // resize activations and muted vectors deterministically
                                 let mut a = (*activations).clone(); a.resize(new_n, 0.0);
                                 let mut m = (*muted).clone(); m.resize(new_n, false);
+                                // also resize edit strings
+                                let mut ae = (*activations_edit).clone(); ae.resize(new_n, String::from("0.000"));
                                 // persist before moving into state setters
                                 if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
                                     let _ = storage.set_item("pfse:resolution", &n.to_string());
                                     let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a.clone()).unwrap_or_default());
                                     let _ = storage.set_item("pfse:muted", &serde_json::to_string(&m.clone()).unwrap_or_default());
+                                    let _ = storage.set_item("pfse:activations_edit", &serde_json::to_string(&ae.clone()).unwrap_or_default());
                                 }
                                 // If shrinking, truncation already handled by resize
                                 activations.set(a);
                                 muted.set(m);
+                                activations_edit.set(ae);
                                 refresh.emit(());
                             })
                         }}>
