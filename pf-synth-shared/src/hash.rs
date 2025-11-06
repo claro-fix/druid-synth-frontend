@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn label_is_ignored() {
-        let mut p1 = base_preset();
+        let p1 = base_preset();
         let mut p2 = base_preset();
         p2.label = Some("different".into());
         let h1 = canonical_hash_hex(&p1).unwrap();
@@ -137,9 +137,9 @@ mod tests {
     #[test]
     fn pos_zero_vs_neg_zero_distinct() {
         let mut p1 = base_preset();
-        let mut p2 = base_preset();
+        let p2 = base_preset();
         p1.evolution.beta = 0.0;
-        p2.evolution.beta = -0.0; // keep -0.0
+        let mut p2 = p2; p2.evolution.beta = -0.0; // keep -0.0
         let h1 = canonical_hash_hex(&p1).unwrap();
         let h2 = canonical_hash_hex(&p2).unwrap();
         assert_ne!(h1, h2, "+0.0 and -0.0 must hash differently by bits");
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn array_order_matters() {
-        let mut p1 = base_preset();
+        let p1 = base_preset();
         let mut p2 = base_preset();
         if let Activation::Binary { v } = &mut p2.activation {
             // swap indices with different values to ensure a change
