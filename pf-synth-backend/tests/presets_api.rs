@@ -40,7 +40,7 @@ async fn post_json(app: Router, path: &str, json: serde_json::Value) -> axum::ht
     app.oneshot(axum::http::Request::builder().method("POST").uri(path).header("content-type", "application/json").body(body).unwrap()).await.unwrap()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn presets_flow() {
     let cfg = temp_config();
     let app = build_app(&cfg);

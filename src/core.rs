@@ -103,9 +103,9 @@ mod tests {
     #[test]
     fn cache_key_changes_with_size_and_label() {
         let p = base_preset();
-        let k1 = derive_cache_key(&p, RenderSize::Small, true).unwrap();
-        let k2 = derive_cache_key(&p, RenderSize::Medium, true).unwrap();
-        let k3 = derive_cache_key(&p, RenderSize::Small, false).unwrap();
+        let k1 = derive_cache_key(&p, RenderSize::Px512, true).unwrap();
+        let k2 = derive_cache_key(&p, RenderSize::Px700, true).unwrap();
+        let k3 = derive_cache_key(&p, RenderSize::Px512, false).unwrap();
         assert_ne!(k1, k2);
         assert_ne!(k1, k3);
         assert_ne!(k2, k3);

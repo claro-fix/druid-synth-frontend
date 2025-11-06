@@ -52,6 +52,7 @@ pub fn build_app(cfg: &config::Config) -> Router {
     let router = Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
+        .route("/api/limits", get(get_limits))
         .route("/api/presets", get(get_list).post(post_preset))
         .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
         .route("/api/presets/:hash/sdif", get(export_preset_sdif))
@@ -65,11 +66,28 @@ pub fn build_app(cfg: &config::Config) -> Router {
         .layer(cors);
 
     #[cfg(debug_assertions)]
-    let router = router.route("/test/force_error", get(force_error));
+    let router = router
+        .route("/test/force_error", get(force_error))
+        .route("/test/force_timeout", get(test_force_timeout));
     #[cfg(not(debug_assertions))]
     let router = router;
     router
 }
+#[derive(serde::Serialize)]
+struct LimitsBody {
+    max_render_px: u32,
+    render_timeout_ms: u64,
+}
+
+async fn get_limits(State(state): State<AppState>) -> Result<Json<LimitsBody>, ApiError> {
+    Ok(Json(LimitsBody { max_render_px: state.cfg.max_render_px, render_timeout_ms: state.cfg.render_timeout_ms }))
+}
+
+#[cfg(debug_assertions)]
+async fn test_force_timeout() -> Result<axum::response::Response, ApiError> {
+    Err(ApiError::Timeout)
+}
+
 
 #[derive(serde::Deserialize)]
 struct ListQuery {
@@ -502,7 +520,7 @@ async fn render_png(
     })).await;
 
     let png_bytes = match result {
-        Err(_elapsed) => return Err(ApiError::Internal { detail: Some("render timeout".into()) }),
+        Err(_elapsed) => return Err(ApiError::Timeout),
         Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
     };
     let resp = axum::http::Response::builder()

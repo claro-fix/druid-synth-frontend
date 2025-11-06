@@ -13,6 +13,8 @@ use thiserror::Error;
 pub enum ApiError {
     #[error("internal error")]
     Internal { detail: Option<String> },
+    #[error("timeout")]
+    Timeout,
     #[error("not found")]
     NotFound { code: Cow<'static, str>, message: Cow<'static, str> },
     #[error("invalid input")]
@@ -45,6 +47,11 @@ impl IntoResponse for ApiError {
                 )
                     .into_response()
             }
+            ApiError::Timeout => (
+                StatusCode::GATEWAY_TIMEOUT,
+                axum::Json(ErrorBody { code: "timeout", message: Cow::Borrowed("render timeout"), trace_id: None }),
+            )
+                .into_response(),
             ApiError::NotFound { code, message } => (StatusCode::NOT_FOUND, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
             ApiError::Invalid { code, message } => (StatusCode::BAD_REQUEST, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
             ApiError::Conflict { code, message } => (StatusCode::CONFLICT, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),

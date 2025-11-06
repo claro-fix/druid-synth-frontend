@@ -48,7 +48,7 @@ async fn post_raw(app: Router, path: &str, bytes: Vec<u8>, content_type: Option<
     app.oneshot(req.body(axum::body::Body::from(bytes)).unwrap()).await.unwrap()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn get_unknown_and_delete_unknown() {
     let cfg = temp_config();
     let app = build_app(&cfg);
@@ -66,7 +66,7 @@ async fn get_unknown_and_delete_unknown() {
     assert_eq!(v, serde_json::json!({"ok": true}));
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn post_invalid_json_and_wrong_content_type() {
     let cfg = temp_config();
     let app = build_app(&cfg);
@@ -80,7 +80,7 @@ async fn post_invalid_json_and_wrong_content_type() {
     assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn conflict_flag_and_suffix_behavior() {
     let cfg = temp_config();
     let app = build_app(&cfg);
@@ -146,7 +146,7 @@ async fn conflict_flag_and_suffix_behavior() {
     assert!(map.contains_key("foo"));
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn write_error_returns_internal_with_trace() {
     let cfg = temp_config();
     let app = build_app(&cfg);
@@ -165,7 +165,7 @@ async fn write_error_returns_internal_with_trace() {
     assert!(v.get("trace_id").and_then(|t| t.as_str()).is_some());
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn idempotent_triple_creates_single_file_and_index_entry() {
     let cfg = temp_config();
     let app = build_app(&cfg);

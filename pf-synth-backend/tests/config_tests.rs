@@ -94,7 +94,7 @@ fn config_validate_checks_bind_addr_and_origin() {
     assert!(cfg.validate().is_ok());
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn internal_error_includes_trace_id_and_cors() {
     let cfg = Config {
         data_dir: "/tmp".into(),
@@ -120,7 +120,47 @@ async fn internal_error_includes_trace_id_and_cors() {
     assert!(v.get("trace_id").and_then(|t| t.as_str()).is_some());
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
+async fn limits_endpoint_exposes_config() {
+    let cfg = Config {
+        data_dir: "/tmp".into(),
+        render_tmp_dir: "/tmp".into(),
+        index_name: "i.json".into(),
+        allow_origin: Some("*".into()),
+        bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: true,
+        render_timeout_ms: 1_000,
+        max_render_px: 5_600,
+    };
+    let app = build_app(&cfg);
+    let req = axum::http::Request::builder().uri("/api/limits").body(axum::body::Body::empty()).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let bytes = to_bytes(resp.into_body(), 8 * 1024).await.unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(v.get("max_render_px").unwrap().as_u64(), Some(5_600));
+    assert_eq!(v.get("render_timeout_ms").unwrap().as_u64(), Some(1_000));
+}
+
+#[cfg(debug_assertions)]
+#[tokio::test(flavor = "current_thread")]
+async fn force_timeout_route_is_quick() {
+    let cfg = Config {
+        data_dir: "/tmp".into(),
+        render_tmp_dir: "/tmp".into(),
+        index_name: "i.json".into(),
+        allow_origin: Some("*".into()),
+        bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000, // value irrelevant here
+        max_render_px: 5_600,
+    };
+    let app = build_app(&cfg);
+    let req = axum::http::Request::builder().uri("/test/force_timeout").body(axum::body::Body::empty()).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+}
+#[tokio::test(flavor = "current_thread")]
 async fn cors_restricts_to_listed_origins() {
     let cfg = Config {
         data_dir: "/tmp".into(),
