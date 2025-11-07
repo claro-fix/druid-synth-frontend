@@ -121,7 +121,9 @@ fn app() -> Html {
     // Default fast and crisp: 1400 px
     let size = use_state(|| RenderSize::Px1400);
     // Theta domain half-width in radians (range is [-val, val]); default to SD
-    let theta_domain = use_state(|| crate::core::south_north_and_sd());
+    let _theta_domain = use_state(|| crate::core::south_north_and_sd());
+    // Explicit theta window selection mode (initially Full half-SD)
+    let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
     // Viewport state; pan/zoom controls use the container's current size (not a fixed 1400 box)
     let view = use_state(|| ViewState::new(RenderSize::Px1400.pixels()));
     // Default: do not include label on image
@@ -131,8 +133,8 @@ fn app() -> Html {
     let cache = use_mut_ref(|| LruCache::new(12));
     let object_url = use_state(|| None::<String>);
     let img_decoding = use_state(|| false);
-    let loading = use_state(|| false);
-    let error = use_state(|| None::<String>);
+    let _loading = use_state(|| false);
+    let _error = use_state(|| None::<String>);
     let notice = use_state(|| None::<String>);
     let limits = use_state(|| None::<Limits>);
     let preset_list = use_state(|| Vec::<(String, String)>::new()); // (name, hash)
@@ -180,7 +182,7 @@ fn app() -> Html {
     let refresh = crate::render_orchestrator::make_refresh(
         preset.clone(),
         size.clone(),
-        theta_domain.clone(),
+        domain_mode.clone(),
         include_label.clone(),
         cache.clone(),
         object_url.clone(),
@@ -789,18 +791,64 @@ fn app() -> Html {
                         }
                     } disabled={selected_hash.is_none()}> {"Delete"} </button>
                 </div>
-                <label for="theta_domain">{ "Theta (± radians): " }</label>
-                <input id="theta_domain" type="number" step="0.001" value={format!("{:.6}", *theta_domain)} oninput={{
-                    let theta_domain = theta_domain.clone();
-                    let refresh = refresh.clone();
-                    Callback::from(move |e: InputEvent| {
-                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                        if let Ok(v) = input.value().parse::<f64>() {
-                            theta_domain.set(v.max(0.0));
-                            refresh.emit(());
-                        }
-                    })
-                }} />
+                <fieldset class="theta-window" style="display:inline-block; padding:4px 8px; border:1px solid #333; margin-right:12px;">
+                    <legend style="font-size:12px; padding:0 4px;">{"Theta Window"}</legend>
+                    <div class="row gap-8" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::HalfSdLeft)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::HalfSdLeft); r.emit(()); })
+                            }} />{"Left [-SD/2,0]"}
+                        </label>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::HalfSdFull)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::HalfSdFull); r.emit(()); })
+                            }} />{"Full [-SD/2,SD/2]"}
+                        </label>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::HalfSdRight)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::HalfSdRight); r.emit(()); })
+                            }} />{"Right [0,SD/2]"}
+                        </label>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::Custom { min: 0.0, max: 0.0 })} onclick={{
+                                let dm = domain_mode.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::Custom { min: 0.0, max: 0.0 }); })
+                            }} />{"Custom"}
+                        </label>
+                        { if let crate::core::DomainMode::Custom { min, max } = *domain_mode { html!{
+                            <span style="display:inline-flex; gap:4px;">
+                                <input aria-label="theta min" type="number" step="0.001" value={format!("{:.6}", min)} oninput={{
+                                    let dm = domain_mode.clone(); let r = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = inp.value().parse::<f64>() {
+                                            let (_, old_max) = crate::core::domain_to_window(&*dm);
+                                            let new_mode = crate::core::DomainMode::Custom { min: v, max: old_max };
+                                            dm.set(new_mode.clone());
+                                            // Validation: only fire refresh if min <= max
+                                            if v <= old_max { r.emit(()); }
+                                        }
+                                    })
+                                }} style="width:120px;" />
+                                <input aria-label="theta max" type="number" step="0.001" value={format!("{:.6}", max)} oninput={{
+                                    let dm = domain_mode.clone(); let r = refresh.clone();
+                                    Callback::from(move |e: InputEvent| {
+                                        let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                        if let Ok(v) = inp.value().parse::<f64>() {
+                                            let (old_min, _) = crate::core::domain_to_window(&*dm);
+                                            let new_mode = crate::core::DomainMode::Custom { min: old_min, max: v };
+                                            dm.set(new_mode.clone());
+                                            if old_min <= v { r.emit(()); }
+                                        }
+                                    })
+                                }} style="width:120px;" />
+                            </span>
+                        } } else { html!{} } }
+                    </div>
+                </fieldset>
 
                 <label for="size">{ "Size: " }</label>
                 <select id="size" onchange={on_size_change}>

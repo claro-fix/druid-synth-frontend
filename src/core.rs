@@ -109,6 +109,27 @@ pub fn south_north_and_sd() -> f64 {
     2.0 * pi * pi * pi
 }
 
+// Explicit theta window selection modes. Custom carries raw min/max with no clamping.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DomainMode {
+    HalfSdLeft,
+    HalfSdFull,
+    HalfSdRight,
+    Custom { min: f64, max: f64 },
+}
+
+/// Map a DomainMode to a (theta_min, theta_max) pair.
+/// Policy: no clamping; values returned verbatim.
+pub fn domain_to_window(mode: &DomainMode) -> (f64, f64) {
+    let sd = south_north_and_sd();
+    match mode {
+        DomainMode::HalfSdLeft => (-sd * 0.5, 0.0),
+        DomainMode::HalfSdFull => (-sd * 0.5, sd * 0.5),
+        DomainMode::HalfSdRight => (0.0, sd * 0.5),
+        DomainMode::Custom { min, max } => (*min, *max),
+    }
+}
+
 pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_json::Value {
     serde_json::json!({
         "params": {
@@ -121,9 +142,7 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
             "r_bias_px": params.r_bias_px,
             "r_scale_px": params.r_scale_px,
         },
-        "size_px": size_px,
-        "theta_min": -params.theta_domain,
-        "theta_max":  params.theta_domain
+        "size_px": size_px
     })
 }
 

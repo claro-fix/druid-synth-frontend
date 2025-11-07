@@ -85,9 +85,15 @@ Images are **temporary** — stored in `/tmp` or `data/renders/` and may be over
 - Hash identity remains stable; renaming doesn’t affect hash.
 
 ### Live Preview
+Images are **temporary** — stored in `/tmp` or `data/renders/` and may be overwritten or GC’d. They can be regenerated from the preset JSON at any time.
 
+### Theta window policy (render preview)
+
+- The frontend always sends an explicit theta window `[theta_min, theta_max]` with preview render requests.
+- Selection modes (DomainMode): Left half-SD `[-SD/2, 0]`, Full half-SD `[-SD/2, SD/2]`, Right half-SD `[0, SD/2]`, and Custom `{ min, max }`.
+- Validation: only requires both values present and `min ≤ max` (equality allowed). No clamping is performed by the client; values are forwarded verbatim to the backend.
+- Cache keys include the theta window so different windows produce distinct cached previews.
 - Calls `POST /api/render` with current preset and `size: "small"`.
-- Render is blocking but fast.  
 - Image returned as binary `image/png`. If the request includes `Accept: application/json`, server may return `{ png_base64: string }`.
 
 ---

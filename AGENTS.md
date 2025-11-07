@@ -1,0 +1,106 @@
+PF Synth Preset Editor – Agents Guide
+====================================
+
+Purpose
+-------
+Front-door operational guide for automated contributors (LLMs/agents) working on the PF Synth Preset Editor. Defines scope, invariants, workflows, quality gates, and roadmap branch naming.
+
+Scope
+-----
+In-scope:
+- Frontend (Yew + WASM) code under this crate.
+- Backend service crate `pf-synth-backend` for preset CRUD & PNG render.
+- Shared types in `pf-synth-shared` when needed for new fields.
+- Docs in root (README, specs) and small assets.
+Out-of-scope for this agent unless explicitly requested:
+- Deep `south_north` integration beyond bridge stubs.
+- Cloud sync or multi-user auth.
+- Network calls other than local dev backend.
+
+Core invariants
+---------------
+1. Determinism: Rendering outputs depend only on preset structural data + size + label flag; avoid wall-clock/time-based values.
+2. Memory hygiene: Revoke object URLs on eviction (do not leak Blob references).
+3. Modular view math: Pan/zoom logic must route through `ViewBox` + helpers (`zoom_at`, `clamp`).
+4. Feature gating: Persistence only active with `persist` feature; no hidden side effects when disabled.
+5. API stability: Keep existing endpoint shapes unless a spec doc is updated.
+
+Quality gates
+-------------
+- Build: `cargo check --quiet` (workspace).
+- Tests: `cargo test --quiet` (editor + shared + backend).
+- WASM preview (manual): `trunk serve` (optionally `--features persist`).
+- Lint: rely on CI or manual `cargo clippy` (add #[allow] only with a TODO removal note).
+
+Workflow
+--------
+1. Branch naming: One branch per active task. Name = kebab-case descriptor (e.g., `animation-timeline-foundation`).
+2. Task file: Add Markdown file under `tasks/` matching branch name; list Next steps.
+3. Implementation: Keep changes small and testable. Extract pure helpers early.
+4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
+5. Completion: Add summary under `outcomes/` describing what changed and rationale.
+
+Render orchestration contract
+-----------------------------
+- Debounce interval: 250 ms.
+- Retry attempts: Up to 2 with exponential backoff (500, 1000 ms...).
+- Latest wins: Monotonic request id; stale responses ignored.
+- Image decode: Must attempt decode before swapping object URL to UI state.
+
+Pan/zoom contract
+-----------------
+- Zoom bounds: [0.25, 6.0].
+- Fit logic: Auto-fit when size > 1400 unless user toggles out.
+- Double-click: Toggle fit (reset to 100% zoom when leaving fit mode).
+- Wheel with Ctrl: Cursor-centric zoom using `zoom_at_helper`.
+
+Persistence contract
+--------------------
+- Feature flag: Only store/retrieve when compiled with `persist`.
+- Keys: Namespaced (`pfse:` prefix inside persistence module; empty when disabled).
+- Safe no-op fallback: All getters return None; setters do nothing without feature.
+
+Roadmap (suggested branches)
+---------------------------
+Near-term branches:
+1. `persist-ui-indicators` – Loading spinner + last render timestamp.
+2. `activations-presets-evolution` – Extended activation modes & UI enhancements.
+3. `animation-timeline-foundation` – Data model + basic timeline skeleton.
+4. `sdif-enhanced-import` – Robust SDIF frame/matrix validation + error surfacing.
+5. `export-batch-renders` – Batch snapshot PNG export with manifest.
+6. `view-state-history` – Undo/redo for viewport and size changes.
+7. `render-metrics-overlay` – On-canvas metrics overlay (latency, zoom, size).
+8. `preset-diff-and-merge` – Compare two presets; selective merge UI.
+9. `animation-preview-player` – Frame scrubber using cached renders.
+10. `south-north-bridge` – Hook into south_north for animated path sequences.
+
+Exploratory / longer-term:
+- `typst-math-labels` – Math annotation rendering pipeline.
+- `pf-synth-hq-mode` – High-quality render path toggle.
+- `cloud-sync-adapter` – Remote storage abstraction.
+
+Agent hints
+-----------
+- Read: `README.md`, `pf_synth_preset_editor_spec.md`, frontend spec, `USER_STORIES.md`.
+- Prefer: pure functions, small modules, deterministic outputs.
+- Validate: Build + tests before proposing completion.
+- Avoid: Adding persistence side effects when feature off; large unreviewed refactors touching multiple crates simultaneously.
+
+Checklist before finishing a task
+---------------------------------
+- [ ] Build passes (no new warnings unless justified).
+- [ ] Tests pass / new tests added for new logic.
+- [ ] Docs updated (README or AGENTS if workflow change).
+- [ ] Task file updated with remaining Next or outcome file created.
+- [ ] No leaked object URLs / memory growth hotspots.
+
+Appendix: Key file map
+----------------------
+- Frontend entry: `src/lib.rs` (component wiring)
+- Orchestrator: `src/render_orchestrator.rs`
+- View math: `src/view.rs`
+- Events: `src/events.rs`
+- Persistence: `src/persistence.rs`
+- Activations grid: `src/components/activations_grid.rs`
+
+End.
