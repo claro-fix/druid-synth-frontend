@@ -292,56 +292,71 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
             // For large canvases, sample full parameter domain and filter by FINAL angle in [tmin,tmax].
             let use_polyline_full = (w.min(h) as u32) >= 800;
             if use_polyline_full {
+                // Sample only the provided parameter domain [tmin, tmax]. If that domain crosses
+                // zero, split into two arcs [tmin,0] and [0,tmax] and sample each separately.
                 let geom = south_north::pf_synth_core::pf_synth_geometry(&args);
-                let sd = south_north::math::SD;
-                let width2 = 2.0 * sd;
-                let base_per_sd = 2048.0f64;
-                let mut segs = (base_per_sd * 2.0).round() as usize; // per 2*SD
-                let max_by_size = (w.min(h)).saturating_mul(4).max(64);
-                segs = segs.clamp(128, max_by_size);
-                let domain = south_north::theta::ThetaArc { start: -sd, end: sd, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs } };
-                let thetas = domain.expand_thetas();
+                let full = south_north::math::SD;
+                let span = (tmax - tmin).abs().max(1e-6);
+                let base_segs = 8192.0f64; // higher density for large canvases
+                let mut segs_total = (base_segs * (span / full)).round() as usize;
+                let max_segs_by_size = (w.min(h)).saturating_mul(8).max(256);
+                segs_total = segs_total.clamp(256, max_segs_by_size);
+                let arcs = if tmin < 0.0 && tmax > 0.0 {
+                    let a_span = -tmin; let b_span = tmax; let total = a_span + b_span;
+                    let segs_a = ((segs_total as f64) * (a_span / total)).round().max(1.0) as usize;
+                    let segs_b = segs_total.saturating_sub(segs_a).max(1);
+                    vec![
+                        south_north::theta::ThetaArc { start: tmin, end: 0.0, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_a } },
+                        south_north::theta::ThetaArc { start: 0.0, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_b } },
+                    ]
+                } else {
+                    vec![south_north::theta::ThetaArc { start: tmin, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_total } }]
+                };
+                // Expand thetas and build points by mapping parameter (theta, r) -> (x,y)
                 use std::f64::consts::PI;
+                let mut thetas: Vec<f64> = Vec::new();
+                let mut arc_counts: Vec<usize> = Vec::with_capacity(arcs.len());
+                for arc in &arcs {
+                    let ts = arc.expand_thetas();
+                    let n = ts.len();
+                    if n > 0 { thetas.extend_from_slice(&ts); }
+                    arc_counts.push(n);
+                }
                 let mut pts: Vec<(f64, f64)> = Vec::with_capacity(thetas.len());
-                let mut last: Option<(f64, f64)> = None;
+                let mut last_xy: Option<(f64, f64)> = None;
                 for th in thetas {
                     let mut r = geom.r(th, 0.0);
-                    if !r.is_finite() { continue; }
-                    let mut th2 = if r < 0.0 { th + PI } else { th };
-                    if r < 0.0 { r = -r; }
-                    // project final angle into [-SD, SD]
-                    th2 = (th2 + sd).rem_euclid(width2) - sd;
-                    if th2 < tmin || th2 > tmax { continue; }
-                    let x = r * th2.cos();
-                    let y = r * th2.sin();
-                    if Some((x,y)) != last { pts.push((x,y)); last = Some((x,y)); }
+                    if r.is_nan() || !r.is_finite() { continue; }
+                    let mut th2 = th;
+                    if r < 0.0 { th2 = th + PI; r = -r; }
+                    let x = r * th2.cos(); let y = r * th2.sin();
+                    if Some((x, y)) != last_xy { pts.push((x, y)); last_xy = Some((x, y)); }
                 }
+                tracing::info!(target: "pf-backend", "polyline (large) diagnostics: arcs={} counts={:?} pts={}", arcs.len(), arc_counts, pts.len());
                 let stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
                 let mut pstyle = south_north::style::PathStyle::default();
                 pstyle.stroke = stroke; pstyle.alpha_filter = 1.0; pstyle.join = south_north::style::PathJoin::Round; pstyle.cap = south_north::style::PathCap::Round;
                 let layer = south_north::layer::Layer::polyline_style(&pts, pstyle, south_north::style::BlendMode::Normal, 0, false);
                 let layers = std::panic::AssertUnwindSafe(vec![layer]);
-                let try_frame = std::panic::catch_unwind(|| {
-                    south_north::render::Renderer::render(&*layers, 0.0, (w, h))
-                });
-                let frame = match try_frame { Ok(f) => f, Err(_) => {
-                    tracing::warn!(target: "pf-backend", "full-domain polyline render panic; falling back to points_px mask renderer");
-                    let masked = {
-                        let base2 = geom.clone();
-                        let tmin_l = tmin; let tmax_l = tmax;
-                        south_north::geometry::arc(move |theta: f64, t: f64| {
-                            let theta_final = {
-                                let mut r = base2.r(theta, t);
-                                let mut th2 = if r < 0.0 { theta + PI } else { theta };
-                                th2 = (th2 + sd).rem_euclid(width2) - sd; th2
-                            };
-                            if theta_final < tmin_l || theta_final > tmax_l { 0.0 } else { base2.r(theta, t) }
-                        })
-                    };
-                    let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
-                    south_north::render::Renderer::render(&[layer], 0.0, (w, h))
-                }};
-                // Hand off to encode path below
+                let try_frame = std::panic::catch_unwind(|| { south_north::render::Renderer::render(&*layers, 0.0, (w, h)) });
+                let frame = match try_frame {
+                    Ok(f) => f,
+                    Err(_panic) => {
+                        tracing::warn!(target: "pf-backend", "large polyline render panic; falling back to points_px mask renderer");
+                        let masked = {
+                            let base2 = geom.clone();
+                            let tmin_l = tmin; let tmax_l = tmax;
+                            south_north::geometry::arc(move |theta: f64, t: f64| {
+                                let sd = south_north::math::SD;
+                                let width2 = 2.0 * sd;
+                                let theta_proj = (theta + sd).rem_euclid(width2) - sd;
+                                if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
+                            })
+                        };
+                        let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                        south_north::render::Renderer::render(&[layer], 0.0, (w, h))
+                    }
+                };
                 let mut rgba = frame.data;
                 let mut nonzero_alpha = 0usize;
                 let mut min_a: u8 = 255;

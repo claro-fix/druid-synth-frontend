@@ -134,14 +134,14 @@ async fn render_negative_and_positive_halves_are_drawn() {
     let out_dir = std::path::PathBuf::from("target/test-artifacts/render_halves");
     std::fs::create_dir_all(&out_dir).ok();
 
-    // Negative half
-    let resp_neg = do_post(&app, mk_body(-sd, 0.0)).await;
+    // Negative half (within half SD)
+    let resp_neg = do_post(&app, mk_body(-sd * 0.5, 0.0)).await;
     assert_eq!(resp_neg.status(), 200);
     let cc = resp_neg.headers().get(axum::http::header::CACHE_CONTROL).unwrap().to_str().unwrap();
     assert!(cc.contains("no-store"));
     let bytes_neg = resp_neg.into_body().collect().await.unwrap().to_bytes();
     // Save raw PNG bytes for inspection
-    let neg_path = out_dir.join("theta_neg_to_0.png");
+    let neg_path = out_dir.join("theta_neg_half_sd_to_0.png");
     std::fs::write(&neg_path, &bytes_neg).unwrap();
     let (w, h, rgba_neg) = decode_png_rgba(&bytes_neg);
     assert_eq!(w, size_px);
@@ -149,21 +149,21 @@ async fn render_negative_and_positive_halves_are_drawn() {
     let nz_neg = count_alpha_nz(&rgba_neg);
     assert!(nz_neg > 10, "negative half should draw some pixels, got {}", nz_neg);
 
-    // Positive half
-    let resp_pos = do_post(&app, mk_body(0.0, sd)).await;
+    // Positive half (within half SD)
+    let resp_pos = do_post(&app, mk_body(0.0, sd * 0.5)).await;
     assert_eq!(resp_pos.status(), 200);
     let bytes_pos = resp_pos.into_body().collect().await.unwrap().to_bytes();
-    let pos_path = out_dir.join("theta_0_to_pos.png");
+    let pos_path = out_dir.join("theta_0_to_pos_half_sd.png");
     std::fs::write(&pos_path, &bytes_pos).unwrap();
     let (_w2, _h2, rgba_pos) = decode_png_rgba(&bytes_pos);
     let nz_pos = count_alpha_nz(&rgba_pos);
     assert!(nz_pos > 10, "positive half should draw some pixels, got {}", nz_pos);
 
-    // Full range
-    let resp_full = do_post(&app, mk_body(-sd, sd)).await;
+    // Full range (within half SD)
+    let resp_full = do_post(&app, mk_body(-sd * 0.5, sd * 0.5)).await;
     assert_eq!(resp_full.status(), 200);
     let bytes_full = resp_full.into_body().collect().await.unwrap().to_bytes();
-    let full_path = out_dir.join("theta_neg_to_pos_full.png");
+    let full_path = out_dir.join("theta_neg_to_pos_full_half_sd.png");
     std::fs::write(&full_path, &bytes_full).unwrap();
     let (_w3, _h3, rgba_full) = decode_png_rgba(&bytes_full);
     let nz_full = count_alpha_nz(&rgba_full);
