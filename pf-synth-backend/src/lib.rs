@@ -289,89 +289,58 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
                 return png_bytes;
             }
-            // For large canvases, use the engine's Path-based contour renderer directly to avoid
-            // any accidental bias in our manual polyline builder.
-            let use_path = (w.min(h) as u32) >= 800;
-            if use_path {
-                // Build path layers directly with alpha_filter=1.0 and split at 0 when needed.
+            // For large canvases, sample full parameter domain and filter by FINAL angle in [tmin,tmax].
+            let use_polyline_full = (w.min(h) as u32) >= 800;
+            if use_polyline_full {
                 let geom = south_north::pf_synth_core::pf_synth_geometry(&args);
-                let base = south_north::math::SD;
-                let _span = (tmax - tmin).abs().max(1e-9);
-                let segs_for = |span: f64| -> usize {
-                    let base_per_sd = 2048.0f64;
-                    let mut n = (base_per_sd * (span / base)).round() as usize;
-                    let max_by_size = (w.min(h)).saturating_mul(4).max(64);
-                    n = n.clamp(64, max_by_size);
-                    n
-                };
-                let mut layers: Vec<south_north::layer::Layer> = Vec::new();
-                let pstyle = {
-                    let mut s = south_north::style::PathStyle::default();
-                    s.stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
-                    s.alpha_filter = 1.0; // constant white stroke strength
-                    s.join = south_north::style::PathJoin::Round;
-                    s.cap = south_north::style::PathCap::Round;
-                    s
-                };
-                #[derive(Copy, Clone, Debug)]
-                enum Polarity { Any, PosOnly, NegOnly }
-                let make_geom = |pol: Polarity| -> south_north::geometry::Geo {
-                    let base = geom.clone();
-                    match pol {
-                        Polarity::Any => base,
-                        Polarity::PosOnly => south_north::geometry::arc(move |theta: f64, t: f64| {
-                            let r = base.r(theta, t);
-                            if r.is_finite() { r.max(0.0) } else { 0.0 }
-                        }),
-                        Polarity::NegOnly => south_north::geometry::arc(move |theta: f64, t: f64| {
-                            let r = base.r(theta, t);
-                            if r.is_finite() { r.min(0.0) } else { 0.0 }
-                        }),
-                    }
-                };
-                let push_arc = |layers: &mut Vec<south_north::layer::Layer>, a: f64, b: f64, pol: Polarity, ps: &south_north::style::PathStyle| {
-                    let segs = segs_for((b - a).abs());
-                    let domain = south_north::theta::ThetaDomain(vec![south_north::theta::ThetaArc {
-                        start: a,
-                        end: b,
-                        sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs },
-                    }]);
-                    let joins = south_north::theta::JoinPolicy { between_arcs: south_north::theta::JoinMode::Linear, close: south_north::theta::JoinMode::Disconnected };
-                    let g = make_geom(pol);
-                    layers.push(south_north::layer::Layer::path_style(g, domain, joins, ps.clone(), south_north::style::BlendMode::Normal, 0));
-                };
-                if tmin < 0.0 && tmax > 0.0 {
-                    // Emit negative half first, then positive (matches BandsMode::Entire semantics)
-                    push_arc(&mut layers, tmin, 0.0, Polarity::NegOnly, &pstyle);
-                    push_arc(&mut layers, 0.0, tmax, Polarity::PosOnly, &pstyle);
-                } else {
-                    let pol = if tmax <= 0.0 { Polarity::NegOnly } else if tmin >= 0.0 { Polarity::PosOnly } else { Polarity::Any };
-                    push_arc(&mut layers, tmin, tmax, pol, &pstyle);
+                let sd = south_north::math::SD;
+                let width2 = 2.0 * sd;
+                let base_per_sd = 2048.0f64;
+                let mut segs = (base_per_sd * 2.0).round() as usize; // per 2*SD
+                let max_by_size = (w.min(h)).saturating_mul(4).max(64);
+                segs = segs.clamp(128, max_by_size);
+                let domain = south_north::theta::ThetaArc { start: -sd, end: sd, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs } };
+                let thetas = domain.expand_thetas();
+                use std::f64::consts::PI;
+                let mut pts: Vec<(f64, f64)> = Vec::with_capacity(thetas.len());
+                let mut last: Option<(f64, f64)> = None;
+                for th in thetas {
+                    let mut r = geom.r(th, 0.0);
+                    if !r.is_finite() { continue; }
+                    let mut th2 = if r < 0.0 { th + PI } else { th };
+                    if r < 0.0 { r = -r; }
+                    // project final angle into [-SD, SD]
+                    th2 = (th2 + sd).rem_euclid(width2) - sd;
+                    if th2 < tmin || th2 > tmax { continue; }
+                    let x = r * th2.cos();
+                    let y = r * th2.sin();
+                    if Some((x,y)) != last { pts.push((x,y)); last = Some((x,y)); }
                 }
-                // Try path render; if it panics inside SDF/grid, fall back to points_px mask renderer
-                let layers = std::panic::AssertUnwindSafe(layers);
+                let stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
+                let mut pstyle = south_north::style::PathStyle::default();
+                pstyle.stroke = stroke; pstyle.alpha_filter = 1.0; pstyle.join = south_north::style::PathJoin::Round; pstyle.cap = south_north::style::PathCap::Round;
+                let layer = south_north::layer::Layer::polyline_style(&pts, pstyle, south_north::style::BlendMode::Normal, 0, false);
+                let layers = std::panic::AssertUnwindSafe(vec![layer]);
                 let try_frame = std::panic::catch_unwind(|| {
                     south_north::render::Renderer::render(&*layers, 0.0, (w, h))
                 });
-                let frame = match try_frame {
-                    Ok(f) => f,
-                    Err(_panic) => {
-                        tracing::warn!(target: "pf-backend", "path render panic; falling back to points_px mask renderer");
-                        let masked = {
-                            let base2 = geom.clone();
-                            let tmin_l = tmin;
-                            let tmax_l = tmax;
-                            south_north::geometry::arc(move |theta: f64, t: f64| {
-                                let sd = south_north::math::SD;
-                                let width2 = 2.0 * sd;
-                                let theta_proj = (theta + sd).rem_euclid(width2) - sd;
-                                if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
-                            })
-                        };
-                        let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
-                        south_north::render::Renderer::render(&[layer], 0.0, (w, h))
-                    }
-                };
+                let frame = match try_frame { Ok(f) => f, Err(_) => {
+                    tracing::warn!(target: "pf-backend", "full-domain polyline render panic; falling back to points_px mask renderer");
+                    let masked = {
+                        let base2 = geom.clone();
+                        let tmin_l = tmin; let tmax_l = tmax;
+                        south_north::geometry::arc(move |theta: f64, t: f64| {
+                            let theta_final = {
+                                let mut r = base2.r(theta, t);
+                                let mut th2 = if r < 0.0 { theta + PI } else { theta };
+                                th2 = (th2 + sd).rem_euclid(width2) - sd; th2
+                            };
+                            if theta_final < tmin_l || theta_final > tmax_l { 0.0 } else { base2.r(theta, t) }
+                        })
+                    };
+                    let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                    south_north::render::Renderer::render(&[layer], 0.0, (w, h))
+                }};
                 // Hand off to encode path below
                 let mut rgba = frame.data;
                 let mut nonzero_alpha = 0usize;

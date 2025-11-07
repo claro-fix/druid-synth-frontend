@@ -141,7 +141,7 @@ async fn render_negative_and_positive_halves_are_drawn() {
     assert!(cc.contains("no-store"));
     let bytes_neg = resp_neg.into_body().collect().await.unwrap().to_bytes();
     // Save raw PNG bytes for inspection
-    let neg_path = out_dir.join("ok");
+    let neg_path = out_dir.join("theta_neg_to_0.png");
     std::fs::write(&neg_path, &bytes_neg).unwrap();
     let (w, h, rgba_neg) = decode_png_rgba(&bytes_neg);
     assert_eq!(w, size_px);
