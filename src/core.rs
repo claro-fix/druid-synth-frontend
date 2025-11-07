@@ -79,6 +79,8 @@ pub struct Params {
     pub e_beta: f64,
     pub r_bias_px: f64,
     pub r_scale_px: f64,
+    // Theta domain half-width in radians; actual range is [-theta_domain, theta_domain].
+    pub theta_domain: f64,
 }
 
 pub fn build_params_from_v(v_values: &[f32], size_px: u32) -> Params {
@@ -90,9 +92,21 @@ pub fn build_params_from_v(v_values: &[f32], size_px: u32) -> Params {
         y_beta: 1.0,
         e_alpha: 1.0,
         e_beta: 1.0,
-        r_bias_px: 0.0,
-        r_scale_px: size_px as f64, // direct mapping as per policy
+        // A small positive bias helps avoid degenerate radii at the exact origin.
+        // Prior SN defaults used ~100 px; we keep that here for initial visibility.
+        r_bias_px: 100.0,
+        // Choose a conservative scale so the contour is visible within the square canvas.
+        // Mirror south_north example behaviour: ~0.42 * min_dim.
+        r_scale_px: (size_px as f64) * 0.42,
+        theta_domain: south_north_and_sd(),
     }
+}
+
+// Helper to fetch SD (2*pi^3). If the south_north crate isn’t available in WASM directly,
+// mirror the constant here deterministically.
+pub fn south_north_and_sd() -> f64 {
+    let pi = std::f64::consts::PI;
+    2.0 * pi * pi * pi
 }
 
 pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_json::Value {
@@ -107,7 +121,9 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
             "r_bias_px": params.r_bias_px,
             "r_scale_px": params.r_scale_px,
         },
-        "size_px": size_px
+        "size_px": size_px,
+        "theta_min": -params.theta_domain,
+        "theta_max":  params.theta_domain
     })
 }
 
@@ -272,12 +288,12 @@ mod tests {
         let vals = vec![0.0_f32, -1.0, 2.5];
         let params = build_params_from_v(&vals, 1400);
         assert_eq!(params.v, vec![0.0, -1.0, 2.5]);
-        assert_eq!(params.r_scale_px, 1400.0);
+        assert!((params.r_scale_px - 1400.0 * 0.42).abs() < 1e-9);
         let json = render_request_params_payload(&params, 1400);
         let obj = json.as_object().unwrap();
         assert!(obj.get("include_label").is_none());
         let p = obj.get("params").unwrap().as_object().unwrap();
-        assert_eq!(p.get("r_scale_px").unwrap().as_f64().unwrap(), 1400.0);
+        assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - 1400.0 * 0.42).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
     }
 }

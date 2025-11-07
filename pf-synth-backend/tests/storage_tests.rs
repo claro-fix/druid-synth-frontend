@@ -64,11 +64,7 @@ fn write_read_list_delete_roundtrip() {
     // Inspect the on-disk JSON to ensure no `null` appears (would indicate NaN/Inf serialization)
     let preset_path = cfg.data_dir.join("presets").join(format!("{}.json", hash1));
     let json_text = std::fs::read_to_string(&preset_path).unwrap();
-    assert!(
-        !json_text.contains("null"),
-        "Preset JSON unexpectedly contains null (NaN/Inf?): {}",
-        json_text
-    );
+    assert!(!json_text.contains("null"), "Preset JSON unexpectedly contains null (NaN/Inf?): {}", json_text);
 
     // idempotent write: same name+content returns same mapping
     let (hash2, name2) = storage::write_preset(&cfg, "demo", &p, /*fail_on_conflict*/ true).unwrap();

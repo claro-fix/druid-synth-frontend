@@ -27,7 +27,7 @@ async fn oversize_render_is_rejected_with_clear_code() {
             "y_beta": 1.0,
             "e_alpha": 1.0,
             "e_beta": 1.0,
-            "r_bias_px": 0.0,
+            "r_bias_px": 100.0,
             "r_scale_px": 1024.0
         },
         "size_px": 1024

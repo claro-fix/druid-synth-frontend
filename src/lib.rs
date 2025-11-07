@@ -120,6 +120,8 @@ fn app() -> Html {
 
     // Default fast and crisp: 1400 px
     let size = use_state(|| RenderSize::Px1400);
+    // Theta domain half-width in radians (range is [-val, val]); default to SD
+    let theta_domain = use_state(|| crate::core::south_north_and_sd());
     // Viewport state; pan/zoom controls use the container's current size (not a fixed 1400 box)
     let view = use_state(|| ViewState::new(RenderSize::Px1400.pixels()));
     // Default: do not include label on image
@@ -143,7 +145,14 @@ fn app() -> Html {
     let resolution = use_state(|| 12u32); // dropdown default per spec list (4,12,18,32,50,100); choose 12 for a mid option
     let activations = {
         let n = *resolution as usize;
-        use_state(move || vec![0.0_f32; n])
+        use_state(move || {
+            let mut v = vec![0.0_f32; n];
+            if n >= 3 {
+                v[1] = 1.0;
+                v[2] = 1.0;
+            }
+            v
+        })
     };
     let muted = {
         let n = *resolution as usize;
@@ -152,7 +161,14 @@ fn app() -> Html {
     // String mirror for editable inputs (controlled inputs)
     let activations_edit = {
         let n = *resolution as usize;
-        use_state(move || vec![format!("{:.3}", 0.0); n])
+        use_state(move || {
+            let mut s = vec![format!("{:.3}", 0.0); n];
+            if n >= 3 {
+                s[1] = format!("{:.3}", 1.0);
+                s[2] = format!("{:.3}", 1.0);
+            }
+            s
+        })
     };
 
     // Render orchestration state
@@ -164,6 +180,7 @@ fn app() -> Html {
     let refresh = crate::render_orchestrator::make_refresh(
         preset.clone(),
         size.clone(),
+        theta_domain.clone(),
         include_label.clone(),
         cache.clone(),
         object_url.clone(),
@@ -772,6 +789,19 @@ fn app() -> Html {
                         }
                     } disabled={selected_hash.is_none()}> {"Delete"} </button>
                 </div>
+                <label for="theta_domain">{ "Theta (± radians): " }</label>
+                <input id="theta_domain" type="number" step="0.001" value={format!("{:.6}", *theta_domain)} oninput={{
+                    let theta_domain = theta_domain.clone();
+                    let refresh = refresh.clone();
+                    Callback::from(move |e: InputEvent| {
+                        let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                        if let Ok(v) = input.value().parse::<f64>() {
+                            theta_domain.set(v.max(0.0));
+                            refresh.emit(());
+                        }
+                    })
+                }} />
+
                 <label for="size">{ "Size: " }</label>
                 <select id="size" onchange={on_size_change}>
                     { for [RenderSize::Px512, RenderSize::Px700, RenderSize::Px1400, RenderSize::Px2100, RenderSize::Px2800, RenderSize::Px5600].into_iter().map(|s| {
