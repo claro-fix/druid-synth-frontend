@@ -8,3 +8,8 @@ open = true
 [[proxy]]
 rewrite = "/api/"
 backend = "http://127.0.0.1:8080/api"
+
+# Proxy static data (expected images) to backend ServeDir
+[[proxy]]
+rewrite = "/data/"
+backend = "http://127.0.0.1:8080/data/"

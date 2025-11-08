@@ -18,6 +18,8 @@ pub fn make_refresh(
     size: UseStateHandle<RenderSize>,
     domain_mode_state: UseStateHandle<crate::core::DomainMode>,
     include_label: UseStateHandle<bool>,
+    r_bias_px: UseStateHandle<f64>,
+    r_scale_px: UseStateHandle<f64>,
     cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
     object_url: UseStateHandle<Option<String>>,
     loading: UseStateHandle<bool>,
@@ -35,7 +37,9 @@ pub fn make_refresh(
         let preset_val = (*preset).clone();
         let size_val = (*size).clone();
         let include_label_val = *include_label;
-        let domain_mode_val = (*domain_mode_state).clone();
+    let domain_mode_val = (*domain_mode_state).clone();
+    let r_bias_val = *r_bias_px;
+    let r_scale_val = *r_scale_px;
         let cache = cache.clone();
         let object_url = object_url.clone();
         let loading = loading.clone();
@@ -62,7 +66,7 @@ pub fn make_refresh(
                 // Domain-mode window selection (user-driven; no clamping; equality allowed)
                 let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
                 // Build params from the exact V values the user currently has (post mute-zeroing is a user action)
-                let params = build_params_from_v(&effective_acts, size_val.pixels());
+                let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
                 // Single canonical request hash key (covers preset structure, v floats, size, label, theta, bias, scale)
                 let req_hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, params.r_bias_px, params.r_scale_px) {
                     Ok(h) => h,

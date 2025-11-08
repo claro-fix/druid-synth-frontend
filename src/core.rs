@@ -1,7 +1,8 @@
 use pf_synth_shared::{canonical_hash_hex, PfSynthPreset, Activation};
+use serde::{Serialize, Deserialize};
 use sha2::{Digest, Sha256};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RenderSize {
     Px512,
     Px700,
@@ -69,7 +70,7 @@ pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_
 }
 
 // New: params-path payload. Build PfSynthArgs-like object from V and size.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Params {
     pub v: Vec<f64>,
     pub c: u32,
@@ -83,21 +84,17 @@ pub struct Params {
     pub theta_domain: f64,
 }
 
-pub fn build_params_from_v(v_values: &[f32], size_px: u32) -> Params {
+/// Build params from V values with explicit radius bias and scale. No implicit defaults.
+pub fn build_params_from_v(v_values: &[f32], r_bias_px: f64, r_scale_px: f64) -> Params {
     Params {
         v: v_values.iter().map(|&x| x as f64).collect(),
-        // canonical defaults per SN PfSynthArgs::with_v
         c: 1,
         y_alpha: 1.0,
         y_beta: 1.0,
         e_alpha: 1.0,
         e_beta: 1.0,
-        // A small positive bias helps avoid degenerate radii at the exact origin.
-        // Prior SN defaults used ~100 px; we keep that here for initial visibility.
-        r_bias_px: 100.0,
-        // Choose a conservative scale so the contour is visible within the square canvas.
-        // Mirror south_north example behaviour: ~0.42 * min_dim.
-        r_scale_px: (size_px as f64) * 0.42,
+        r_bias_px,
+        r_scale_px,
         theta_domain: SD,
     }
 }
@@ -122,6 +119,14 @@ pub fn test_parity_params() -> (Params, u32) {
 }
 
 pub const SD:f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
+
+// ───────────────────────────────────────────────────────────────────────────────
+// Test-only helpers to mirror historical defaults when tests need a value.
+#[cfg(test)]
+pub const DEFAULT_R_SCALE_FRACTION: f64 = 0.42;
+#[cfg(test)]
+#[inline]
+pub fn default_r_scale_for_size(size_px: u32) -> f64 { (size_px as f64) * DEFAULT_R_SCALE_FRACTION }
 
 
 // Explicit theta window selection modes. Custom carries raw min/max with no clamping.
@@ -183,13 +188,13 @@ pub fn render_request_params_payload_with_window(params: &Params, size_px: u32, 
 //
 // These types separate the persistent, structure-only shape of a preset
 // (which influences topology and cache identity) from a concrete render
-// snapshot which binds exact floating V values and a viewing window.
+// snapshot which binds exact floating V values and a view.
 
 /// Structural Skeleton of a preset.
 ///
 /// This frame carries the topology-only information derived from V as a
 /// boolean presence vector `b`, plus the invariant parameters that affect
-/// geometry shape but are not view/window choices.
+/// geometry shape but are not view choices.
 ///
 /// Fields
 /// - b: boolean(V) – canonical presence per index (true iff that partial is present).
@@ -261,31 +266,43 @@ impl StructuralSkeleton {
     }
 }
 
-/// Unit for the viewing window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum WindowUnit {
+/// Unit for the view measurements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Unit {
     /// Pixels (device-independent assumption for our raster target)
     Px,
     /// Inches (physical length).
     ///
     /// Notes
     /// - Conversion to pixels requires a DPI (dots per inch) value.
-    /// - Use `Window::to_px(dpi)` to obtain a pixel-equivalent window for rendering.
+    /// - Use `View::to_px(dpi)` to obtain a pixel-equivalent view for rendering.
     Inches,
 }
 
 /// Alias for a theta slice (theta_min, theta_max) in radians (Shadow Domain).
 pub type ThetaSlice = (f64, f64);
 
-/// View/window parameters for a concrete render.
+/// Optional Cartesian view scope to “zoom/crop” post-polar composition.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scope {
+    /// Scale factors applied along X/Y in given unit (multiplicative)
+    pub cartesian_scale_x: f64,
+    pub cartesian_scale_y: f64,
+    /// Offsets applied along X/Y in given unit (additive)
+    pub cartesian_offset_x: f64,
+    pub cartesian_offset_y: f64,
+}
+
+/// View parameters for a concrete render.
 ///
 /// Fields
 /// - r_bias: additive radius bias (units in `unit`). Helps avoid degenerate r at origin.
 /// - r_scale: multiplicative radius scale (units in `unit`). Controls overall size.
 /// - slice: [theta_min, theta_max] in radians (Shadow Domain). No clamping is applied.
 /// - unit: measurement unit for r_bias/r_scale; currently only Pixels.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Window {
+/// - scope: optional Cartesian scale/offset (when set, consumers may crop/zoom).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct View {
     /// Radius bias (additive), in `unit`.
     pub r_bias: f64,
     /// Radius scale (multiplicative), in `unit`.
@@ -293,25 +310,27 @@ pub struct Window {
     /// Inclusive theta slice (theta_min, theta_max), radians in Shadow Domain.
     pub slice: ThetaSlice,
     /// Unit for r_bias/r_scale. Present for clarity and forward-compat.
-    pub unit: WindowUnit,
+    pub unit: Unit,
+    /// Optional Cartesian scope (scale/offset) for zoom/crop; not used by backend yet.
+    pub scope: Option<Scope>,
 }
 
-impl Window {
-    /// Construct a pixel-based `Window` with an explicit theta slice.
+impl View {
+    /// Construct a pixel-based View with an explicit theta slice.
     pub fn px(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
-        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: WindowUnit::Px }
+        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: Unit::Px, scope: None }
     }
 
-    /// Construct an inches-based `Window` with an explicit theta slice.
+    /// Construct an inches-based View with an explicit theta slice.
     ///
     /// Values for `r_bias` and `r_scale` are expressed in inches. Convert to
     /// pixels using `to_px(dpi)` when preparing a raster render.
     pub fn inches(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
-        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: WindowUnit::Inches }
+        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: Unit::Inches, scope: None }
     }
 
-    /// Return a pixel-based `Window`, converting inches to pixels using the
-    /// provided `dpi` if needed. If this window is already pixel-based, returns
+    /// Return a pixel-based View, converting inches to pixels using the
+    /// provided `dpi` if needed. If this view is already pixel-based, returns
     /// a clone.
     ///
     /// Contract
@@ -319,11 +338,21 @@ impl Window {
     /// - No clamping is applied to theta slice values.
     pub fn to_px(&self, dpi: f64) -> Self {
         match self.unit {
-            WindowUnit::Px => self.clone(),
-            WindowUnit::Inches => {
+            Unit::Px => self.clone(),
+            Unit::Inches => {
                 assert!(dpi > 0.0, "dpi must be > 0 for inches→pixels conversion");
                 let (tmin, tmax) = self.slice;
-                Self::px(self.r_bias * dpi, self.r_scale * dpi, tmin, tmax)
+                // Convert scope too if present
+                let mut v = Self::px(self.r_bias * dpi, self.r_scale * dpi, tmin, tmax);
+                if let Some(s) = &self.scope {
+                    v.scope = Some(Scope {
+                        cartesian_scale_x: s.cartesian_scale_x * dpi,
+                        cartesian_scale_y: s.cartesian_scale_y * dpi,
+                        cartesian_offset_x: s.cartesian_offset_x * dpi,
+                        cartesian_offset_y: s.cartesian_offset_y * dpi,
+                    });
+                }
+                v
             }
         }
     }
@@ -332,7 +361,7 @@ impl Window {
 /// Snapshot frame: a concrete, fully-specified render state.
 ///
 /// This combines exact floating V values (order-preserving) with the invariant
-/// parameters and a concrete viewing window, making it sufficient to request a
+/// parameters and a concrete view, making it sufficient to request a
 /// deterministic raster from the backend.
 ///
 /// Fields
@@ -340,8 +369,8 @@ impl Window {
 /// - c: winding/copies factor.
 /// - y_alpha, y_beta: yarn parameters.
 /// - e_alpha, e_beta: evolution parameters.
-/// - window: radius bias/scale and theta slice, with unit Px.
-#[derive(Clone, Debug, PartialEq)]
+/// - view: radius bias/scale and theta slice, with unit Px.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     /// Exact activations; signs and ordering preserved.
     pub v: Vec<f64>,
@@ -355,21 +384,26 @@ pub struct Snapshot {
     pub e_alpha: f64,
     /// evolution beta (dimensionless)
     pub e_beta: f64,
-    /// Viewing window: radius policy + theta slice and units
-    pub window: Window,
+    /// View: radius policy + theta slice, units, and optional scope
+    pub view: View,
 }
 
 impl Snapshot {
-    /// Create a new `Snapshot` from exact f64 activations and a `Window`.
-    pub fn new(v: Vec<f64>, c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, window: Window) -> Self {
-        Self { v, c, y_alpha, y_beta, e_alpha, e_beta, window }
+    /// Create a new `Snapshot` from exact f64 activations and a View.
+    pub fn new(v: Vec<f64>, c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, view: View) -> Self {
+        Self { v, c, y_alpha, y_beta, e_alpha, e_beta, view }
     }
 
     /// Convenience: build from f32 activations, converting to f64 exactly.
-    pub fn from_f32(v: &[f32], c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, window: Window) -> Self {
+    pub fn from_f32(v: &[f32], c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, view: View) -> Self {
         let vf: Vec<f64> = v.iter().map(|&x| x as f64).collect();
-        Self { v: vf, c, y_alpha, y_beta, e_alpha, e_beta, window }
+        Self { v: vf, c, y_alpha, y_beta, e_alpha, e_beta, view }
     }
+
+    // Note: no convenience constructor; callers must pass an explicit View.
+
+    /// Validate r_bias >= 0.0 (r_bias is user-editable; zero allowed). Returns true if valid.
+    pub fn r_bias_valid(&self) -> bool { self.view.r_bias >= 0.0 }
 }
 
 /// Map float activations (including negatives) with muted flags into a boolean presence vector.
@@ -574,21 +608,24 @@ mod tests {
     #[test]
     fn params_payload_shape_and_scale_mapping() {
         let vals = vec![0.0_f32, -1.0, 2.5];
-        let params = build_params_from_v(&vals, 1400);
+        let explicit_scale = 777.7;
+        let explicit_bias = 5.5;
+        let params = build_params_from_v(&vals, explicit_bias, explicit_scale);
         assert_eq!(params.v, vec![0.0, -1.0, 2.5]);
-        assert!((params.r_scale_px - 1400.0 * 0.42).abs() < 1e-9);
+        assert!((params.r_scale_px - explicit_scale).abs() < 1e-9);
         let json = render_request_params_payload(&params, 1400);
         let obj = json.as_object().unwrap();
         assert!(obj.get("include_label").is_none());
         let p = obj.get("params").unwrap().as_object().unwrap();
-        assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - 1400.0 * 0.42).abs() < 1e-9);
+        assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - explicit_scale).abs() < 1e-9);
+        assert!((p.get("r_bias_px").unwrap().as_f64().unwrap() - explicit_bias).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
     }
 
     #[test]
     fn payload_with_window_includes_theta() {
         let vals = vec![1.0_f32, 0.0, -2.0];
-        let params = build_params_from_v(&vals, 900);
+    let params = build_params_from_v(&vals, 2.0, 123.4);
         let j = render_request_params_payload_with_window(&params, 900, -1.234, 2.468);
         let o = j.as_object().unwrap();
         assert_eq!(o.get("size_px").unwrap().as_u64().unwrap(), 900);
@@ -612,9 +649,9 @@ mod tests {
 
     #[test]
     fn inches_to_px_conversion() {
-        let w_in = Window::inches(0.5, 2.0, -0.1, 0.1);
+        let w_in = View::inches(0.5, 2.0, -0.1, 0.1);
         let w_px = w_in.to_px(300.0);
-        assert_eq!(w_px.unit, WindowUnit::Px);
+        assert_eq!(w_px.unit, Unit::Px);
         assert!((w_px.r_bias - 150.0).abs() < 1e-12);
         assert!((w_px.r_scale - 600.0).abs() < 1e-12);
         assert!((w_px.slice.0 + 0.1).abs() < 1e-12);
@@ -635,13 +672,13 @@ mod tests {
         let size = RenderSize::Px700;
         let v1 = vec![0.0_f32, 1.0, 0.0];
         let v2 = vec![0.0_f32, 2.0, 0.0];
-        let params = build_params_from_v(&v1, size.pixels());
-        let h1 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+    let params = build_params_from_v(&v1, 3.0, 456.0);
+    let h1 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
         // Change theta window
-        let h2 = request_params_hash_hex(&p, size, false, &v1, -0.5, 0.5, params.r_bias_px, params.r_scale_px).unwrap();
+    let h2 = request_params_hash_hex(&p, size, false, &v1, -0.5, 0.5, params.r_bias_px, params.r_scale_px).unwrap();
         assert_ne!(h1, h2);
         // Change v values
-        let h3 = request_params_hash_hex(&p, size, false, &v2, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+    let h3 = request_params_hash_hex(&p, size, false, &v2, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
         assert_ne!(h1, h3);
         // Change bias/scale
         let h4 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px + 1.0, params.r_scale_px).unwrap();
@@ -714,5 +751,61 @@ mod tests {
         assert_eq!(r1.y_beta, r2.y_beta);
         assert_eq!(r1.e_alpha, r2.e_alpha);
         assert_eq!(r1.e_beta, r2.e_beta);
+    }
+
+    #[test]
+    fn snapshot_r_bias_validator() {
+        let s_ok = Snapshot::new(vec![1.0], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, default_r_scale_for_size(512), -1.0, 1.0));
+        assert!(s_ok.r_bias_valid());
+    let mut s_bad = s_ok.clone();
+    s_bad.view.r_bias = -0.001;
+        assert!(!s_bad.r_bias_valid());
+    let mut s_zero = s_ok.clone();
+    s_zero.view.r_bias = 0.0;
+        assert!(s_zero.r_bias_valid());
+    }
+
+    #[test]
+    fn snapshot_json_roundtrip() {
+    let snap = Snapshot::new(vec![0.0, 1.0, -2.5], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, 100.0, -0.5, 0.75));
+        let j = serde_json::to_value(&snap).expect("serialize snapshot");
+        // spot-check fields
+        let o = j.as_object().unwrap();
+        assert_eq!(o.get("c").unwrap().as_u64().unwrap(), 1);
+    let w = o.get("view").unwrap().as_object().unwrap();
+    assert_eq!(w.get("unit").unwrap().as_str().unwrap(), "Px");
+        assert!((w.get("r_bias").unwrap().as_f64().unwrap() - 1.0).abs() < 1e-12);
+        // roundtrip
+        let dec: Snapshot = serde_json::from_value(j).expect("deserialize snapshot");
+        assert_eq!(dec, snap);
+    }
+
+    #[test]
+    fn default_r_scale_helper_consistency() {
+        // Fraction should apply uniformly across sizes
+    let s1 = default_r_scale_for_size(512);
+    let s2 = default_r_scale_for_size(1400);
+        assert!((s1 - 512.0 * DEFAULT_R_SCALE_FRACTION).abs() < 1e-12);
+        assert!((s2 - 1400.0 * DEFAULT_R_SCALE_FRACTION).abs() < 1e-12);
+        // Snapshot constructor for size should match helper
+        let snap = Snapshot::new(vec![1.0, 0.0], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, default_r_scale_for_size(1400), -0.5, 0.5));
+        assert!((snap.view.r_scale - s2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn scope_serde_and_to_px_conversion() {
+        let mut v = View::inches(0.25, 2.0, -0.2, 0.3);
+        v.scope = Some(Scope { cartesian_scale_x: 1.0, cartesian_scale_y: 0.5, cartesian_offset_x: 0.1, cartesian_offset_y: -0.2 });
+        let j = serde_json::to_value(&v).unwrap();
+        let back: View = serde_json::from_value(j).unwrap();
+        assert_eq!(back.unit, Unit::Inches);
+        assert!(back.scope.is_some());
+        let px = back.to_px(200.0);
+        assert_eq!(px.unit, Unit::Px);
+        let s = px.scope.unwrap();
+        assert!((s.cartesian_scale_x - 200.0).abs() < 1e-9);
+        assert!((s.cartesian_scale_y - 100.0).abs() < 1e-9);
+        assert!((s.cartesian_offset_x - 20.0).abs() < 1e-9);
+        assert!((s.cartesian_offset_y + 40.0).abs() < 1e-9);
     }
 }

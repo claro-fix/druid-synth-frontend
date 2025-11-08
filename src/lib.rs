@@ -179,11 +179,16 @@ fn app() -> Html {
     let next_req_id = use_mut_ref(|| 0u64);
     let last_completed_id = use_mut_ref(|| 0u64);
     let debounce_handle = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
+    // Explicit view parameters (user-controlled); no implicit defaults
+    let r_bias_px = use_state(|| 1.0_f64);
+    let r_scale_px = use_state(|| 100.0_f64);
     let refresh = crate::render_orchestrator::make_refresh(
         preset.clone(),
         size.clone(),
         domain_mode.clone(),
         include_label.clone(),
+        r_bias_px.clone(),
+        r_scale_px.clone(),
         cache.clone(),
         object_url.clone(),
         loading.clone(),
@@ -246,7 +251,6 @@ fn app() -> Html {
             content.style().set_property("width", &format!("{}px", side as i32)).ok();
             content.style().set_property("height", &format!("{}px", side as i32)).ok();
             // Use clamping helpers to ensure center bounds, then translate to scroll
-            let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
             let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, zoom as f64);
             let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
             let cx_px = clamped.center_x as f32; // world pixels
@@ -520,7 +524,7 @@ fn app() -> Html {
                     // Use view helpers as if viewport is a square render_px box; map scroll center
                     let center_world_x = (container.scroll_left() as f32 + vw * 0.5) / zoom;
                     let center_world_y = (container.scroll_top() as f32 + vh * 0.5) / zoom;
-                    let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                    // ViewBox not needed for clamping path here
                     let vs = VState::new(center_world_x as f64, center_world_y as f64, zoom as f64);
                     let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                     let mut nv = v.clone();
@@ -590,7 +594,7 @@ fn app() -> Html {
             } else {
                 v.fit = true;
                 // Use view::fit semantics approximating viewport square
-                if let Some(container) = container_ref.cast::<HtmlDivElement>() {
+                if container_ref.cast::<HtmlDivElement>().is_some() {
                     let side = v.render_px as f64;
                     let vb = ViewBox::new(side, side);
                     let fitted = crate::view::fit(vb, side, side, 0.0);
@@ -665,7 +669,7 @@ fn app() -> Html {
                 };
                 let center_world_x = (container.scroll_left() as f32 + vw * 0.5) / zoom;
                 let center_world_y = (container.scroll_top() as f32 + vh * 0.5) / zoom;
-                let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                // ViewBox not required for clamping only
                 let vs = VState::new(center_world_x as f64, center_world_y as f64, zoom as f64);
                 let clamped = clamp_helper(vs, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                 let mut nv = v.clone();
@@ -882,6 +886,35 @@ fn app() -> Html {
 
                 <label for="label_toggle" class="label ml-12">{ "Include label" }</label>
                 <input id="label_toggle" class="checkbox" type="checkbox" checked={*include_label} onchange={on_label_toggle} />
+
+                <fieldset class="ml-12" style="display:inline-block; padding:4px 8px; border:1px solid #333;">
+                    <legend style="font-size:12px; padding:0 4px;">{"Radius"}</legend>
+                    <label style="font-size:12px;">{"bias px"}
+                        <input type="number" step="0.1" value={format!("{:.3}", *r_bias_px)} oninput={{
+                            let r_bias_px = r_bias_px.clone(); let refresh = refresh.clone();
+                            Callback::from(move |e: InputEvent| {
+                                let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                if let Ok(v) = inp.value().parse::<f64>() {
+                                    r_bias_px.set(v.max(0.0));
+                                    refresh.emit(());
+                                }
+                            })
+                        }} style="width:100px; margin-left:6px;" />
+                    </label>
+                    <span style="display:inline-block; width:12px;"></span>
+                    <label style="font-size:12px;">{"scale px"}
+                        <input type="number" step="1" value={format!("{:.3}", *r_scale_px)} oninput={{
+                            let r_scale_px = r_scale_px.clone(); let refresh = refresh.clone();
+                            Callback::from(move |e: InputEvent| {
+                                let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                if let Ok(v) = inp.value().parse::<f64>() {
+                                    r_scale_px.set(v.max(0.0));
+                                    refresh.emit(());
+                                }
+                            })
+                        }} style="width:120px; margin-left:6px;" />
+                    </label>
+                </fieldset>
 
                 <button onclick={on_click_render} class="btn btn-primary ml-12">{ if *loading { "Rendering…" } else { "Render" } }</button>
                 <button onclick={on_download} class="btn ml-8" disabled={object_url.is_none()}> {"Download PNG"} </button>
