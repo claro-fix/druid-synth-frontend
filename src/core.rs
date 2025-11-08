@@ -167,6 +167,17 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
     })
 }
 
+/// Convenience: Build params payload and include an explicit theta window at the root.
+/// This mirrors the backend contract which expects `theta_min`/`theta_max` outside `params`.
+pub fn render_request_params_payload_with_window(params: &Params, size_px: u32, theta_min: f64, theta_max: f64) -> serde_json::Value {
+    let mut obj = render_request_params_payload(params, size_px);
+    if let Some(m) = obj.as_object_mut() {
+        m.insert("theta_min".into(), serde_json::json!(theta_min));
+        m.insert("theta_max".into(), serde_json::json!(theta_max));
+    }
+    obj
+}
+
 // ───────────────────────────────────────────────────────────────────────────────
 // Structural/Snapshot frames (spec-level types)
 //
@@ -377,6 +388,15 @@ pub fn map_activations_to_binary(values: &[f32], muted: &[bool]) -> Vec<bool> {
     out
 }
 
+/// Apply mute mask to activations: muted entries become 0.0f32; others preserved verbatim
+/// (including sign and fractional part). Length is min(values.len(), muted.len()).
+pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
+    let n = values.len().min(muted.len());
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n { out.push(if muted[i] { 0.0 } else { values[i] }); }
+    out
+}
+
 /// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
 pub fn preset_with_binary_activation(p: &PfSynthPreset, presence: Vec<bool>) -> PfSynthPreset {
     let mut clone = p.clone();
@@ -563,6 +583,76 @@ mod tests {
         let p = obj.get("params").unwrap().as_object().unwrap();
         assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - 1400.0 * 0.42).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
+    }
+
+    #[test]
+    fn payload_with_window_includes_theta() {
+        let vals = vec![1.0_f32, 0.0, -2.0];
+        let params = build_params_from_v(&vals, 900);
+        let j = render_request_params_payload_with_window(&params, 900, -1.234, 2.468);
+        let o = j.as_object().unwrap();
+        assert_eq!(o.get("size_px").unwrap().as_u64().unwrap(), 900);
+        assert!((o.get("theta_min").unwrap().as_f64().unwrap() + 1.234).abs() < 1e-12);
+        assert!((o.get("theta_max").unwrap().as_f64().unwrap() - 2.468).abs() < 1e-12);
+        let p = o.get("params").unwrap().as_object().unwrap();
+        assert_eq!(p.get("v").unwrap().as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn domain_mode_to_window_mapping() {
+        let sd = SD;
+        assert_eq!(domain_to_window(&DomainMode::HalfSdLeft), (-sd * 0.5, 0.0));
+        assert_eq!(domain_to_window(&DomainMode::HalfSdFull), (-sd * 0.5, sd * 0.5));
+        assert_eq!(domain_to_window(&DomainMode::HalfSdRight), (0.0, sd * 0.5));
+        assert_eq!(domain_to_window(&DomainMode::FullSdLeft), (-sd, 0.0));
+        assert_eq!(domain_to_window(&DomainMode::FullSdFull), (-sd, sd));
+        assert_eq!(domain_to_window(&DomainMode::FullSdRight), (0.0, sd));
+        assert_eq!(domain_to_window(&DomainMode::Custom { min: -1.0, max: 2.0 }), (-1.0, 2.0));
+    }
+
+    #[test]
+    fn inches_to_px_conversion() {
+        let w_in = Window::inches(0.5, 2.0, -0.1, 0.1);
+        let w_px = w_in.to_px(300.0);
+        assert_eq!(w_px.unit, WindowUnit::Px);
+        assert!((w_px.r_bias - 150.0).abs() < 1e-12);
+        assert!((w_px.r_scale - 600.0).abs() < 1e-12);
+        assert!((w_px.slice.0 + 0.1).abs() < 1e-12);
+        assert!((w_px.slice.1 - 0.1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn apply_mute_zeroes_only_muted() {
+        let v = vec![0.0_f32, -1.25, 3.5, 2.0];
+        let m = vec![false, true, false, true];
+        let e = apply_mute(&v, &m);
+        assert_eq!(e, vec![0.0, 0.0, 3.5, 0.0]);
+    }
+
+    #[test]
+    fn hash_changes_with_window_and_params() {
+        let p = base_preset();
+        let size = RenderSize::Px700;
+        let v1 = vec![0.0_f32, 1.0, 0.0];
+        let v2 = vec![0.0_f32, 2.0, 0.0];
+        let params = build_params_from_v(&v1, size.pixels());
+        let h1 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        // Change theta window
+        let h2 = request_params_hash_hex(&p, size, false, &v1, -0.5, 0.5, params.r_bias_px, params.r_scale_px).unwrap();
+        assert_ne!(h1, h2);
+        // Change v values
+        let h3 = request_params_hash_hex(&p, size, false, &v2, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        assert_ne!(h1, h3);
+        // Change bias/scale
+        let h4 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px + 1.0, params.r_scale_px).unwrap();
+        let h5 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px + 10.0).unwrap();
+        assert_ne!(h1, h4);
+        assert_ne!(h1, h5);
+        // Change size or label flag
+        let h6 = request_params_hash_hex(&p, RenderSize::Px512, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        let h7 = request_params_hash_hex(&p, size, true, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        assert_ne!(h1, h6);
+        assert_ne!(h1, h7);
     }
 
     // ────────────────────────────────────────────────────────────────────────────
