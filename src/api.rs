@@ -85,8 +85,8 @@ pub async fn rename_preset(from: &str, to: &str, fail_on_conflict: bool) -> Resu
     Ok(())
 }
 
-pub async fn render_png(preset: &PfSynthPreset, size: RenderSize, include_label: bool) -> Result<Vec<u8>, String> {
-    let payload = render_request_payload(preset, size, include_label);
+pub async fn render_png(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> Result<Vec<u8>, String> {
+    let payload = render_request_payload(preset, size, include_label, v_values);
     let resp = Request::post("/api/render")
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
@@ -94,7 +94,52 @@ pub async fn render_png(preset: &PfSynthPreset, size: RenderSize, include_label:
         .await
         .map_err(|e| e.to_string())?;
     if !resp.ok() {
-        return Err(format!("status {}", resp.status()));
+        // Try to parse structured error {code,message}
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_else(|_| String::new());
+        let (code, message) = match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(v) => {
+                let code = v.get("code").and_then(|c| c.as_str()).map(|s| s.to_string());
+                let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("").to_string();
+                (code, if msg.is_empty() { format!("status {}", status) } else { msg })
+            }
+            Err(_) => (None, if text.is_empty() { format!("status {}", status) } else { text }),
+        };
+        return Err(format!(
+            "status {}{}{}",
+            status,
+            code.as_ref().map(|c| format!(" (code {})", c)).unwrap_or_default(),
+            if message.is_empty() { String::new() } else { format!(": {}", message) }
+        ));
+    }
+    resp.binary().await.map_err(|e| format!("binary: {:?}", e))
+}
+
+// New: Post PfSynthArgs-like params payload directly
+pub async fn render_png_params(payload: serde_json::Value) -> Result<Vec<u8>, String> {
+    let resp = Request::post("/api/render")
+        .header("Content-Type", "application/json")
+        .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_else(|_| String::new());
+        let (code, message) = match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(v) => {
+                let code = v.get("code").and_then(|c| c.as_str()).map(|s| s.to_string());
+                let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("").to_string();
+                (code, if msg.is_empty() { format!("status {}", status) } else { msg })
+            }
+            Err(_) => (None, if text.is_empty() { format!("status {}", status) } else { text }),
+        };
+        return Err(format!(
+            "status {}{}{}",
+            status,
+            code.as_ref().map(|c| format!(" (code {})", c)).unwrap_or_default(),
+            if message.is_empty() { String::new() } else { format!(": {}", message) }
+        ));
     }
     resp.binary().await.map_err(|e| format!("binary: {:?}", e))
 }
@@ -114,4 +159,19 @@ pub async fn import_sdif(bytes: Vec<u8>) -> Result<PfSynthPreset, String> {
         return Err(format!("status {}", resp.status()));
     }
     resp.json::<PfSynthPreset>().await.map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Limits {
+    pub max_render_px: u32,
+    #[allow(dead_code)] // TODO: expose in UI/help; kept for API completeness
+    pub render_timeout_ms: u64,
+}
+
+pub async fn get_limits() -> Result<Limits, String> {
+    let resp = Request::get("/api/limits").send().await.map_err(|e| e.to_string())?;
+    if !resp.ok() {
+        return Err(format!("status {}", resp.status()));
+    }
+    resp.json::<Limits>().await.map_err(|e| e.to_string())
 }

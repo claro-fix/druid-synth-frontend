@@ -26,6 +26,41 @@ pub fn canonical_hash_hex(preset: &PfSynthPreset) -> Result<String, Canonicalize
     Ok(hex::encode(digest))
 }
 
+/// Map an Activation to a boolean-gate vector (B-gate) where any non-zero/count>0 becomes true.
+/// This normalizes Counts to Binary presence and keeps Binary as-is, trimming trailing falses/zeros
+/// to produce a canonical minimal-length representation.
+pub fn activation_boolean_gate(act: &Activation) -> Vec<bool> {
+    let mut v = match act {
+        Activation::Binary { v } => v.clone(),
+        Activation::Counts { v } => v.iter().map(|&n| n > 0).collect::<Vec<bool>>(),
+    };
+    // Trim trailing falses for canonical minimal form
+    while v.last().copied() == Some(false) {
+        v.pop();
+    }
+    v
+}
+
+/// Deterministic SHA-256 hex over the boolean gate vector only.
+/// Contract:
+/// - Derives boolean gate from Activation (Binary unchanged; Counts mapped to presence)
+/// - Trims trailing false to canonicalize length
+/// - Encodes as minimal JSON array of booleans and hashes the bytes
+pub fn b_gate_hash_hex(act: &Activation) -> String {
+    let gate = activation_boolean_gate(act);
+    let json = serde_json::Value::Array(gate.iter().map(|&b| serde_json::Value::Bool(b)).collect());
+    let bytes = serde_json::to_vec(&json).expect("serialize B-gate JSON");
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    let digest = hasher.finalize();
+    hex::encode(digest)
+}
+
+/// Convenience: compute B-gate hash from a full preset.
+pub fn preset_b_gate_hash_hex(preset: &PfSynthPreset) -> String {
+    b_gate_hash_hex(&preset.activation)
+}
+
 fn to_structural_value(p: &PfSynthPreset) -> Result<Value, serde_json::Error> {
     // We manually construct a structural map to guarantee field order intent.
     // Then canonicalize will sort.
@@ -126,7 +161,7 @@ mod tests {
 
     #[test]
     fn label_is_ignored() {
-        let mut p1 = base_preset();
+        let p1 = base_preset();
         let mut p2 = base_preset();
         p2.label = Some("different".into());
         let h1 = canonical_hash_hex(&p1).unwrap();
@@ -137,8 +172,9 @@ mod tests {
     #[test]
     fn pos_zero_vs_neg_zero_distinct() {
         let mut p1 = base_preset();
-        let mut p2 = base_preset();
+        let p2 = base_preset();
         p1.evolution.beta = 0.0;
+        let mut p2 = p2;
         p2.evolution.beta = -0.0; // keep -0.0
         let h1 = canonical_hash_hex(&p1).unwrap();
         let h2 = canonical_hash_hex(&p2).unwrap();
@@ -165,7 +201,7 @@ mod tests {
 
     #[test]
     fn array_order_matters() {
-        let mut p1 = base_preset();
+        let p1 = base_preset();
         let mut p2 = base_preset();
         if let Activation::Binary { v } = &mut p2.activation {
             // swap indices with different values to ensure a change
@@ -174,5 +210,33 @@ mod tests {
         let h1 = canonical_hash_hex(&p1).unwrap();
         let h2 = canonical_hash_hex(&p2).unwrap();
         assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn b_gate_counts_and_binary_equivalent() {
+        let mut p_bin = base_preset();
+        p_bin.activation = Activation::Binary { v: vec![false, true, true, false] };
+        let mut p_cnt = base_preset();
+        p_cnt.activation = Activation::Counts { v: vec![0, 2, 1, 0] };
+        let hb = b_gate_hash_hex(&p_bin.activation);
+        let hc = b_gate_hash_hex(&p_cnt.activation);
+        assert_eq!(hb, hc, "Counts>0 should map to presence identical to Binary");
+    }
+
+    #[test]
+    fn b_gate_trims_trailing_false() {
+        let act1 = Activation::Binary { v: vec![true, false, false] };
+        let act2 = Activation::Binary { v: vec![true] };
+        assert_eq!(activation_boolean_gate(&act1), vec![true]);
+        assert_eq!(activation_boolean_gate(&act2), vec![true]);
+        assert_eq!(b_gate_hash_hex(&act1), b_gate_hash_hex(&act2));
+    }
+
+    #[test]
+    fn preset_b_gate_hash_stable() {
+        let p = base_preset();
+        let h1 = preset_b_gate_hash_hex(&p);
+        let h2 = preset_b_gate_hash_hex(&p);
+        assert_eq!(h1, h2);
     }
 }

@@ -1,58 +1,122 @@
 # PF Synth Preset Editor
 
-This repo contains a Yew-based web UI and a Rust backend for editing and rendering PF synth presets.
+Front door to an interactive Rust + WASM application for creating, editing, and rendering PF Synth presets, with a roadmap toward snapshot management and animation authoring (powered downstream by the `south_north` toolkit).
 
-Quick links
-- System Spec: pf_synth_preset_editor_spec.md
-- Frontend Style Spec: pf_synth_preset_editor_frontend_spec.md
-- User Stories & E2E: USER_STORIES.md
-- Project Scope (early umbrella): PROJECT_SPEC.md
+## Why this exists
+PF Synth exploration requires quick iteration on parameter sets (activations, evolution, yarn, resolution) and immediate visual feedback. This editor provides:
+- Deterministic renders (cacheable by structural hash).
+- Fast UI feedback (debounced, latest-wins orchestration, decode-before-swap to prevent flicker).
+- Structured preset lifecycle (create, rename, delete, import/export SDIF, future: timeline + animation).
+- A maintainable codebase (modular view math, extracted render orchestrator, feature-gated persistence).
 
-What you need to know
-- Single-user, filesystem storage. Each preset = one JSON file under `data/presets/`.
-- Identity = SHA-256 of canonical structural JSON (sorted keys; f32 raw bits as hex).
-- API endpoints (Axum): list/load/save/delete presets; render to PNG (POST and optional GET by hash).
-- Rendering: square black canvas, orange stroke; sizes: 512/1080/2160; deterministic outputs.
-- Frontend: split panes (left controls, right image), activation grid (binary/counts), per-cell undo, debounce render, accessible.
+## High-level architecture
+Backend (`pf-synth-backend`): Axum service exposing JSON + PNG endpoints.
+Frontend (`pf-synth-preset-editor` root crate): Yew app compiled to WASM via Trunk.
+Shared (`pf-synth-shared`): Common types (preset struct, hashing, activation representations).
 
-## API errors and CORS
+Key modules (frontend):
+- `render_orchestrator.rs` – debounce & latest-wins request pipeline (+ exponential retry, image decode-before-swap).
+- `view.rs` (and imported helpers) – pure pan/zoom math (`ViewBox`, `zoom_at`, `clamp`).
+- `persistence.rs` – LocalStorage (feature-gated: `persist`).
+- `events.rs` – typed wheel/mouse/key payload adapters (wasm-only; shims for tests).
+- `components/activations_grid.rs` – activation editing UI.
 
-- Error JSON shape is consistent across endpoints:
-	- `{ "code": string, "message": string, "trace_id"?: string }`
-	- `trace_id` appears only for HTTP 500 responses and is also logged at error level for correlation.
-- Canonical error codes:
-	- `not_found` — the requested resource does not exist (404)
-	- `name_conflict` — creating a preset with an existing name and different content when `fail_on_conflict=1` (409)
-	- `invalid_preset` — submitted payload is semantically invalid (400)
-	- `internal` — unexpected server failure; see `trace_id` in response (500)
-- CORS configuration via environment variable `ALLOW_ORIGIN`:
-	- Unset → very permissive (development convenience)
-	- `*` → allow any origin/headers/methods
-	- Comma-separated list (e.g. `https://a.com, https://b.com`) → only listed origins are allowed
-	- Preflight requests are handled by the server’s CORS layer.
+## Current feature set
+- Preset CRUD (list/load/save/delete/rename) with deterministic SHA-256 identity (canonical JSON hash).
+- PNG rendering sizes (512, 700, 1400, 2100, 2800, 5600) with auto-fit option.
+- Activation grid (binary or counts), per-cell edits, mute toggles, step adjustments.
+- Pan & zoom: wheel (Ctrl+scroll), drag (Space+drag or direct if mode), keyboard nudges, double-click fit.
+- Debounced rendering (250 ms) with request id monotonic “latest wins” semantics.
+- Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
+- Toast notifications for size limit violations (non-blocking).
+- Optional persistence (`--features persist`) for view state & activation edits.
+- SDIF import/export stubs (toward deeper integration with `south_north`).
 
-### Trace correlation (500 errors)
+## Quick start (development)
+```bash
+rustup target add wasm32-unknown-unknown
+# Backend
+cargo run -p pf-synth-backend
+# Frontend (no persistence)
+trunk serve --open
+```
+Visit: http://127.0.0.1:8081
 
-- Each request is assigned a `trace_id` (UUID v4) via middleware.
-- When an unexpected server error occurs (HTTP 500), the response JSON includes this `trace_id` and the same value is logged at error level.
-- Example log line (tracing):
-	- `ERROR internal error trace=6f7f4d3a-97b8-4a7f-8f8b-4a6d3b6d8e21 detail="post_preset foo: io error: write index /.../index.json: Permission denied"`
-- Example response body:
-	- `{ "code": "internal", "message": "internal error", "trace_id": "6f7f4d3a-97b8-4a7f-8f8b-4a6d3b6d8e21" }`
+Enable persistence:
+```bash
+trunk serve --features persist --open
+```
 
-Getting started
-- Backend: see pf_synth_preset_editor_spec.md → API & config (DATA_DIR, INDEX_NAME, RENDER_TMP_DIR).
-- Frontend: Yew + Trunk; use split layout, call POST /api/render for preview.
+Production build:
+```bash
+trunk build --release --features persist
+```
 
-Local dev quickstart
-- In one terminal: run the backend
-	- cargo run -p pf-synth-backend
-- In another terminal: serve the frontend (Trunk injects the wasm app and proxies /api/* to the backend per Trunk.toml)
-	- trunk serve
-- Open http://127.0.0.1:8081 and try:
-	- New → tweak activation length and toggles → Render → Download PNG
-	- Save with a name → it appears in the Presets dropdown
-	- Delete, Reset, Rename, Export SDIF, Import SDIF as needed
+## Render orchestration details
+- Debounce: A single Timeout (250 ms) resets on new edits.
+- Latest-wins: Monotonic `req_id`; stale responses ignored if `< last_completed_id`.
+- Retry: Up to 2 exponential backoff attempts (500, 1000 ms...).
+- Cache key: `(hash, size_px, include_label)` derived from structural preset + options.
+- Flicker avoidance: Image decoded off-screen before swap; loading flag exposed for future spinner.
 
-LLM hint
-- For full context, read pf_synth_preset_editor_spec.md first, then the frontend spec, then USER_STORIES.md.
+## View & interaction math
+All viewport calculations funnel through `ViewBox`, `VState`, and `clamp_helper` for consistency. Wheel zoom preserves cursor world position; double-click toggles fit. Centers/zoom normalized and clamped to avoid drift and NaNs.
+
+## Persistence (feature gated)
+`persist` feature activates LocalStorage usage; without it, functions are inert and keys become empty constants (compile-safe). Gate heavy browser-specific logic to keep test builds lean.
+
+## API & errors (backend)
+Uniform error JSON: `{"code":"...","message":"...","trace_id"?}`.
+Codes: `not_found`, `name_conflict`, `invalid_preset`, `internal`.
+`trace_id` only on 500; CORS via `ALLOW_ORIGIN` env (unset = permissive dev, `*` wildcard, or explicit comma list).
+
+## Testing & quality gates
+Local quick checks:
+```bash
+cargo check --quiet
+cargo test --quiet
+```
+Run backend tests specifically:
+```bash
+cargo test -p pf-synth-backend --quiet
+```
+
+## Proposed roadmap (branch naming)
+Branches map to discrete tasks; each should have a matching task file. Suggested near-future branches:
+1. `persist-ui-indicators` – Add visible state (spinner, last render time) leveraging existing loading flag.
+2. `activations-presets-evolution` – Extend activation types (e.g., multi-range intensities) & evolve grid UI.
+3. `animation-timeline-foundation` – Introduce timeline data structure (snapshots + keyframes) for future south_north integration.
+4. `sdif-enhanced-import` – Robust SDIF parsing (validate frames, channel completion rules) + richer error surfacing.
+5. `export-batch-renders` – Batch snapshot rendering to a deterministic folder manifest.
+6. `view-state-history` – Undo/redo for pan/zoom & size changes.
+7. `render-metrics-overlay` – FPS / request latency overlay.
+8. `preset-diff-and-merge` – Visual diff between two presets; apply selective merges.
+9. `animation-preview-player` – Scrubbable preview (basic) using cached frames.
+10. `south-north-bridge` – Initial integration piping parameters into `south_north` scenes for animated path renders.
+
+Longer-term exploration branches:
+- `typst-math-labels` – Render math annotations via Typst→SVG pipeline.
+- `pf-synth-hq-mode` – High quality rendering toggles (more samples, alternative stroke styling).
+- `cloud-sync-adapter` – Abstract storage for multi-user or remote sync.
+
+## Contributing workflow
+1. Create branch named after a task (e.g., `animation-timeline-foundation`).
+2. Add/Update a task file describing scope & next steps.
+3. Implement feature with small, testable commits; keep public API additions documented.
+4. Update README sections if public behaviour changes.
+5. On completion, write an outcome summary (mirroring style in other repos).
+
+## LLM / agent hints
+Read in order for deeper context: `pf_synth_preset_editor_spec.md` → `pf_synth_preset_editor_frontend_spec.md` → `USER_STORIES.md`.
+Keep rendering deterministic (no wall-clock in hashes). Avoid unnecessary allocations in hot loops. Prefer pure functions and small modules.
+
+## License
+TBD (add when ready). Until then, treat as internal project code.
+
+## FAQ (starter)
+Q: Why gate persistence? A: Keeps tests and non-browser builds minimal & warning-free; explicit opt-in clarifies data durability.
+Q: Why decode-before-swap? A: Prevents flicker and preserves perceived stability during rapid edits.
+Q: Why a custom LRU for object URLs? A: Ensures we revoke blobs promptly (avoids memory growth in long sessions).
+
+---
+For deeper feature rationale, see the style & system spec documents referenced above.

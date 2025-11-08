@@ -4,31 +4,17 @@ pub mod middleware;
 pub mod routes;
 pub mod storage;
 
-use axum::{
-    Router,
-    routing::get,
-    extract::{Path, State},
-    Json,
-};
+use axum::{Router, routing::get, extract::State, Json};
 use axum::routing::post;
-use axum::body::Bytes;
 use axum::response::IntoResponse;
 use tower_http::trace::TraceLayer;
+use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
 use tower_http::cors::{CorsLayer, Any, AllowOrigin};
-use routes::health;
-#[cfg(debug_assertions)]
-use routes::force_error;
-use crate::storage::{list_presets, read_preset, write_preset, delete_preset, delete_name_mapping, rename_preset, PresetsList, StorageError};
-use pf_synth_shared::PfSynthPreset;
+use routes::{health, list_presets};
 use std::sync::Arc;
-use crate::errors::{ApiError, ResultAnyhowExt};
-use sdif_crate::preset_adapter::{PrimePowerComponent, write_preset_single_frame};
-// Placeholder: We'll wire the actual south_north renderer in a follow-up; for now, generate a simple PNG.
-use sdif_crate::types::SdifHeader;
-// South North rendering API
-use south_north::pf_synth_render::render_preset_frame;
-use south_north::pf_synth_preset as sn_types;
+use crate::errors::ApiError;
+// South North rendering API (params-only)
 
 #[derive(Clone)]
 struct AppState {
@@ -49,525 +35,657 @@ pub fn build_app(cfg: &config::Config) -> Router {
 
     let state = AppState { cfg: Arc::new(cfg.clone()) };
 
+    // Static expected assets for parity debug (PNG files). Directory path relative to working dir.
+    let expected_dir = std::path::PathBuf::from("./data/renders/halves_expected");
+
     let router = Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
-        .route("/api/presets", get(get_list).post(post_preset))
-        .route("/api/presets/:hash", get(get_preset).delete(delete_preset_route))
-        .route("/api/presets/:hash/sdif", get(export_preset_sdif))
+        .route("/api/presets", get(list_presets))
+        .route("/api/limits", get(get_limits))
         .route("/api/render", post(render_png))
-        .route("/api/presets/import/sdif", post(import_preset_sdif))
-        .route("/api/presets/by-name/:name", axum::routing::delete(delete_by_name))
-        .route("/api/presets/rename", axum::routing::post(rename_preset_route))
+        // test helpers
+        .route("/test/force_error", get(force_error))
+        .route("/test/force_timeout", get(force_timeout))
+        // Serve expected comparison PNGs (frontend references /data/renders/halves_expected/*.png)
+        .nest_service("/data/renders/halves_expected", ServeDir::new(expected_dir))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(ax_mw::from_fn(middleware::set_trace_id))
         .layer(cors);
-
-    #[cfg(debug_assertions)]
-    let router = router.route("/test/force_error", get(force_error));
-    #[cfg(not(debug_assertions))]
-    let router = router;
     router
 }
-
-#[derive(serde::Deserialize)]
-struct ListQuery {
-    filter: Option<String>,
-    offset: Option<usize>,
-    limit: Option<usize>,
+/// Limits payload returned by /api/limits
+#[derive(serde::Serialize)]
+struct LimitsBody {
+    max_render_px: u32,
+    render_timeout_ms: u64,
 }
 
-async fn get_list(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<ListQuery>) -> Result<Json<PresetsList>, ApiError> {
-    let mut out = list_presets(&state.cfg).internal_ctx("list_presets")?;
-    // filter by substring in name if provided
-    if let Some(f) = q.filter.as_deref() {
-        out.entries.retain(|e| e.name.contains(f));
-    }
-    let offset = q.offset.unwrap_or(0);
-    let limit = q.limit.unwrap_or(out.entries.len());
-    let end = offset.saturating_add(limit).min(out.entries.len());
-    let slice: Vec<_> = if offset >= out.entries.len() { vec![] } else { out.entries[offset..end].iter().cloned().collect() };
-    out.entries = slice;
-    Ok(Json(out))
+async fn get_limits(State(state): State<AppState>) -> Result<Json<LimitsBody>, ApiError> {
+    Ok(Json(LimitsBody { max_render_px: state.cfg.max_render_px, render_timeout_ms: state.cfg.render_timeout_ms }))
 }
 
-async fn get_preset(State(state): State<AppState>, Path(hash): Path<String>) -> Result<Json<PfSynthPreset>, ApiError> {
-    match read_preset(&state.cfg, &hash) {
-        Ok(p) => Ok(Json(p)),
-        Err(StorageError::NotFound) => Err(ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() }),
-        Err(e @ StorageError::PresetCorrupt(_)) | Err(e @ StorageError::Io(_)) => {
-            Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) })
-        }
-        Err(e) => Err(ApiError::Internal { detail: Some(format!("get_preset {}: {}", hash, e)) }),
-    }
-}
+// No legacy size enum, only exact size_px is supported.
 
-/// Export a preset as a single-frame SDIF using EOSC/EENV.
-async fn export_preset_sdif(State(state): State<AppState>, Path(hash): Path<String>) -> Result<axum::response::Response, ApiError> {
-    // Load preset
-    let preset = match read_preset(&state.cfg, &hash) {
-        Ok(p) => p,
-        Err(StorageError::NotFound) => return Err(ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() }),
-        Err(e) => return Err(ApiError::Internal { detail: Some(format!("export_preset_sdif {}: {}", hash, e)) }),
-    };
-
-    // Map preset activation to components.
-    // For spike: interpret Binary/Counts activation vectors as amplitudes per prime index (1-based).
-    // prime value lookup via prime_lut::list (deterministic, first N primes).
-    let mut components: Vec<PrimePowerComponent> = Vec::new();
-    // minimal primes list generator; enough to cover expected_l_len
-    fn gen_first_n_primes(n: usize) -> Vec<u64> {
-        let mut primes: Vec<u64> = Vec::new();
-        let mut candidate: u64 = 2;
-        while primes.len() < n {
-            let mut is_prime = true;
-            let limit = (candidate as f64).sqrt() as u64;
-            for &p in &primes {
-                if p > limit {
-                    break;
-                }
-                if candidate % p == 0 {
-                    is_prime = false;
-                    break;
-                }
-            }
-            if is_prime {
-                primes.push(candidate);
-            }
-            candidate += 1;
-        }
-        primes
-    }
-    let needed = preset.expected_l_len.max(1);
-    let primes = gen_first_n_primes(needed);
-    match &preset.activation {
-        pf_synth_shared::Activation::Binary { v } => {
-            for (i, &on) in v.iter().enumerate() {
-                if on {
-                    let p = *primes
-                        .get(i)
-                        .ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
-                    components.push(PrimePowerComponent { prime: p, exponent: 1, activation: 1.0 });
-                }
-            }
-        }
-        pf_synth_shared::Activation::Counts { v } => {
-            for (i, &count) in v.iter().enumerate() {
-                if count > 0 {
-                    let p = *primes
-                        .get(i)
-                        .ok_or_else(|| ApiError::Invalid { code: "prime_index_oob".into(), message: format!("no prime for index {}", i).into() })?;
-                    components.push(PrimePowerComponent { prime: p, exponent: count as i32, activation: 1.0 });
-                }
-            }
-        }
-    }
-
-    // Write to an in-memory buffer
-    let mut buf = Vec::new();
-    let header = SdifHeader { special_frame_size: 8, spec_version: 3 };
-    write_preset_single_frame(&mut buf, &header, 1, &components).map_err(|e| ApiError::Internal { detail: Some(format!("sdif write failed: {}", e)) })?;
-
-    // Respond with application/octet-stream (or application/sdif)
-    let resp = axum::http::Response::builder()
-        .status(axum::http::StatusCode::OK)
-        .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
-        .header(axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.sdif\"", hash))
-        .body(axum::body::Body::from(buf))
-        .unwrap();
-    Ok(resp.into_response())
-}
-
-/// Import a single-frame SDIF (EENV/EOSC) into a PfSynthPreset JSON without storing it.
-async fn import_preset_sdif(body: Bytes) -> Result<Json<PfSynthPreset>, ApiError> {
-    use sdif_crate::consumer::EenvReader;
-
-    // Parse events from SDIF
-    let reader = EenvReader::new(&body[..]);
-    let events = reader.read_all().map_err(|e| ApiError::Invalid { code: "sdif_parse_failed".into(), message: format!("{}", e).into() })?;
-
-    if events.is_empty() {
-        return Err(ApiError::Invalid { code: "no_data_frame".into(), message: "no EENV data frame found".into() });
-    }
-    if events.len() != 1 {
-        return Err(ApiError::Invalid { code: "multiple_frames_unsupported".into(), message: format!("expected 1 frame, found {}", events.len()).into() });
-    }
-    let ev = &events[0];
-
-    // Helpers
-    fn approx_integer(x: f64, eps: f64) -> Option<u128> {
-        if !x.is_finite() {
-            return None;
-        }
-        let r = x.round();
-        if (x - r).abs() <= eps && r >= 0.0 {
-            Some(r as u128)
-        } else {
-            None
-        }
-    }
-    fn first_prime_factor(mut n: u128) -> Option<u128> {
-        if n % 2 == 0 {
-            return Some(2);
-        }
-        let mut f: u128 = 3;
-        while f * f <= n {
-            if n % f == 0 {
-                return Some(f);
-            }
-            f += 2;
-        }
-        None
-    }
-    fn prime_power(n: u128) -> Option<(u128, u32)> {
-        if n < 2 {
-            return None;
-        }
-        if let Some(p) = first_prime_factor(n) {
-            let mut m = n;
-            let mut k: u32 = 0;
-            while m % p == 0 {
-                m /= p;
-                k += 1;
-            }
-            if m == 1 {
-                Some((p, k))
-            } else {
-                None
-            }
-        } else {
-            // n is prime
-            Some((n, 1))
-        }
-    }
-    fn gen_primes_up_to(limit: u64) -> Vec<u64> {
-        let mut primes: Vec<u64> = Vec::new();
-        let mut cand: u64 = 2;
-        while cand <= limit {
-            let mut is_p = true;
-            let cap = (cand as f64).sqrt() as u64;
-            for &p in &primes {
-                if p > cap {
-                    break;
-                }
-                if cand % p == 0 {
-                    is_p = false;
-                    break;
-                }
-            }
-            if is_p {
-                primes.push(cand);
-            }
-            cand += 1;
-        }
-        primes
-    }
-    fn prime_index_of(p: u64) -> usize {
-        let primes = gen_primes_up_to(p);
-        primes.iter().position(|&x| x == p).map(|i| i + 1).unwrap_or(0)
-    }
-
-    // Decide activation shape by presence of exponent > 1
-    let eps = 1e-9;
-    let mut need_counts = false;
-    for part in &ev.partials {
-        if part.freq < 0.0 {
-            return Err(ApiError::Invalid {
-                code: "negative_exponent_unsupported".into(),
-                message: "negative frequency encodes negative exponent which is not supported by the current preset model".into(),
-            });
-        }
-        let v = approx_integer(part.freq.abs(), eps).ok_or_else(|| ApiError::Invalid {
-            code: "freq_not_integer".into(),
-            message: format!("frequency {} not within tolerance of integer", part.freq).into(),
-        })?;
-        if v < 2 {
-            return Err(ApiError::Invalid { code: "freq_too_small".into(), message: "frequency must round to integer >= 2".into() });
-        }
-        let (_p, k) =
-            prime_power(v).ok_or_else(|| ApiError::Invalid { code: "not_prime_power".into(), message: format!("{} is not a pure prime power", v).into() })?;
-        if k > 1 {
-            need_counts = true;
-        }
-        if !part.amp.is_finite() || part.amp < 0.0 {
-            return Err(ApiError::Invalid { code: "invalid_amplitude".into(), message: "amplitude must be finite and >= 0".into() });
-        }
-    }
-
-    // Build activation vectors
-    if need_counts {
-        // Counts: set exponent per prime index to the maximum k seen for that prime.
-        let mut max_index = 0usize;
-        let mut tmp: Vec<(usize, u32)> = Vec::new();
-        for part in &ev.partials {
-            let v = approx_integer(part.freq.abs(), eps).unwrap();
-            let (p, k) = prime_power(v).unwrap();
-            let p_u64 = p as u64;
-            let idx = prime_index_of(p_u64);
-            if idx == 0 {
-                return Err(ApiError::Invalid { code: "prime_index_error".into(), message: format!("failed to compute prime index for {}", p_u64).into() });
-            }
-            max_index = max_index.max(idx);
-            tmp.push((idx, k));
-        }
-        let mut counts = vec![0u32; max_index];
-        for (idx, k) in tmp {
-            let e = &mut counts[idx - 1];
-            *e = (*e).max(k);
-        }
-        let preset = PfSynthPreset {
-            label: None,
-            activation: pf_synth_shared::Activation::Counts { v: counts },
-            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-            resolution: std::num::NonZeroU32::new(1).unwrap(),
-            expected_l_len: max_index,
-            version: 1,
-        };
-        Ok(Json(preset))
-    } else {
-        // Binary: mark primes present
-        let mut max_index = 0usize;
-        let mut indices: Vec<usize> = Vec::new();
-        for part in &ev.partials {
-            let v = approx_integer(part.freq.abs(), eps).unwrap();
-            let (p, _k) = prime_power(v).unwrap();
-            let idx = prime_index_of(p as u64);
-            if idx == 0 {
-                return Err(ApiError::Invalid { code: "prime_index_error".into(), message: "failed to compute prime index".into() });
-            }
-            max_index = max_index.max(idx);
-            indices.push(idx);
-        }
-        let mut binary = vec![false; max_index];
-        for idx in indices {
-            binary[idx - 1] = true;
-        }
-        let preset = PfSynthPreset {
-            label: None,
-            activation: pf_synth_shared::Activation::Binary { v: binary },
-            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-            resolution: std::num::NonZeroU32::new(1).unwrap(),
-            expected_l_len: max_index,
-            version: 1,
-        };
-        Ok(Json(preset))
-    }
-}
-
-#[derive(serde::Deserialize, Debug, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
-enum RenderSize {
-    Small,
-    Medium,
-    Large,
-}
-
-impl RenderSize {
-    fn dims(self) -> (usize, usize) {
-        match self {
-            RenderSize::Small => (512, 512),
-            RenderSize::Medium => (1080, 1080),
-            RenderSize::Large => (2160, 2160),
-        }
-    }
+#[derive(serde::Deserialize, Default, Clone)]
+struct StyleBody {
+    /// Stroke color as hex (e.g., "#FFFFFF" or "#FFFFFFFF" for RGBA). Default: white.
+    #[serde(default)]
+    stroke_hex: Option<String>,
+    /// Stroke width in pixels. Default: 3.0
+    #[serde(default)]
+    stroke_width: Option<f32>,
+    /// Fill color as hex; if absent, no fill layer is used. Default: none.
+    #[serde(default)]
+    fill_hex: Option<String>,
+    /// Fill alpha multiplier [0..1]; applied if fill_hex is present. Default: use color alpha.
+    #[serde(default)]
+    fill_alpha: Option<f32>,
+    /// Background: "transparent" or "black". Default: black (opaque).
+    #[serde(default)]
+    background: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
 struct RenderBody {
-    preset: PfSynthPreset,
-    size: RenderSize,
-    #[serde(default = "default_true")]
-    include_label: bool,
+    params: SnPfSynthArgs,
+    #[serde(default)]
+    size_px: Option<u32>,
+    /// Optional theta domain in radians; if provided, renderer uses [theta_min, theta_max],
+    /// otherwise defaults to [-SD, SD]. SD is 2*pi^3 in south_north.
+    #[serde(default)]
+    theta_min: Option<f64>,
+    #[serde(default)]
+    theta_max: Option<f64>,
+    /// Optional style overrides.
+    #[serde(default)]
+    style: Option<StyleBody>,
 }
 
-fn default_true() -> bool {
-    true
-}
+// No include_label or legacy defaults.
 
 /// Render a PNG image from a full preset payload (no persistence required).
-async fn render_png(Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {
+async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {
     // Contract: Use South North to rasterize layers derived from the preset, then encode RGBA as PNG.
-    let (w, h) = body.size.dims();
+    let px = body.size_px.unwrap_or(1400).max(1) as usize;
+    let (w, h) = (px, px);
 
-    // Map preset activation → polar dots at evenly spaced angles; radius scales with count.
-    // - Angle θ_k = 2π * k / N
-    // - Radius r_k = r_min + norm(count_k) * (r_max - r_min)
-    // - Color: fixed orange; optional center label
-    // Delegate to south_north preset renderer (convert shared preset to SN preset types)
-    fn to_sn_preset(p: &pf_synth_shared::PfSynthPreset) -> sn_types::PfSynthPreset {
-        let act = match &p.activation {
-            pf_synth_shared::Activation::Binary { v } => sn_types::Activation::Binary { v: v.clone() },
-            pf_synth_shared::Activation::Counts { v } => sn_types::Activation::Counts { v: v.clone() },
-        };
-        sn_types::PfSynthPreset {
-            label: p.label.clone(),
-            activation: act,
-            evolution: sn_types::Pair { alpha: p.evolution.alpha, beta: p.evolution.beta },
-            yarn: sn_types::Pair { alpha: p.yarn.alpha, beta: p.yarn.beta },
-            resolution: p.resolution,
-            expected_l_len: p.expected_l_len,
-            version: p.version,
-        }
+    // Enforce max render size from config to avoid excessive CPU/memory use
+    let max_px = state.cfg.max_render_px as usize;
+    if w > max_px || h > max_px {
+        return Err(ApiError::Invalid { code: "size_too_large".into(), message: format!("max render size is {} px", max_px).into() });
     }
-    let sn_preset = to_sn_preset(&body.preset);
-    let frame = render_preset_frame(&sn_preset, (w, h), body.include_label);
-    let rgba = frame.data.clone();
 
-    // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
-    let mut png_bytes = Vec::new();
-    fn crc32(bytes: &[u8]) -> u32 {
-        const POLY: u32 = 0xEDB88320;
-        static mut TABLE: Option<[u32; 256]> = None;
-        unsafe {
-            if TABLE.is_none() {
-                let mut tbl = [0u32; 256];
-                for i in 0..256 {
-                    let mut c = i as u32;
-                    for _ in 0..8 {
-                        c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 };
-                    }
-                    tbl[i] = c;
+    // Do the heavy work off-thread and bound total time
+    let cfg = state.cfg.clone();
+    let args = body.params.clone();
+    // Backend input log (server input)
+    tracing::info!(
+        target: "pf-backend",
+        "backend: /api/render input size_px={} v.len={} r_scale_px={:.2} r_bias_px={:.2} c={} y_a={:.3} y_b={:.3} e_a={:.3} e_b={:.3} style_present={} theta_min={:?} theta_max={:?}",
+        px,
+        args.v.len(),
+        args.r_scale_px,
+        args.r_bias_px,
+        args.c,
+        args.y_alpha,
+        args.y_beta,
+        args.e_alpha,
+        args.e_beta,
+        body.style.as_ref().map(|_| true).unwrap_or(false),
+        body.theta_min,
+        body.theta_max
+    );
+    let result = tokio::time::timeout(
+        std::time::Duration::from_millis(cfg.render_timeout_ms),
+        tokio::task::spawn_blocking(move || {
+            // Resolve theta domain
+            let default_min = -south_north::math::SD;
+            let default_max = south_north::math::SD;
+            let (tmin, tmax) = match (body.theta_min, body.theta_max) {
+                (Some(a), Some(b)) => (a, b),
+                (Some(a), None) => (a, default_max),
+                (None, Some(b)) => (default_min, b),
+                (None, None) => (default_min, default_max),
+            };
+            // Server -> south_north input log
+            tracing::info!(
+                target: "pf-backend",
+                "server->south_north: render path layer size=({},{}) θ=[{:.6},{:.6}] v.len={} r_scale_px={:.2}",
+                w, h, tmin, tmax, args.v.len(), args.r_scale_px
+            );
+            // Resolve style
+            let (stroke_color, stroke_width, _fill_color_opt, bg_mode_transparent) = {
+                let s = body.style.clone().unwrap_or_default();
+                // Stroke
+                let stroke_width = s.stroke_width.unwrap_or(3.0).max(0.0);
+                let stroke_color = match s.stroke_hex.as_deref() {
+                    Some(hex) => south_north::style::Color::from_hex(hex).unwrap_or(south_north::style::Color::WHITE),
+                    None => south_north::style::Color::WHITE,
+                };
+                // Fill
+                   let mut fill_color_opt = match s.fill_hex.as_deref() {
+                       Some(hex) => south_north::style::Color::from_hex(hex).ok(),
+                       None => None,
+                };
+                if let (Some(mut c), Some(a)) = (fill_color_opt, s.fill_alpha) {
+                    let a = a.clamp(0.0, 1.0);
+                    c.a = a;
+                    fill_color_opt = Some(c);
                 }
-                TABLE = Some(tbl);
+                // Background
+                let bg_transparent = matches!(s.background.as_deref(), Some("transparent") );
+                (stroke_color, stroke_width, fill_color_opt, bg_transparent)
+            };
+
+            // Build a stroked path layer directly (hot path from examples), no south_north edits.
+            let base = south_north::pf_synth_core::pf_synth_geometry(&args);
+            // Early safe path for small canvases: use masked points_px renderer
+            if (w.min(h) as u32) <= 600 {
+                let masked = {
+                    let base2 = base.clone();
+                    let tmin_l = tmin;
+                    let tmax_l = tmax;
+                    south_north::geometry::arc(move |theta: f64, t: f64| {
+                        let sd = south_north::math::SD;
+                        let width2 = 2.0 * sd;
+                        let theta_proj = (theta + sd).rem_euclid(width2) - sd;
+                        if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
+                    })
+                };
+                let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                // Wrap layers in AssertUnwindSafe to satisfy UnwindSafe bounds
+                let layers = std::panic::AssertUnwindSafe(vec![layer]);
+                let try_frame = std::panic::catch_unwind(|| {
+                    south_north::render::Renderer::render(&*layers, 0.0, (w, h))
+                });
+                let frame = match try_frame {
+                    Ok(f) => f,
+                    Err(_panic) => {
+                        tracing::warn!(target: "pf-backend", "points_px render panic; returning blank frame {}x{}", w, h);
+                        south_north::render::Frame { data: vec![0u8; w * h * 4], width: w, height: h }
+                    }
+                };
+                // south_north -> server output log (raw frame stats)
+                let mut rgba = frame.data;
+                let mut nonzero_alpha = 0usize;
+                let mut min_a: u8 = 255;
+                let mut max_a: u8 = 0;
+                for px in rgba.chunks(4) {
+                    let a = px[3];
+                    if a != 0 { nonzero_alpha += 1; }
+                    if a < min_a { min_a = a; }
+                    if a > max_a { max_a = a; }
+                }
+                tracing::info!(target: "pf-backend", "south_north->server: (points) frame {}x{} raw_alpha: nz={}, min={}, max={}", w, h, nonzero_alpha, min_a, max_a);
+                // Composite against opaque black unless transparency explicitly requested
+                if !bg_mode_transparent {
+                    for px in rgba.chunks_mut(4) {
+                        let sr = px[0] as f32 / 255.0;
+                        let sg = px[1] as f32 / 255.0;
+                        let sb = px[2] as f32 / 255.0;
+                        let sa = px[3] as f32 / 255.0;
+                        let r = (sr * sa) * 255.0;
+                        let g = (sg * sa) * 255.0;
+                        let b = (sb * sa) * 255.0;
+                        px[0] = r.clamp(0.0, 255.0) as u8;
+                        px[1] = g.clamp(0.0, 255.0) as u8;
+                        px[2] = b.clamp(0.0, 255.0) as u8;
+                        px[3] = 255;
+                    }
+                    tracing::info!(target: "pf-backend", "server: composited over black (opaque)");
+                }
+                // Encode PNG and return early
+                let mut png_bytes = Vec::new();
+                fn crc32(bytes: &[u8]) -> u32 {
+                    use std::sync::OnceLock;
+                    const POLY: u32 = 0xEDB88320;
+                    static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
+                    let tbl = TABLE.get_or_init(|| {
+                        let mut tbl = [0u32; 256];
+                        for i in 0..256 {
+                            let mut c = i as u32;
+                            for _ in 0..8 { c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 }; }
+                            tbl[i] = c;
+                        }
+                        tbl
+                    });
+                    let mut c = 0xFFFF_FFFFu32;
+                    for &b in bytes { c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8); }
+                    !c
+                }
+                fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
+                    dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
+                    dst.extend_from_slice(name);
+                    dst.extend_from_slice(data);
+                    let mut tmp = Vec::with_capacity(4 + data.len());
+                    tmp.extend_from_slice(name);
+                    tmp.extend_from_slice(data);
+                    let c = crc32(&tmp);
+                    dst.extend_from_slice(&c.to_be_bytes());
+                }
+                png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+                let mut ihdr = Vec::with_capacity(13);
+                ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+                ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+                ihdr.push(8); ihdr.push(6); ihdr.push(0); ihdr.push(0); ihdr.push(0);
+                write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+                let stride = w * 4;
+                let mut raw = Vec::with_capacity(h * (1 + stride));
+                for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]); }
+                let mut z = Vec::new(); z.push(0x78); z.push(0x01);
+                let mut offset = 0usize;
+                while offset < raw.len() {
+                    let remaining = raw.len() - offset;
+                    let this_len = remaining.min(65_535);
+                    let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 };
+                    z.push(bfinal);
+                    let len_u16 = this_len as u16; let nlen_u16 = !len_u16;
+                    z.extend_from_slice(&len_u16.to_le_bytes());
+                    z.extend_from_slice(&nlen_u16.to_le_bytes());
+                    z.extend_from_slice(&raw[offset..offset + this_len]);
+                    offset += this_len;
+                }
+                let mut s1: u32 = 1; let mut s2: u32 = 0;
+                for &b in &raw { s1 = (s1 + b as u32) % 65521; s2 = (s2 + s1) % 65521; }
+                let adler = (s2 << 16) | s1; z.extend_from_slice(&adler.to_be_bytes());
+                write_chunk(&mut png_bytes, b"IDAT", &z);
+                write_chunk(&mut png_bytes, b"IEND", &[]);
+                tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
+                return (png_bytes, tmin, tmax);
             }
-            let tbl = TABLE.unwrap();
-            let mut c = 0xFFFF_FFFFu32;
-            for &b in bytes {
-                c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+            // For large canvases, sample full parameter domain and filter by FINAL angle in [tmin,tmax].
+            let use_polyline_full = (w.min(h) as u32) >= 800;
+            if use_polyline_full {
+                // Sample only the provided parameter domain [tmin, tmax]. If that domain crosses
+                // zero, split into two arcs [tmin,0] and [0,tmax] and sample each separately.
+                let geom = south_north::pf_synth_core::pf_synth_geometry(&args);
+                let full = south_north::math::SD;
+                let span = (tmax - tmin).abs().max(1e-6);
+                let base_segs = 8192.0f64; // higher density for large canvases
+                let mut segs_total = (base_segs * (span / full)).round() as usize;
+                let max_segs_by_size = (w.min(h)).saturating_mul(8).max(256);
+                segs_total = segs_total.clamp(256, max_segs_by_size);
+                let arcs = if tmin < 0.0 && tmax > 0.0 {
+                    let a_span = -tmin; let b_span = tmax; let total = a_span + b_span;
+                    let segs_a = ((segs_total as f64) * (a_span / total)).round().max(1.0) as usize;
+                    let segs_b = segs_total.saturating_sub(segs_a).max(1);
+                    vec![
+                        south_north::theta::ThetaArc { start: tmin, end: 0.0, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_a } },
+                        south_north::theta::ThetaArc { start: 0.0, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_b } },
+                    ]
+                } else {
+                    vec![south_north::theta::ThetaArc { start: tmin, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_total } }]
+                };
+                // Expand thetas and build points by mapping parameter (theta, r) -> (x,y)
+                use std::f64::consts::PI;
+                let mut thetas: Vec<f64> = Vec::new();
+                let mut arc_counts: Vec<usize> = Vec::with_capacity(arcs.len());
+                for arc in &arcs {
+                    let ts = arc.expand_thetas();
+                    let n = ts.len();
+                    if n > 0 { thetas.extend_from_slice(&ts); }
+                    arc_counts.push(n);
+                }
+                let mut pts: Vec<(f64, f64)> = Vec::with_capacity(thetas.len());
+                let mut last_xy: Option<(f64, f64)> = None;
+                for th in thetas {
+                    let mut r = geom.r(th, 0.0);
+                    if r.is_nan() || !r.is_finite() { continue; }
+                    let mut th2 = th;
+                    if r < 0.0 { th2 = th + PI; r = -r; }
+                    let x = r * th2.cos(); let y = r * th2.sin();
+                    if Some((x, y)) != last_xy { pts.push((x, y)); last_xy = Some((x, y)); }
+                }
+                tracing::info!(target: "pf-backend", "polyline (large) diagnostics: arcs={} counts={:?} pts={}", arcs.len(), arc_counts, pts.len());
+                let stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
+                let mut pstyle = south_north::style::PathStyle::default();
+                pstyle.stroke = stroke; pstyle.alpha_filter = 1.0; pstyle.join = south_north::style::PathJoin::Round; pstyle.cap = south_north::style::PathCap::Round;
+                let layer = south_north::layer::Layer::polyline_style(&pts, pstyle, south_north::style::BlendMode::Normal, 0, false);
+                let layers = std::panic::AssertUnwindSafe(vec![layer]);
+                let try_frame = std::panic::catch_unwind(|| { south_north::render::Renderer::render(&*layers, 0.0, (w, h)) });
+                let frame = match try_frame {
+                    Ok(f) => f,
+                    Err(_panic) => {
+                        tracing::warn!(target: "pf-backend", "large polyline render panic; falling back to points_px mask renderer");
+                        let masked = {
+                            let base2 = geom.clone();
+                            let tmin_l = tmin; let tmax_l = tmax;
+                            south_north::geometry::arc(move |theta: f64, t: f64| {
+                                let sd = south_north::math::SD;
+                                let width2 = 2.0 * sd;
+                                let theta_proj = (theta + sd).rem_euclid(width2) - sd;
+                                if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
+                            })
+                        };
+                        let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                        south_north::render::Renderer::render(&[layer], 0.0, (w, h))
+                    }
+                };
+                let mut rgba = frame.data;
+                let mut nonzero_alpha = 0usize;
+                let mut min_a: u8 = 255;
+                let mut max_a: u8 = 0;
+                for px in rgba.chunks(4) {
+                    let a = px[3];
+                    if a != 0 { nonzero_alpha += 1; }
+                    if a < min_a { min_a = a; }
+                    if a > max_a { max_a = a; }
+                }
+                tracing::info!(target: "pf-backend", "south_north->server: frame {}x{} raw_alpha: nz={}, min={}, max={}", w, h, nonzero_alpha, min_a, max_a);
+                // Composite
+                if !bg_mode_transparent {
+                    for px in rgba.chunks_mut(4) {
+                        let sr = px[0] as f32 / 255.0; let sg = px[1] as f32 / 255.0; let sb = px[2] as f32 / 255.0; let sa = px[3] as f32 / 255.0;
+                        let r = (sr * sa) * 255.0; let g = (sg * sa) * 255.0; let b = (sb * sa) * 255.0;
+                        px[0] = r.clamp(0.0, 255.0) as u8; px[1] = g.clamp(0.0, 255.0) as u8; px[2] = b.clamp(0.0, 255.0) as u8; px[3] = 255;
+                    }
+                    tracing::info!(target: "pf-backend", "server: composited over black (opaque)");
+                }
+                // Encode PNG (same minimal encoder as below)
+                let mut png_bytes = Vec::new();
+                fn crc32(bytes: &[u8]) -> u32 { use std::sync::OnceLock; const POLY: u32 = 0xEDB88320; static TABLE: OnceLock<[u32;256]> = OnceLock::new();
+                    let tbl = TABLE.get_or_init(||{ let mut tbl=[0u32;256]; for i in 0..256 { let mut c=i as u32; for _ in 0..8 { c = if (c & 1)!=0 { (c>>1)^POLY } else { c>>1 } } tbl[i]=c; } tbl });
+                    let mut c=0xFFFF_FFFFu32; for &b in bytes { c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c>>8) } !c }
+                fn write_chunk(dst:&mut Vec<u8>, name:&[u8;4], data:&[u8]) { dst.extend_from_slice(&(data.len() as u32).to_be_bytes()); dst.extend_from_slice(name); dst.extend_from_slice(data); let mut tmp=Vec::with_capacity(4+data.len()); tmp.extend_from_slice(name); tmp.extend_from_slice(data); let c=crc32(&tmp); dst.extend_from_slice(&c.to_be_bytes()); }
+                png_bytes.extend_from_slice(&[137,80,78,71,13,10,26,10]);
+                let mut ihdr=Vec::with_capacity(13); ihdr.extend_from_slice(&(w as u32).to_be_bytes()); ihdr.extend_from_slice(&(h as u32).to_be_bytes()); ihdr.push(8); ihdr.push(6); ihdr.push(0); ihdr.push(0); ihdr.push(0); write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+                let stride = w * 4; let mut raw=Vec::with_capacity(h * (1+stride)); for y in 0..h { raw.push(0); raw.extend_from_slice(&rgba[y*stride..(y+1)*stride]); }
+                let mut z=Vec::new(); z.push(0x78); z.push(0x01);
+                let mut offset=0usize; while offset < raw.len() { let remaining=raw.len()-offset; let this_len=remaining.min(65_535); let bfinal=if offset+this_len>=raw.len(){0x01}else{0x00}; z.push(bfinal); let len_u16=this_len as u16; let nlen_u16=!len_u16; z.extend_from_slice(&len_u16.to_le_bytes()); z.extend_from_slice(&nlen_u16.to_le_bytes()); z.extend_from_slice(&raw[offset..offset+this_len]); offset+=this_len; }
+                let mut s1:u32=1; let mut s2:u32=0; for &b in &raw { s1=(s1+b as u32)%65521; s2=(s2+s1)%65521; } let adler=(s2<<16)|s1; z.extend_from_slice(&adler.to_be_bytes());
+                write_chunk(&mut png_bytes, b"IDAT", &z); write_chunk(&mut png_bytes, b"IEND", &[]);
+                tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
+                return (png_bytes, tmin, tmax);
             }
-            !c
+
+            // Otherwise, build an explicit polyline (small-to-medium canvases)
+            let full = south_north::math::SD;
+            let span = (tmax - tmin).abs().max(1e-6);
+            let base_segs = 4096.0f64; // segments per full SD
+            let mut segs_total = (base_segs * (span / full)).round() as usize;
+            let max_segs_by_size = (w.min(h)).saturating_mul(4).max(128);
+            segs_total = segs_total.clamp(128, max_segs_by_size);
+            let arcs = if tmin < 0.0 && tmax > 0.0 {
+                let a_span = -tmin; let b_span = tmax; let total = a_span + b_span;
+                let segs_a = ((segs_total as f64) * (a_span / total)).round().max(1.0) as usize;
+                let segs_b = segs_total.saturating_sub(segs_a).max(1);
+                vec![
+                    south_north::theta::ThetaArc { start: tmin, end: 0.0, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_a } },
+                    south_north::theta::ThetaArc { start: 0.0, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_b } },
+                ]
+            } else {
+                vec![south_north::theta::ThetaArc { start: tmin, end: tmax, sampling: south_north::theta::SamplingPolicy::ByCount { segments: segs_total } }]
+            };
+            // Convert to an explicit polyline.
+            // 1) Expand thetas per-arc and collect per-arc counts for diagnostics
+            let mut thetas: Vec<f64> = Vec::with_capacity(segs_total + 2);
+            let mut arc_counts: Vec<usize> = Vec::with_capacity(arcs.len());
+            for arc in &arcs {
+                let ts = arc.expand_thetas();
+                let n = ts.len();
+                if n > 0 {
+                    thetas.extend_from_slice(&ts);
+                }
+                arc_counts.push(n);
+            }
+            // 2) Map (theta, r) -> (x, y) with negative-radius mapping to opposite angle
+            use std::f64::consts::PI;
+            let mut pts: Vec<(f64, f64)> = Vec::with_capacity(thetas.len());
+            // View clip policy: disable clipping on large canvases to preserve full geometry;
+            // keep previous safeguard only for modest sizes.
+            let clip_opt: Option<f64> = if (w.min(h) as u32) >= 800 { None } else { Some((w.min(h) as f64) * 0.75) };
+            let mut last_xy: Option<(f64, f64)> = None;
+            let mut min_x = f64::INFINITY; let mut max_x = f64::NEG_INFINITY;
+            let mut min_y = f64::INFINITY; let mut max_y = f64::NEG_INFINITY;
+            let mut neg_count = 0usize; let mut pos_count = 0usize;
+            for th in thetas {
+                let mut r = base.r(th, 0.0);
+                let mut th2 = th;
+                if r.is_nan() || !r.is_finite() {
+                    continue;
+                }
+                if r < 0.0 {
+                    th2 = th + PI;
+                    r = -r;
+                }
+                let mut x = r * th2.cos();
+                let mut y = r * th2.sin();
+                if let Some(clip) = clip_opt { x = x.clamp(-clip, clip); y = y.clamp(-clip, clip); }
+                // Dedup consecutive identical points to avoid zero-length segments
+                if Some((x, y)) != last_xy {
+                    pts.push((x, y));
+                    last_xy = Some((x, y));
+                }
+                if th < 0.0 { neg_count += 1; } else { pos_count += 1; }
+                if x < min_x { min_x = x; }
+                if x > max_x { max_x = x; }
+                if y < min_y { min_y = y; }
+                if y > max_y { max_y = y; }
+            }
+            tracing::info!(
+                target: "pf-backend",
+                "polyline diagnostics: arcs={} counts={:?} pts={} neg_th_pts={} pos_th_pts={} xy=[{:.1},{:.1}]x[{:.1},{:.1}] clip={}",
+                arcs.len(), arc_counts, pts.len(), neg_count, pos_count, min_x, max_x, min_y, max_y, clip_opt.map(|_| "on").unwrap_or("off")
+            );
+            // Fallback: if degenerate after clipping, return empty transparent image to avoid panic
+            let stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
+            let pstyle = south_north::style::PathStyle {
+                stroke,
+                alpha_filter: 0.85,
+                close: false,
+                join: south_north::style::PathJoin::Round,
+                cap: south_north::style::PathCap::Round,
+                pixels_per_seg: None,
+            };
+            // Build the polyline layer outside the panic boundary and wrap for UnwindSafe
+            let layer_poly = south_north::layer::Layer::polyline_style(&pts, pstyle, south_north::style::BlendMode::Normal, 0, false);
+            let layers = std::panic::AssertUnwindSafe(vec![layer_poly]);
+            // Try polyline path render; if any panic occurs inside south_north SDF/Grid, fall back
+            // to safe point rendering masked to [tmin, tmax].
+            let try_frame = std::panic::catch_unwind(|| {
+                south_north::render::Renderer::render(&*layers, 0.0, (w, h))
+            });
+            let frame = match try_frame {
+                Ok(f) => f,
+                Err(_panic) => {
+                    tracing::warn!(target: "pf-backend", "polyline raster panic; falling back to points_px mask renderer");
+                    // Mask geometry to theta range in Shadow Domain [-SD, SD]
+                    let masked = {
+                        let base2 = base.clone();
+                        let tmin_l = tmin;
+                        let tmax_l = tmax;
+                        south_north::geometry::arc(move |theta: f64, t: f64| {
+                            let sd = south_north::math::SD;
+                            let width2 = 2.0 * sd;
+                            let theta_proj = (theta + sd).rem_euclid(width2) - sd;
+                            if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
+                        })
+                    };
+                    let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                    // Ensure full opacity in fallback compositing by pre-multiplying via Renderer blend
+                    south_north::render::Renderer::render(&[layer.clone()], 0.0, (w, h))
+                }
+            };
+            // south_north -> server output log (raw frame stats)
+            let mut rgba = frame.data;
+            let mut nonzero_alpha = 0usize;
+            let mut min_a: u8 = 255;
+            let mut max_a: u8 = 0;
+            for px in rgba.chunks(4) {
+                let a = px[3];
+                if a != 0 { nonzero_alpha += 1; }
+                if a < min_a { min_a = a; }
+                if a > max_a { max_a = a; }
+            }
+            tracing::info!(target: "pf-backend", "south_north->server: frame {}x{} raw_alpha: nz={}, min={}, max={}", w, h, nonzero_alpha, min_a, max_a);
+            // Composite against opaque black unless transparency explicitly requested
+            if !bg_mode_transparent {
+                for px in rgba.chunks_mut(4) {
+                    let sr = px[0] as f32 / 255.0;
+                    let sg = px[1] as f32 / 255.0;
+                    let sb = px[2] as f32 / 255.0;
+                    let sa = px[3] as f32 / 255.0;
+                    // dest = black (0,0,0,1); out = src over dest
+                    let r = (sr * sa) * 255.0;
+                    let g = (sg * sa) * 255.0;
+                    let b = (sb * sa) * 255.0;
+                    px[0] = r.clamp(0.0, 255.0) as u8;
+                    px[1] = g.clamp(0.0, 255.0) as u8;
+                    px[2] = b.clamp(0.0, 255.0) as u8;
+                    px[3] = 255;
+                }
+                tracing::info!(target: "pf-backend", "server: composited over black (opaque)");
+            }
+            // Encode PNG (RGBA8) with a minimal encoder (signature + IHDR + IDAT + IEND).
+            let mut png_bytes = Vec::new();
+            // inner helpers copied here
+            fn crc32(bytes: &[u8]) -> u32 {
+                use std::sync::OnceLock;
+                const POLY: u32 = 0xEDB88320;
+                static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
+                let tbl = TABLE.get_or_init(|| {
+                    let mut tbl = [0u32; 256];
+                    for i in 0..256 {
+                        let mut c = i as u32;
+                        for _ in 0..8 {
+                            c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 };
+                        }
+                        tbl[i] = c;
+                    }
+                    tbl
+                });
+                let mut c = 0xFFFF_FFFFu32;
+                for &b in bytes {
+                    c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+                }
+                !c
+            }
+            fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
+                dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
+                dst.extend_from_slice(name);
+                dst.extend_from_slice(data);
+                let mut tmp = Vec::with_capacity(4 + data.len());
+                tmp.extend_from_slice(name);
+                tmp.extend_from_slice(data);
+                let c = crc32(&tmp);
+                dst.extend_from_slice(&c.to_be_bytes());
+            }
+            // PNG signature
+            png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+            // IHDR
+            let mut ihdr = Vec::with_capacity(13);
+            ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+            ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+            ihdr.push(8);
+            ihdr.push(6);
+            ihdr.push(0);
+            ihdr.push(0);
+            ihdr.push(0);
+            write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+            // IDAT
+            let stride = w * 4;
+            let mut raw = Vec::with_capacity(h * (1 + stride));
+            for y in 0..h {
+                raw.push(0);
+                raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
+            }
+            let mut z = Vec::new();
+            z.push(0x78);
+            z.push(0x01);
+            let mut offset = 0usize;
+            while offset < raw.len() {
+                let remaining = raw.len() - offset;
+                let this_len = remaining.min(65_535);
+                let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 };
+                z.push(bfinal);
+                let len_u16 = this_len as u16;
+                let nlen_u16 = !len_u16;
+                z.extend_from_slice(&len_u16.to_le_bytes());
+                z.extend_from_slice(&nlen_u16.to_le_bytes());
+                z.extend_from_slice(&raw[offset..offset + this_len]);
+                offset += this_len;
+            }
+            let mut s1: u32 = 1;
+            let mut s2: u32 = 0;
+            for &b in &raw {
+                s1 = (s1 + b as u32) % 65521;
+                s2 = (s2 + s1) % 65521;
+            }
+            let adler = (s2 << 16) | s1;
+            z.extend_from_slice(&adler.to_be_bytes());
+            write_chunk(&mut png_bytes, b"IDAT", &z);
+            write_chunk(&mut png_bytes, b"IEND", &[]);
+            tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
+            (png_bytes, tmin, tmax)
+        }),
+    )
+    .await;
+
+    let (png_bytes, dbg_tmin, dbg_tmax) = match result {
+        Err(_elapsed) => return Err(ApiError::Timeout),
+        Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
+    };
+    #[cfg(feature = "debug-save-renders")]
+    {
+        // Write image to disk for debugging.
+        // Directory priority:
+        // 1) PFSE_DEBUG_SAVE_DIR env var (absolute or relative)
+        // 2) OS temp dir + "/pfse-renders"
+        use std::fs;
+        use std::path::PathBuf;
+        let out_dir: PathBuf = match std::env::var("PFSE_DEBUG_SAVE_DIR") {
+            Ok(path) if !path.trim().is_empty() => PathBuf::from(path),
+            _ => std::env::temp_dir().join("pfse-renders"),
+        };
+        if let Err(e) = fs::create_dir_all(&out_dir) {
+            tracing::warn!(target = "pf-backend", "debug-save-renders: failed to create dir {:?}: {}", out_dir, e);
+        }
+        let fname = format!(
+            "render-{}-{}-theta_[{:.3},{:.3}].png",
+            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f"),
+            uuid::Uuid::new_v4().to_string(),
+            dbg_tmin, dbg_tmax
+        );
+        let out_path = out_dir.join(&fname);
+        tracing::info!(target = "pf-backend", "server debug: about to write PNG to {:?}", out_path);
+        match fs::write(&out_path, &png_bytes) {
+            Ok(_) => tracing::info!(target = "pf-backend", "server debug: wrote {:?}", out_path.file_name().unwrap_or_default()),
+            Err(e) => tracing::warn!(target = "pf-backend", "debug-save-renders: failed to write {:?}: {}", out_path, e),
         }
     }
-    fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
-        dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        dst.extend_from_slice(name);
-        dst.extend_from_slice(data);
-        let mut cbuf = [0u8; 4];
-        let mut tmp = Vec::with_capacity(4 + data.len());
-        tmp.extend_from_slice(name);
-        tmp.extend_from_slice(data);
-        let c = crc32(&tmp);
-        cbuf.copy_from_slice(&c.to_be_bytes());
-        dst.extend_from_slice(&cbuf);
-    }
-    // PNG signature
-    png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
-    // IHDR
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
-    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
-    ihdr.push(8); // bit depth
-    ihdr.push(6); // color type RGBA
-    ihdr.push(0); // compression
-    ihdr.push(0); // filter
-    ihdr.push(0); // interlace
-    write_chunk(&mut png_bytes, b"IHDR", &ihdr);
-    // IDAT: store uncompressed zlib with Adler32 to avoid heavy deps.
-    // zlib header CMF/FLG (CM=8, CINFO=7 => 32K window; FLG computed for mod 31)
-    let mut z = Vec::new();
-    z.push(0x78);
-    z.push(0x01); // low compression
-                  // Build raw scanlines with filter 0
-    let stride = w * 4;
-    let mut raw = Vec::with_capacity(h * (1 + stride));
-    for y in 0..h {
-        raw.push(0);
-        raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
-    }
-    // Write as multiple uncompressed DEFLATE blocks of up to 65535 bytes each.
-    // For each block: 1 byte header (BFINAL/BTYPE), LEN (2 bytes LE), NLEN (2 bytes LE), then data.
-    let mut offset = 0usize;
-    while offset < raw.len() {
-        let remaining = raw.len() - offset;
-        let this_len = remaining.min(65_535);
-        let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 }; // BFINAL for last block
-        z.push(bfinal); // BTYPE=00 (stored), BFINAL set appropriately
-        let len_u16 = this_len as u16;
-        let nlen_u16 = !len_u16;
-        z.extend_from_slice(&len_u16.to_le_bytes());
-        z.extend_from_slice(&nlen_u16.to_le_bytes());
-        z.extend_from_slice(&raw[offset..offset + this_len]);
-        offset += this_len;
-    }
-    // Adler-32
-    let mut s1: u32 = 1;
-    let mut s2: u32 = 0;
-    for &b in &raw {
-        s1 = (s1 + b as u32) % 65521;
-        s2 = (s2 + s1) % 65521;
-    }
-    let adler = (s2 << 16) | s1;
-    z.extend_from_slice(&adler.to_be_bytes());
-    write_chunk(&mut png_bytes, b"IDAT", &z);
-    // IEND
-    write_chunk(&mut png_bytes, b"IEND", &[]);
-
     let resp = axum::http::Response::builder()
         .status(axum::http::StatusCode::OK)
         .header(axum::http::header::CONTENT_TYPE, "image/png")
         .header(axum::http::header::CONTENT_DISPOSITION, "inline; filename=render.png")
+        .header(axum::http::header::CACHE_CONTROL, "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0")
         .body(axum::body::Body::from(png_bytes))
         .unwrap();
     Ok(resp.into_response())
 }
 
-#[derive(serde::Deserialize)]
-struct PostBody {
-    preset: PfSynthPreset,
-    name: String,
+type SnPfSynthArgs = south_north::pf_synth_core::PfSynthArgs;
+
+// Removed preset CRUD endpoints entirely.
+
+// Test routes used by config tests
+async fn force_error() -> Result<axum::response::Response, ApiError> {
+    Err(ApiError::Internal { detail: Some("forced".into()) })
 }
 
-async fn post_preset(
-    State(state): State<AppState>,
-    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
-    Json(body): Json<PostBody>,
-) -> Result<axum::response::Response, ApiError> {
-    let fail_on_conflict = q.get("fail_on_conflict").map(|v| v == "1").unwrap_or(false);
-    match write_preset(&state.cfg, &body.name, &body.preset, fail_on_conflict) {
-        Ok((hash, final_name)) => {
-            let status = axum::http::StatusCode::CREATED;
-            let path = crate::storage::preset_file(state.cfg.as_ref(), &hash);
-            let json = serde_json::json!({"hash":hash, "path": path.to_string_lossy(), "name": final_name});
-            Ok((status, Json(json)).into_response())
-        }
-        Err(StorageError::NameConflict) => Err(ApiError::Conflict { code: "name_conflict".into(), message: "name already exists".into() }),
-        Err(StorageError::InvalidPreset(_)) => Err(ApiError::Invalid { code: "invalid_preset".into(), message: "invalid preset".into() }),
-        Err(e @ StorageError::IndexCorrupt(_)) | Err(e @ StorageError::Io(_)) | Err(e @ StorageError::PresetCorrupt(_)) => {
-            Err(ApiError::Internal { detail: Some(format!("post_preset {}: {}", &body.name, e)) })
-        }
-        Err(e) => Err(ApiError::Internal { detail: Some(format!("post_preset {}: {}", &body.name, e)) }),
-    }
+async fn force_timeout() -> Result<axum::response::Response, ApiError> {
+    Err(ApiError::Timeout)
 }
 
-async fn delete_preset_route(State(state): State<AppState>, Path(hash): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
-    let _changed = delete_preset(&state.cfg, &hash).internal_ctx(format!("delete_preset {}", hash))?;
-    Ok(Json(serde_json::json!({"ok": true})))
-}
-
-async fn delete_by_name(State(state): State<AppState>, Path(name): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
-    let _changed = delete_name_mapping(&state.cfg, &name).internal_ctx(format!("delete_name {}", name))?;
-    Ok(Json(serde_json::json!({"ok": true})))
-}
+// ───────────────────────────────────────────────────────────────────────────────
+// Example wrapper endpoint: pf_echo_layers_2b → PNG
+// Mirrors south_north/examples/pf_echo_layers_2b.rs behaviour under HTTP.
+// Request body matches our canonical params with optional size.
 
 #[derive(serde::Deserialize)]
-struct RenameBody {
-    from: String,
-    to: String,
-}
-
-async fn rename_preset_route(
-    State(state): State<AppState>,
-    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
-    Json(body): Json<RenameBody>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let fail_on_conflict = q.get("fail_on_conflict").map(|v| v == "1").unwrap_or(false);
-    match rename_preset(&state.cfg, &body.from, &body.to, fail_on_conflict) {
-        Ok(()) => Ok(Json(serde_json::json!({"ok": true}))),
-        Err(StorageError::NotFound) => Err(ApiError::NotFound { code: "not_found".into(), message: format!("name '{}' not found", body.from).into() }),
-        Err(StorageError::NameConflict) => Err(ApiError::Conflict { code: "name_conflict".into(), message: "name already exists".into() }),
-        Err(e) => Err(ApiError::Internal { detail: Some(format!("rename_preset {} -> {}: {}", body.from, body.to, e)) }),
-    }
+struct ExampleEchoLayers2BBody {
+    params: SnPfSynthArgs,
+    #[serde(default)]
+    size_px: Option<u32>,
 }
