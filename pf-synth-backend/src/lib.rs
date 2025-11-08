@@ -8,6 +8,7 @@ use axum::{Router, routing::get, extract::State, Json};
 use axum::routing::post;
 use axum::response::IntoResponse;
 use tower_http::trace::TraceLayer;
+use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
 use tower_http::cors::{CorsLayer, Any, AllowOrigin};
 use routes::{health, list_presets};
@@ -34,6 +35,9 @@ pub fn build_app(cfg: &config::Config) -> Router {
 
     let state = AppState { cfg: Arc::new(cfg.clone()) };
 
+    // Static expected assets for parity debug (PNG files). Directory path relative to working dir.
+    let expected_dir = std::path::PathBuf::from("./data/renders/halves_expected");
+
     let router = Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
@@ -43,6 +47,8 @@ pub fn build_app(cfg: &config::Config) -> Router {
         // test helpers
         .route("/test/force_error", get(force_error))
         .route("/test/force_timeout", get(force_timeout))
+        // Serve expected comparison PNGs (frontend references /data/renders/halves_expected/*.png)
+        .nest_service("/data/renders/halves_expected", ServeDir::new(expected_dir))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(ax_mw::from_fn(middleware::set_trace_id))
@@ -287,7 +293,7 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 write_chunk(&mut png_bytes, b"IDAT", &z);
                 write_chunk(&mut png_bytes, b"IEND", &[]);
                 tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
-                return png_bytes;
+                return (png_bytes, tmin, tmax);
             }
             // For large canvases, sample full parameter domain and filter by FINAL angle in [tmin,tmax].
             let use_polyline_full = (w.min(h) as u32) >= 800;
@@ -391,7 +397,7 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 let mut s1:u32=1; let mut s2:u32=0; for &b in &raw { s1=(s1+b as u32)%65521; s2=(s2+s1)%65521; } let adler=(s2<<16)|s1; z.extend_from_slice(&adler.to_be_bytes());
                 write_chunk(&mut png_bytes, b"IDAT", &z); write_chunk(&mut png_bytes, b"IEND", &[]);
                 tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
-                return png_bytes;
+                return (png_bytes, tmin, tmax);
             }
 
             // Otherwise, build an explicit polyline (small-to-medium canvases)
@@ -612,15 +618,43 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
             write_chunk(&mut png_bytes, b"IDAT", &z);
             write_chunk(&mut png_bytes, b"IEND", &[]);
             tracing::info!(target: "pf-backend", "server output: png_bytes={} bytes", png_bytes.len());
-            png_bytes
+            (png_bytes, tmin, tmax)
         }),
     )
     .await;
 
-    let png_bytes = match result {
+    let (png_bytes, dbg_tmin, dbg_tmax) = match result {
         Err(_elapsed) => return Err(ApiError::Timeout),
         Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
     };
+    #[cfg(feature = "debug-save-renders")]
+    {
+        // Write image to disk for debugging.
+        // Directory priority:
+        // 1) PFSE_DEBUG_SAVE_DIR env var (absolute or relative)
+        // 2) OS temp dir + "/pfse-renders"
+        use std::fs;
+        use std::path::PathBuf;
+        let out_dir: PathBuf = match std::env::var("PFSE_DEBUG_SAVE_DIR") {
+            Ok(path) if !path.trim().is_empty() => PathBuf::from(path),
+            _ => std::env::temp_dir().join("pfse-renders"),
+        };
+        if let Err(e) = fs::create_dir_all(&out_dir) {
+            tracing::warn!(target = "pf-backend", "debug-save-renders: failed to create dir {:?}: {}", out_dir, e);
+        }
+        let fname = format!(
+            "render-{}-{}-theta_[{:.3},{:.3}].png",
+            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f"),
+            uuid::Uuid::new_v4().to_string(),
+            dbg_tmin, dbg_tmax
+        );
+        let out_path = out_dir.join(&fname);
+        tracing::info!(target = "pf-backend", "server debug: about to write PNG to {:?}", out_path);
+        match fs::write(&out_path, &png_bytes) {
+            Ok(_) => tracing::info!(target = "pf-backend", "server debug: wrote {:?}", out_path.file_name().unwrap_or_default()),
+            Err(e) => tracing::warn!(target = "pf-backend", "debug-save-renders: failed to write {:?}: {}", out_path, e),
+        }
+    }
     let resp = axum::http::Response::builder()
         .status(axum::http::StatusCode::OK)
         .header(axum::http::header::CONTENT_TYPE, "image/png")

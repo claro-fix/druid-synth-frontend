@@ -7,7 +7,7 @@ use js_sys::{Uint8Array, Array};
 
 use pf_synth_shared::PfSynthPreset;
 use crate::core::{
-    next_delay_ms, RenderSize, map_activations_to_binary, preset_with_binary_activation, derive_cache_key_with_v, build_params_from_v,
+    next_delay_ms, RenderSize, build_params_from_v, request_params_hash_hex,
     render_request_params_payload,
 };
 use crate::log;
@@ -59,15 +59,16 @@ pub fn make_refresh(
             wasm_bindgen_futures::spawn_local(async move {
                 loading.set(true);
                 error.set(None);
-                let presence = map_activations_to_binary(&effective_acts, &vec![false; effective_acts.len()]);
-                let preset_for_request = preset_with_binary_activation(&preset_val, presence.clone());
-                let key = match derive_cache_key_with_v(&preset_for_request, size_val, include_label_val, &effective_acts) {
-                    Ok(k) => (k.hash, k.size, k.include_label),
+                // Domain-mode window selection (user-driven; no clamping; equality allowed)
+                let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
+                // Build params from the exact V values the user currently has (post mute-zeroing is a user action)
+                let params = build_params_from_v(&effective_acts, size_val.pixels());
+                // Single canonical request hash key (covers preset structure, v floats, size, label, theta, bias, scale)
+                let req_hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, params.r_bias_px, params.r_scale_px) {
+                    Ok(h) => h,
                     Err(e) => { error.set(Some(format!("hash error: {}", e))); loading.set(false); return; }
                 };
-                // Domain-mode window selection (no clamping; equality allowed)
-                let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
-                let key = (format!("{}|θmin={:.6}|θmax={:.6}", key.0, theta_min, theta_max), key.1, key.2);
+                let key = (req_hash, size_val.pixels(), include_label_val);
                 if let Some(url) = cache.borrow_mut().get(&key).cloned() {
                     log("Orchestrator(domain): cache hit");
                     if req_id >= *last_completed_id.borrow() { object_url.set(Some(url)); *last_completed_id.borrow_mut() = req_id; }
@@ -76,9 +77,10 @@ pub fn make_refresh(
                 }
                 let mut attempt = 0u32;
                 let bytes = loop {
-                    let params = build_params_from_v(&effective_acts, size_val.pixels());
+                    // Reuse params inside retry loop; deterministic for this request
                     let mut payload = render_request_params_payload(&params, size_val.pixels());
                     if let Some(obj) = payload.as_object_mut() {
+                        // Insert theta range reflecting the user's selected DomainMode.
                         obj.insert("theta_min".into(), serde_json::json!(theta_min));
                         obj.insert("theta_max".into(), serde_json::json!(theta_max));
                         obj.insert("style".into(), serde_json::json!({

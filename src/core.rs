@@ -98,16 +98,31 @@ pub fn build_params_from_v(v_values: &[f32], size_px: u32) -> Params {
         // Choose a conservative scale so the contour is visible within the square canvas.
         // Mirror south_north example behaviour: ~0.42 * min_dim.
         r_scale_px: (size_px as f64) * 0.42,
-        theta_domain: south_north_and_sd(),
+        theta_domain: SD,
     }
 }
 
-// Helper to fetch SD (2*pi^3). If the south_north crate isn’t available in WASM directly,
-// mirror the constant here deterministically.
-pub fn south_north_and_sd() -> f64 {
-    let pi = std::f64::consts::PI;
-    2.0 * pi * pi * pi
+/// Exact parameter set used by backend test render_halves.rs for like-for-like comparisons.
+pub fn test_parity_params() -> (Params, u32) {
+    let size_px = 900u32;
+    (
+        Params {
+            v: vec![0.0, 1.0, 1.0],
+            c: 1,
+            y_alpha: 1.0,
+            y_beta: 1.0,
+            e_alpha: 1.0,
+            e_beta: 1.0,
+            r_bias_px: 1.0,
+            r_scale_px: 100.0,
+            theta_domain: SD,
+        },
+        size_px,
+    )
 }
+
+pub const SD:f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
+
 
 // Explicit theta window selection modes. Custom carries raw min/max with no clamping.
 #[derive(Clone, Debug, PartialEq)]
@@ -115,17 +130,23 @@ pub enum DomainMode {
     HalfSdLeft,
     HalfSdFull,
     HalfSdRight,
+    FullSdLeft,
+    FullSdFull,
+    FullSdRight,
     Custom { min: f64, max: f64 },
 }
 
 /// Map a DomainMode to a (theta_min, theta_max) pair.
 /// Policy: no clamping; values returned verbatim.
 pub fn domain_to_window(mode: &DomainMode) -> (f64, f64) {
-    let sd = south_north_and_sd();
+    let sd = SD;
     match mode {
         DomainMode::HalfSdLeft => (-sd * 0.5, 0.0),
         DomainMode::HalfSdFull => (-sd * 0.5, sd * 0.5),
         DomainMode::HalfSdRight => (0.0, sd * 0.5),
+        DomainMode::FullSdLeft => (-sd, 0.0),
+        DomainMode::FullSdFull => (-sd, sd),
+        DomainMode::FullSdRight => (0.0, sd),
         DomainMode::Custom { min, max } => (*min, *max),
     }
 }
@@ -144,6 +165,200 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
         },
         "size_px": size_px
     })
+}
+
+// ───────────────────────────────────────────────────────────────────────────────
+// Structural/Snapshot frames (spec-level types)
+//
+// These types separate the persistent, structure-only shape of a preset
+// (which influences topology and cache identity) from a concrete render
+// snapshot which binds exact floating V values and a viewing window.
+
+/// Structural Skeleton of a preset.
+///
+/// This frame carries the topology-only information derived from V as a
+/// boolean presence vector `b`, plus the invariant parameters that affect
+/// geometry shape but are not view/window choices.
+///
+/// Fields
+/// - b: boolean(V) – canonical presence per index (true iff that partial is present).
+/// - c: winding count / copies factor; integral.
+/// - y_alpha, y_beta: yarn parameters (dimensionless scalars).
+/// - e_alpha, e_beta: evolution parameters (dimensionless scalars).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructuralSkeleton {
+    /// boolean(V): presence per activation index (trailing falses allowed/meaningful)
+    pub b: Vec<bool>,
+    /// copies/winding count (integral, = 1 typical)
+    pub c: u32,
+    /// yarn alpha (dimensionless)
+    pub y_alpha: f64,
+    /// yarn beta (dimensionless)
+    pub y_beta: f64,
+    /// evolution alpha (dimensionless)
+    pub e_alpha: f64,
+    /// evolution beta (dimensionless)
+    pub e_beta: f64,
+}
+
+impl StructuralSkeleton {
+    /// Create a new `StructuralSkeleton` from an explicit boolean presence vector `b`.
+    pub fn new(b: Vec<bool>, c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64) -> Self {
+        Self { b, c, y_alpha, y_beta, e_alpha, e_beta }
+    }
+
+    /// Convenience: compute `b = boolean(v)` from f32 activations and build the skeleton.
+    /// Rule: b[i] = (v[i] != 0.0); trailing falses are preserved (no trimming).
+    pub fn from_v(v: &[f32], c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64) -> Self {
+        let b: Vec<bool> = v.iter().map(|&x| x != 0.0).collect();
+        Self { b, c, y_alpha, y_beta, e_alpha, e_beta }
+    }
+
+    /// Return true if all a/b parameters (y_alpha, y_beta, e_alpha, e_beta)
+    /// are already in unit form, defined as x in [0, 1).
+    ///
+    /// Notes
+    /// - This does not clamp or modify; purely checks bounds.
+    /// - Values at exactly 1.0 are considered out-of-unit and would wrap to 0.0.
+    pub fn unit_validator(&self) -> bool {
+        fn in_unit(x: f64) -> bool { x >= 0.0 && x < 1.0 }
+        in_unit(self.y_alpha)
+            && in_unit(self.y_beta)
+            && in_unit(self.e_alpha)
+            && in_unit(self.e_beta)
+    }
+
+    /// Return a new skeleton with a/b parameters rectified (wrapped) into unit form
+    /// using algebraic modulo 1: `x.rem_euclid(1.0)` → [0, 1).
+    ///
+    /// Policy
+    /// - Finite values are wrapped via `rem_euclid(1.0)`; negative values map into [0,1).
+    /// - Non-finite values (NaN, ±Inf) are passed through unmodified.
+    /// - Presence vector `b` and `c` are left unchanged.
+    pub fn unit_rectifier(&self) -> Self {
+        fn wrap(x: f64) -> f64 {
+            if x.is_finite() { x.rem_euclid(1.0) } else { x }
+        }
+        Self {
+            b: self.b.clone(),
+            c: self.c,
+            y_alpha: wrap(self.y_alpha),
+            y_beta: wrap(self.y_beta),
+            e_alpha: wrap(self.e_alpha),
+            e_beta: wrap(self.e_beta),
+        }
+    }
+}
+
+/// Unit for the viewing window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WindowUnit {
+    /// Pixels (device-independent assumption for our raster target)
+    Px,
+    /// Inches (physical length).
+    ///
+    /// Notes
+    /// - Conversion to pixels requires a DPI (dots per inch) value.
+    /// - Use `Window::to_px(dpi)` to obtain a pixel-equivalent window for rendering.
+    Inches,
+}
+
+/// Alias for a theta slice (theta_min, theta_max) in radians (Shadow Domain).
+pub type ThetaSlice = (f64, f64);
+
+/// View/window parameters for a concrete render.
+///
+/// Fields
+/// - r_bias: additive radius bias (units in `unit`). Helps avoid degenerate r at origin.
+/// - r_scale: multiplicative radius scale (units in `unit`). Controls overall size.
+/// - slice: [theta_min, theta_max] in radians (Shadow Domain). No clamping is applied.
+/// - unit: measurement unit for r_bias/r_scale; currently only Pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    /// Radius bias (additive), in `unit`.
+    pub r_bias: f64,
+    /// Radius scale (multiplicative), in `unit`.
+    pub r_scale: f64,
+    /// Inclusive theta slice (theta_min, theta_max), radians in Shadow Domain.
+    pub slice: ThetaSlice,
+    /// Unit for r_bias/r_scale. Present for clarity and forward-compat.
+    pub unit: WindowUnit,
+}
+
+impl Window {
+    /// Construct a pixel-based `Window` with an explicit theta slice.
+    pub fn px(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
+        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: WindowUnit::Px }
+    }
+
+    /// Construct an inches-based `Window` with an explicit theta slice.
+    ///
+    /// Values for `r_bias` and `r_scale` are expressed in inches. Convert to
+    /// pixels using `to_px(dpi)` when preparing a raster render.
+    pub fn inches(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
+        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: WindowUnit::Inches }
+    }
+
+    /// Return a pixel-based `Window`, converting inches to pixels using the
+    /// provided `dpi` if needed. If this window is already pixel-based, returns
+    /// a clone.
+    ///
+    /// Contract
+    /// - `dpi` must be strictly positive when converting from inches.
+    /// - No clamping is applied to theta slice values.
+    pub fn to_px(&self, dpi: f64) -> Self {
+        match self.unit {
+            WindowUnit::Px => self.clone(),
+            WindowUnit::Inches => {
+                assert!(dpi > 0.0, "dpi must be > 0 for inches→pixels conversion");
+                let (tmin, tmax) = self.slice;
+                Self::px(self.r_bias * dpi, self.r_scale * dpi, tmin, tmax)
+            }
+        }
+    }
+}
+
+/// Snapshot frame: a concrete, fully-specified render state.
+///
+/// This combines exact floating V values (order-preserving) with the invariant
+/// parameters and a concrete viewing window, making it sufficient to request a
+/// deterministic raster from the backend.
+///
+/// Fields
+/// - v: exact activations as f64 (converted from original f32 when needed).
+/// - c: winding/copies factor.
+/// - y_alpha, y_beta: yarn parameters.
+/// - e_alpha, e_beta: evolution parameters.
+/// - window: radius bias/scale and theta slice, with unit Px.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    /// Exact activations; signs and ordering preserved.
+    pub v: Vec<f64>,
+    /// copies/winding count (integral, >= 1 typical)
+    pub c: u32,
+    /// yarn alpha (dimensionless)
+    pub y_alpha: f64,
+    /// yarn beta (dimensionless)
+    pub y_beta: f64,
+    /// evolution alpha (dimensionless)
+    pub e_alpha: f64,
+    /// evolution beta (dimensionless)
+    pub e_beta: f64,
+    /// Viewing window: radius policy + theta slice and units
+    pub window: Window,
+}
+
+impl Snapshot {
+    /// Create a new `Snapshot` from exact f64 activations and a `Window`.
+    pub fn new(v: Vec<f64>, c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, window: Window) -> Self {
+        Self { v, c, y_alpha, y_beta, e_alpha, e_beta, window }
+    }
+
+    /// Convenience: build from f32 activations, converting to f64 exactly.
+    pub fn from_f32(v: &[f32], c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64, window: Window) -> Self {
+        let vf: Vec<f64> = v.iter().map(|&x| x as f64).collect();
+        Self { v: vf, c, y_alpha, y_beta, e_alpha, e_beta, window }
+    }
 }
 
 /// Map float activations (including negatives) with muted flags into a boolean presence vector.
@@ -178,6 +393,40 @@ pub fn v_values_hash_hex(v: &[f32]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(serde_json::to_vec(&json).unwrap());
     hex::encode(hasher.finalize())
+}
+
+/// Build a single stable SHA-256 hex over the full user-controlled render inputs.
+/// Inputs included: preset structural hash, exact f32 V bit patterns (order preserved),
+/// size_px, include_label flag, theta_min, theta_max, r_bias_px, r_scale_px.
+/// This collapses prior dual-hash schemes into one deterministic key.
+pub fn request_params_hash_hex(
+    preset: &PfSynthPreset,
+    size: RenderSize,
+    include_label: bool,
+    v_values: &[f32],
+    theta_min: f64,
+    theta_max: f64,
+    r_bias_px: f64,
+    r_scale_px: f64,
+) -> Result<String, String> {
+    let p_hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
+    // Convert V to f32 bit hex strings for canonical float representation
+    let v_bits: Vec<String> = v_values.iter().map(|&x| format!("{:08x}", x.to_bits())).collect();
+    // Assemble a canonical string in a fixed field order
+    let key_str = format!(
+        "p={}|size={}|label={}|tmin={:.9}|tmax={:.9}|bias={:.9}|scale={:.9}|v=[{}]",
+        p_hash,
+        size.pixels(),
+        include_label as u8,
+        theta_min,
+        theta_max,
+        r_bias_px,
+        r_scale_px,
+        v_bits.join(","),
+    );
+    let mut hasher = Sha256::new();
+    hasher.update(key_str.as_bytes());
+    Ok(hex::encode(hasher.finalize()))
 }
 
 /// Cache key that incorporates both the preset structural hash and the exact V values hash.
@@ -314,5 +563,66 @@ mod tests {
         let p = obj.get("params").unwrap().as_object().unwrap();
         assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - 1400.0 * 0.42).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────────
+    // unit_validator / unit_rectifier coverage
+
+    #[test]
+    fn validator_true_for_all_in_range() {
+        let sk = StructuralSkeleton::new(vec![true], 1, 0.0, 0.5, 0.999_999, 0.25);
+        assert!(sk.unit_validator());
+    }
+
+    #[test]
+    fn validator_false_for_exact_one() {
+        let sk = StructuralSkeleton::new(vec![], 1, 1.0, 0.0, 0.0, 0.0);
+        assert!(!sk.unit_validator());
+    }
+
+    #[test]
+    fn validator_false_for_negative() {
+        let sk = StructuralSkeleton::new(vec![], 1, -0.2, 0.3, 0.4, 0.5);
+        assert!(!sk.unit_validator());
+    }
+
+    #[test]
+    fn rectifier_wraps_negative_and_greater_equal_one() {
+        let sk = StructuralSkeleton::new(vec![false;2], 2, -0.25, 1.75, 2.2, -3.4);
+        let r = sk.unit_rectifier();
+        // rem_euclid behavior examples:
+        // -0.25 -> 0.75
+        // 1.75 -> 0.75
+        // 2.2  -> 0.2
+        // -3.4 -> (-3.4 % 1 + 1) % 1 = 0.6
+        assert!((r.y_alpha - 0.75).abs() < 1e-12);
+        assert!((r.y_beta - 0.75).abs() < 1e-12);
+        assert!((r.e_alpha - 0.2).abs() < 1e-12);
+        assert!((r.e_beta - 0.6).abs() < 1e-12);
+        assert!(r.unit_validator());
+    }
+
+    #[test]
+    fn rectifier_preserves_non_finite() {
+        let sk = StructuralSkeleton::new(vec![], 1, f64::NAN, f64::INFINITY, -f64::INFINITY, 0.2);
+        let r = sk.unit_rectifier();
+        assert!(r.y_alpha.is_nan());
+        assert!(r.y_beta.is_infinite() && r.y_beta.is_sign_positive());
+        assert!(r.e_alpha.is_infinite() && r.e_alpha.is_sign_negative());
+        // 0.2 finite remains unchanged because already unit
+        assert!((r.e_beta - 0.2).abs() < 1e-12);
+        // Validator must fail due to non-finite values
+        assert!(!r.unit_validator());
+    }
+
+    #[test]
+    fn rectifier_idempotent_on_already_unit_values() {
+        let sk = StructuralSkeleton::new(vec![true,true], 3, 0.0, 0.5, 0.75, 0.25);
+        let r1 = sk.unit_rectifier();
+        let r2 = r1.unit_rectifier();
+        assert_eq!(r1.y_alpha, r2.y_alpha);
+        assert_eq!(r1.y_beta, r2.y_beta);
+        assert_eq!(r1.e_alpha, r2.e_alpha);
+        assert_eq!(r1.e_beta, r2.e_beta);
     }
 }

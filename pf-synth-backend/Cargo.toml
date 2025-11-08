@@ -7,6 +7,7 @@ edition = "2021"
 # Opt-in test feature to build and run heavy SDIF integration tests.
 # Not enabled by default to keep test binaries light and avoid OOM during link.
 sdif-tests = []
+debug-save-renders = []
 
 [dependencies]
 axum = { version = "0.7", features = ["macros"] }
@@ -16,7 +17,7 @@ serde_json = "1"
 thiserror = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tower-http = { version = "0.5", features = ["cors", "trace"] }
+tower-http = { version = "0.5", features = ["cors", "trace", "fs"] }
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 uuid = { version = "1", features = ["v4", "fast-rng"] }

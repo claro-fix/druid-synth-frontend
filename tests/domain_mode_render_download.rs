@@ -62,6 +62,9 @@ async fn domain_modes_render_and_download() {
         Case { name: "half_left", tmin: -sd * 0.5, tmax: 0.0 },
         Case { name: "half_full", tmin: -sd * 0.5, tmax: sd * 0.5 },
         Case { name: "half_right", tmin: 0.0, tmax: sd * 0.5 },
+        Case { name: "full_left", tmin: -sd, tmax: 0.0 },
+        Case { name: "full_full", tmin: -sd, tmax: sd },
+        Case { name: "full_right", tmin: 0.0, tmax: sd },
     ];
 
     for c in cases.iter() {

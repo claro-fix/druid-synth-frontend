@@ -121,7 +121,7 @@ fn app() -> Html {
     // Default fast and crisp: 1400 px
     let size = use_state(|| RenderSize::Px1400);
     // Theta domain half-width in radians (range is [-val, val]); default to SD
-    let _theta_domain = use_state(|| crate::core::south_north_and_sd());
+    let _theta_domain = use_state(|| crate::core::SD);
     // Explicit theta window selection mode (initially Full half-SD)
     let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
     // Viewport state; pan/zoom controls use the container's current size (not a fixed 1400 box)
@@ -731,6 +731,7 @@ fn app() -> Html {
     };
 
     use crate::components::activations_grid::ActivationsGrid;
+    use crate::components::halves_debug_box::HalvesDebugBox;
 
     html! {
         <div class="app">
@@ -812,6 +813,26 @@ fn app() -> Html {
                                 Callback::from(move |_| { dm.set(crate::core::DomainMode::HalfSdRight); r.emit(()); })
                             }} />{"Right [0,SD/2]"}
                         </label>
+                        <span style="display:inline-block; width:8px;"></span>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::FullSdLeft)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::FullSdLeft); r.emit(()); })
+                            }} />{"Left [-SD,0]"}
+                        </label>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::FullSdFull)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::FullSdFull); r.emit(()); })
+                            }} />{"Full [-SD,SD]"}
+                        </label>
+                        <label style="font-size:12px;">
+                            <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::FullSdRight)} onclick={{
+                                let dm = domain_mode.clone(); let r = refresh.clone();
+                                Callback::from(move |_| { dm.set(crate::core::DomainMode::FullSdRight); r.emit(()); })
+                            }} />{"Right [0,SD]"}
+                        </label>
+
                         <label style="font-size:12px;">
                             <input type="radio" name="θmode" checked={matches!(*domain_mode, crate::core::DomainMode::Custom { min: 0.0, max: 0.0 })} onclick={{
                                 let dm = domain_mode.clone();
@@ -872,6 +893,9 @@ fn app() -> Html {
                     <button onclick={set_zoom((*view).zoom * 1.25, false)} class="btn">{"+"}</button>
                 </span>
                 <button class="btn ml-16" onclick={{ let kb_help_open = kb_help_open.clone(); Callback::from(move |_| kb_help_open.set(true)) }}>{"Keyboard Shortcuts"}</button>
+                <div class="mt-16">
+                    <HalvesDebugBox />
+                </div>
                 <span class="ml-16">
                     <label for="label_text">{"Label: "}</label>
                     <input id="label_text" value={preset.label.clone().unwrap_or_default()} oninput={{
