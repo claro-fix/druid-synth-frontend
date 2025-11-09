@@ -43,7 +43,7 @@ mod event_shims {
 }
 #[cfg(not(target_arch = "wasm32"))]
 use event_shims::{wheel_payload, mouse_payload, key_payload};
-use crate::view::{ViewBox, ViewState as VState, zoom_at as zoom_at_helper, clamp as clamp_helper};
+use crate::view::{ViewBox, ViewState as VState, clamp as clamp_helper};
 use crate::persistence::{get_render_trigger_policy, RenderTriggerPolicy};
 
 // Tiny LRU cache for object URLs (revokes on eviction)
@@ -211,15 +211,16 @@ fn app() -> Html {
         debounce_handle.clone(),
     );
 
-    // Helper to call refresh only if policy allows
-    let policy_allows = {
+    // Cloneable gate callback: apply policy and trigger refresh when allowed
+    let render_trigger_cb: Callback<crate::render_orchestrator::RenderTrigger> = {
+        let refresh_cb = refresh.clone();
         Callback::from(move |trigger: crate::render_orchestrator::RenderTrigger| {
             let policy = get_render_trigger_policy();
-            if crate::render_orchestrator::should_trigger(&policy, &trigger) {
-                // For now we ignore trigger kind in adapter and just refresh; later we will thread it through.
-                policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
-            } else {
-                // Manual mode: ignore auto triggers
+            if crate::render_orchestrator::should_trigger(&policy, &trigger)
+                || (matches!(policy, RenderTriggerPolicy::Manual)
+                    && matches!(trigger, crate::render_orchestrator::RenderTrigger::ExplicitUserRequest))
+            {
+                refresh_cb.emit(());
             }
         })
     };
@@ -298,7 +299,8 @@ fn app() -> Html {
         let size_set = size.clone();
         let view_set = view.clone();
         let limits_set = limits.clone();
-        use_effect_with((), move |_| {
+    let trigger_on_mount = render_trigger_cb.clone();
+    use_effect_with((), move |_| {
             // Run migrations/backups on startup (wasm + persist only)
             #[cfg(all(feature = "persist", target_arch = "wasm32"))]
             {
@@ -350,7 +352,7 @@ fn app() -> Html {
                     }
                 }
             });
-            policy_allows.emit(crate::render_orchestrator::RenderTrigger::ViewChanged);
+            trigger_on_mount.emit(crate::render_orchestrator::RenderTrigger::ViewChanged);
             || ()
         });
     }
@@ -430,6 +432,7 @@ fn app() -> Html {
         let limits = limits.clone();
         let view = view.clone();
         let notice = notice.clone();
+    let gate_cb = render_trigger_cb.clone();
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
             let val = input.value();
@@ -466,17 +469,18 @@ fn app() -> Html {
                     let _ = storage.set_item("pfse:view", &s);
                 }
             }
-            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
 
     let on_label_toggle = {
         let include_label = include_label.clone();
         let refresh = refresh.clone();
+        let gate_cb = render_trigger_cb.clone();
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
             include_label.set(input.checked());
-            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
 
@@ -846,6 +850,8 @@ fn app() -> Html {
 
     html! {
         <div class="app">
+            // Easel header: label edit + sanitize preview
+            <crate::components::easel_header::EaselHeader preset={preset.clone()} render_trigger={render_trigger_cb.clone()} />
             <h1 class="h1">{ "PF Synth Preset Editor" }</h1>
             <div class="toolbar" role="toolbar" aria-label="Main actions">
                 <div class="mb-8">
@@ -853,23 +859,20 @@ fn app() -> Html {
                     <select onchange={
                         {
                             let preset = preset.clone();
-                            let refresh = refresh.clone();
                             let selected_hash = selected_hash.clone();
+                            let policy_cb = render_trigger_cb.clone();
                             Callback::from(move |e: Event| {
                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
                                 let hash = input.value();
-                                let preset = preset.clone();
-                                let refresh = refresh.clone();
-                                let selected_hash = selected_hash.clone();
+                                let preset2 = preset.clone();
+                                let selected_hash2 = selected_hash.clone();
+                                let policy_cb2 = policy_cb.clone();
                                 wasm_bindgen_futures::spawn_local(async move {
                                     if hash.is_empty() { return; }
-                                    match get_preset(&hash).await {
-                                        Ok(p) => {
-                                            preset.set(p);
-                                            selected_hash.set(Some(hash));
-                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
-                                        }
-                                        Err(_) => {}
+                                    if let Ok(p) = get_preset(&hash).await {
+                                        preset2.set(p);
+                                        selected_hash2.set(Some(hash));
+                                        policy_cb2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                     }
                                 });
                             })
@@ -998,12 +1001,12 @@ fn app() -> Html {
                     <legend style="font-size:12px; padding:0 4px;">{"Radius"}</legend>
                     <label style="font-size:12px;">{"bias px"}
                         <input type="number" step="0.1" value={format!("{:.3}", *r_bias_px)} oninput={{
-                            let r_bias_px = r_bias_px.clone(); let refresh = refresh.clone();
+                            let r_bias_px = r_bias_px.clone(); let refresh = refresh.clone(); let gate_cb = render_trigger_cb.clone();
                             Callback::from(move |e: InputEvent| {
                                 let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                 if let Ok(v) = inp.value().parse::<f64>() {
                                     r_bias_px.set(v.max(0.0));
-                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                    gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                 }
                             })
                         }} style="width:100px; margin-left:6px;" />
@@ -1011,12 +1014,12 @@ fn app() -> Html {
                     <span style="display:inline-block; width:12px;"></span>
                     <label style="font-size:12px;">{"scale px"}
                         <input type="number" step="1" value={format!("{:.3}", *r_scale_px)} oninput={{
-                            let r_scale_px = r_scale_px.clone(); let refresh = refresh.clone();
+                            let r_scale_px = r_scale_px.clone(); let refresh = refresh.clone(); let gate_cb = render_trigger_cb.clone();
                             Callback::from(move |e: InputEvent| {
                                 let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                 if let Ok(v) = inp.value().parse::<f64>() {
                                     r_scale_px.set(v.max(0.0));
-                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                    gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                 }
                             })
                         }} style="width:120px; margin-left:6px;" />
@@ -1042,13 +1045,14 @@ fn app() -> Html {
                     <input id="label_text" value={preset.label.clone().unwrap_or_default()} oninput={{
                         let preset = preset.clone();
                         let refresh = refresh.clone();
+                        let gate_cb = render_trigger_cb.clone();
                         Callback::from(move |e: InputEvent| {
                             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                             let mut p = (*preset).clone();
                             let val = input.value();
                             p.label = if val.is_empty() { None } else { Some(val) };
                             preset.set(p);
-                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                         })
                     }} />
                 </span>
@@ -1058,6 +1062,7 @@ fn app() -> Html {
                         let refresh = refresh.clone();
                         let notice = notice.clone();
                         let selected_hash = selected_hash.clone();
+                        let gate_cb = render_trigger_cb.clone();
                         Callback::from(move |_| {
                             log("App: New clicked");
                             // Minimal default preset
@@ -1072,7 +1077,7 @@ fn app() -> Html {
                             });
                             // Clear any selection (unsaved new preset)
                             selected_hash.set(None);
-                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                             // Toast + auto-clear
                             notice.set(Some("New preset loaded".into()));
                             let notice2 = notice.clone();
@@ -1088,15 +1093,17 @@ fn app() -> Html {
                         let preset = preset.clone();
                         let refresh = refresh.clone();
                         let notice = notice.clone();
+                        let policy_cb_outer = render_trigger_cb.clone();
                         Callback::from(move |_| {
                             if let Some(h) = (*selected_hash).clone() {
                                 let preset = preset.clone();
                                 let refresh = refresh.clone();
                                 let notice2 = notice.clone();
+                                let policy_cb = policy_cb_outer.clone();
                                 wasm_bindgen_futures::spawn_local(async move {
                                     if let Ok(p) = get_preset(&h).await {
                                         preset.set(p);
-                                        policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                        policy_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         notice2.set(Some("Reset changes".into()));
                                     } else {
                                         notice2.set(Some("Failed to reset".into()));
@@ -1117,6 +1124,7 @@ fn app() -> Html {
                             let muted = muted.clone();
                             let activations_edit = activations_edit.clone();
                             let refresh = refresh.clone();
+                            let gate_cb = render_trigger_cb.clone();
                             Callback::from(move |e: Event| {
                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlSelectElement>().unwrap();
                                 let val = input.value();
@@ -1137,7 +1145,7 @@ fn app() -> Html {
                                 activations.set(a);
                                 muted.set(m);
                                 activations_edit.set(ae);
-                                policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                             })
                         }}>
                             { for [4u32,12,18,32,50,100].into_iter().map(|v| {
@@ -1160,6 +1168,7 @@ fn app() -> Html {
                                         <input id="act_len" type="number" min="1" value={current_len.to_string()} oninput={{
                                             let preset = preset.clone();
                                             let refresh = refresh_len.clone();
+                                            let gate_cb = render_trigger_cb.clone();
                                             Callback::from(move |e: InputEvent| {
                                                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                                 if let Ok(mut n) = input.value().parse::<usize>() {
@@ -1171,7 +1180,7 @@ fn app() -> Html {
                                                     }
                                                     p.expected_l_len = n;
                                                     preset.set(p);
-                                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                                    gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                 }
                                             })
                                         }} />
@@ -1182,7 +1191,7 @@ fn app() -> Html {
                                     if let pf_synth_shared::Activation::Binary { v } = &(*preset_clone).activation {
                                         for (i, &on) in v.iter().enumerate() {
                                             let preset = preset.clone();
-                                            let refresh = refresh.clone();
+                                            let policy_cb = render_trigger_cb.clone();
                                             let idx = i;
                                             items.push(html!{
                                                 <label style="display:inline-block; margin-right:8px;">
@@ -1194,7 +1203,7 @@ fn app() -> Html {
                                                                 if idx < v.len() { v[idx] = input.checked(); }
                                                             }
                                                             preset.set(p);
-                                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                                            policy_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                         })}
                                                     />
                                                     {format!(" {}", idx+1)}
@@ -1210,6 +1219,7 @@ fn app() -> Html {
                                 let preset_clone = preset.clone();
                                 let refresh_len = refresh.clone();
                                 let current_len = (*preset_clone).expected_l_len;
+                                let policy_cb = render_trigger_cb.clone();
                                 let length_input = html!{
                                     <span>
                                         <label for="act_len_c">{"Length: "}</label>
@@ -1227,7 +1237,7 @@ fn app() -> Html {
                                                     }
                                                     p.expected_l_len = n;
                                                     preset.set(p);
-                                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                                    policy_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                 }
                                             })
                                         }} />
@@ -1240,6 +1250,7 @@ fn app() -> Html {
                                             let preset = preset.clone();
                                             let refresh = refresh.clone();
                                             let idx = i;
+                                            let policy_cb = render_trigger_cb.clone();
                                             items.push(html!{
                                                 <span style="display:inline-block; margin-right:8px;">
                                                     <label>{format!("{}:", idx+1)}</label>
@@ -1251,7 +1262,7 @@ fn app() -> Html {
                                                                 if idx < v.len() { v[idx] = val; }
                                                             }
                                                             preset.set(p);
-                                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                                            policy_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                         }
                                                     })} />
                                                 </span>
@@ -1276,13 +1287,14 @@ fn app() -> Html {
                                 oninput={{
                                     let preset = preset.clone();
                                     let refresh = refresh.clone();
+                                    let gate_cb = render_trigger_cb.clone();
                                     Callback::from(move |e: InputEvent| {
                                         let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                         if let Ok(v) = input.value().parse::<f32>() {
                                             let mut p = (*preset).clone();
                                             p.evolution.alpha = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1293,13 +1305,14 @@ fn app() -> Html {
                                 oninput={{
                                     let preset = preset.clone();
                                     let refresh = refresh.clone();
+                                    let gate_cb = render_trigger_cb.clone();
                                     Callback::from(move |e: InputEvent| {
                                         let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                         if let Ok(v) = input.value().parse::<f32>() {
                                             let mut p = (*preset).clone();
                                             p.evolution.beta = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1310,13 +1323,14 @@ fn app() -> Html {
                                 oninput={{
                                     let preset = preset.clone();
                                     let refresh = refresh.clone();
+                                    let gate_cb = render_trigger_cb.clone();
                                     Callback::from(move |e: InputEvent| {
                                         let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                         if let Ok(v) = input.value().parse::<f32>() {
                                             let mut p = (*preset).clone();
                                             p.yarn.alpha = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1327,13 +1341,14 @@ fn app() -> Html {
                                 oninput={{
                                     let preset = preset.clone();
                                     let refresh = refresh.clone();
+                                    let gate_cb = render_trigger_cb.clone();
                                     Callback::from(move |e: InputEvent| {
                                         let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                         if let Ok(v) = input.value().parse::<f32>() {
                                             let mut p = (*preset).clone();
                                             p.yarn.beta = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                                            gate_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />

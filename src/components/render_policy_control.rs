@@ -1,4 +1,5 @@
 use yew::prelude::*;
+use wasm_bindgen::JsCast;
 
 #[function_component(RenderPolicyControl)]
 pub fn render_policy_control() -> Html {

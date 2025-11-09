@@ -1,3 +1,4 @@
+#![cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::*;
 use wasm_bindgen::JsCast;
 extern crate pf_synth_preset_editor;

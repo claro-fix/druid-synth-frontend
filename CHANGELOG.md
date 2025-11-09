@@ -12,7 +12,6 @@ All notable changes to this project will be documented in this file.
  - Build: Gated native dev-deps (tokio/axum/etc.) off wasm target to allow wasm feature test builds.
  - Tooling: Configured wasm test compilation (`--no-run`) and Node runner path for CI; pinned wasm-bindgen versions for schema compatibility.
  - Frontend: Added user-configurable render trigger policy (AutoOnChange / AutoDebounced / Manual / Hybrid) with persistence and UI control.
- - Frontend: Enhanced viewport interactions: zoom snaps (+/- shortcuts), fit toggle restoring pre-fit zoom (0), and Ctrl+wheel cursor-centric zoom with gentle snapping.
 
 ## 0.2.0 - 2025-10-13
 ### Added

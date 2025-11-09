@@ -179,7 +179,10 @@ impl<C: Clock> RenderOrchestrator<C> {
     }
 
     fn execute(&mut self) {
-    let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() { Some(t) => t, None => return; };
+    let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() {
+        Some(t) => t,
+        None => return,
+    };
     let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true); self.error.set(None);
         let preset_val = (*self.preset).clone();
@@ -267,7 +270,7 @@ pub fn make_refresh(
     r_bias_px: UseStateHandle<f64>, r_scale_px: UseStateHandle<f64>, cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
     object_url: UseStateHandle<Option<String>>, loading: UseStateHandle<bool>, error: UseStateHandle<Option<String>>, img_decoding: UseStateHandle<bool>,
     activations: UseStateHandle<Vec<f32>>, muted: UseStateHandle<Vec<bool>>, _next_req_id: std::rc::Rc<std::cell::RefCell<u64>>, last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
-    _debounce_handle: std::rc::Rc<std::cell::RefCell<Option<gloo::timers::callback::Timeout>>>>,
+    _debounce_handle: std::rc::Rc<std::cell::RefCell<Option<gloo::timers::callback::Timeout>>>,
 ) -> Callback<()> {
     let clock = RealClock;
     // local orchestrator state captured by RefCell for mutation inside callback

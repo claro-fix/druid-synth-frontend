@@ -39,7 +39,7 @@ impl ViewConfig {
         // Dedup + sort ascending, remove non-positive
         snaps.retain(|v| *v > 0.0);
         snaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        snaps.dedup_by(|a, b| (a - b).abs() < 1e-6);
+    snaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         if snaps.is_empty() {
             snaps = vec![0.5, 1.0, 2.0, 3.0];
         }

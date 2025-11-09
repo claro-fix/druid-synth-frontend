@@ -19,6 +19,8 @@ Status snapshot (in repo)
 	- 04-css-base-and-components → `task-outcomes/04-css-base-and-components.md`
 	- 05-settings-persistence-flat-keys → `task-outcomes/05-settings-persistence-flat-keys.md`
 	- Wasm test harness stabilization + completion sentinel → `task-outcomes/32a-wasm-tests-and-sentinel.md`
+	- 07-render-orchestrator-debounce-and-stale-drop → `task-outcomes/07-render-orchestrator-debounce-and-stale-drop.md`
+	- 08-render-trigger-policy-and-user-controls → `task-outcomes/08-render-trigger-policy-and-user-controls.md`
 
 Notes
 - The wasm tests stabilization is an auxiliary task that landed out of numeric order. It’s tracked as `32a` under the testing/polish umbrella (see section 32) while section 06 (settings migrations/backups) remains planned but not yet implemented.
@@ -157,7 +159,7 @@ Rollback
 
 ---
 
-## 07-render-policy-core-debounce
+## 07-render-policy-core-debounce (implemented)
 Scope & files
 - Implement Debounced (trailing, maxWait=1200), shared debouncer, latest-wins id, skip unchanged.
 
@@ -177,12 +179,12 @@ Rollback
 
 Implementation Notes (updated):
 - Replaced legacy `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
-- Added hashing + debounce + max-wait scaffolding; metrics snapshot partial (latency to be finalized when callback channel added).
-- Transitional `make_refresh` now adapts to orchestrator; future tasks will route specific trigger kinds instead of always `ExplicitUserRequest`.
+- Added hashing + debounce + max-wait scaffolding; latency metrics now recorded via callback (completed).
+- Transitional `make_refresh` adapts to orchestrator; future tasks will route specific trigger kinds instead of always `ExplicitUserRequest`.
 
 ---
 
-## 08-render-trigger-policy-and-user-controls
+## 08-render-trigger-policy-and-user-controls (implemented)
 Scope & files
 - Add `RenderTriggerPolicy` (AutoOnChange, AutoDebounced, Manual, Hybrid) with persistence and UI control; gate orchestrator triggers based on policy.
 
@@ -206,23 +208,22 @@ Rollback
 
 ---
 
-## 09-easel-header-and-labels
+## 09-easel-header-and-labels (implemented)
 Scope & files
-- Add `EaselHeader` with Label field (Save/Discard may be stubs).
-
-TODOs
-- Component with label sanitize preview.
+- Added `EaselHeader` with Label field, live sanitization preview, and Save/Discard actions.
+- Wired to orchestrator via a single cloneable render trigger callback.
 
 Acceptance
-- Label edits persist in Easel state.
+- Label edits persist in Easel state and trigger renders per policy on save.
 
 Tests
-- Unit: sanitize function.
+- Unit: comprehensive sanitize function coverage (trim/collapse, control removal, whitelist/substitution, length clamp, empty → "Untitled").
+- Harness: wasm-only DOM tests gated behind `wasm32`; host-only CSS token test maintained.
 
 Dependencies
-- 05
+- 05, 07, 08
 Rollback
-- Hide header.
+- Hide header component.
 
 ---
 
