@@ -1,0 +1,16 @@
+# Conservative defaults to reduce memory usage during builds/tests.
+# You can override per-run with env vars if needed.
+[build]
+jobs = 2
+
+[env]
+CARGO_INCREMENTAL = "0"
+
+# Lower peak memory in test builds at the cost of slightly slower compiles.
+[profile.test]
+codegen-units = 2
+# Keep symbols for reasonable backtraces; set to 0 if you want minimal memory.
+debug = 1
+
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"

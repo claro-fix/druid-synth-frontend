@@ -13,7 +13,7 @@ persist = []
 
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
-wasm-bindgen = "0.2"
+wasm-bindgen = "=0.2.100"
 gloo = "0.6" # for File/Storage/Timers etc.
 gloo-timers = { version = "0.2", features = ["futures"] }
 gloo-file = { version = "0.3", features = ["futures"] }
@@ -31,18 +31,25 @@ web-sys = { version = "0.3", features = [
 	"CssStyleDeclaration", "Storage",
 	"Url", "Blob", "File", "FileList"
 ] }
-wasm-bindgen-futures = "0.4"
+wasm-bindgen-futures = "=0.4.50"
 
 [dev-dependencies]
+anyhow = "1"
+
+# Dev deps for native tests only (avoid compiling mio/tokio for wasm targets)
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread", "time"] }
 reqwest = { version = "0.11", features = ["json", "stream", "rustls-tls"] }
-anyhow = "1"
 tempfile = "3"
 axum = { version = "0.7", features = ["macros"] }
- tower = { version = "0.4", features = ["util"] }
+tower = { version = "0.4", features = ["util"] }
 pf-synth-backend = { path = "./pf-synth-backend" }
 http-body-util = "0.1"
 
+# Dev deps for wasm tests
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.50"
+
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 

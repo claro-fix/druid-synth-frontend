@@ -1,0 +1,88 @@
+/* Design tokens are provided via theme classes (.theme-dark / .theme-light). */
+
+/* Dark Theme Variables */
+.theme-dark {
+  --pfse-bg: #0B0D10;
+  --pfse-surface-primary: #111418;
+  --pfse-surface-secondary: #161A20;
+  --pfse-border-primary: #222831;
+  --pfse-border-secondary: #2A313B;
+  --pfse-text-high: #E6E9EE;
+  --pfse-text-muted: #A8B0BD;
+  --pfse-accent-primary: #3DA9FF;
+  --pfse-accent-secondary: #FF8A3D;
+  --pfse-success: #2EA043;
+  --pfse-warning: #F5A524;
+  --pfse-danger: #FF5A5F;
+  --pfse-overlay-scrim: rgba(0,0,0,0.6);
+  --pfse-focus-ring: 2px solid var(--pfse-accent-primary);
+  --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
+  --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --pfse-radius-sm: 4px;
+  --pfse-radius-md: 6px;
+  --pfse-radius-lg: 10px;
+  --pfse-spacing-1: 4px;
+  --pfse-spacing-2: 8px;
+  --pfse-spacing-3: 12px;
+  --pfse-spacing-4: 16px;
+  --pfse-spacing-5: 24px;
+  --pfse-spacing-6: 32px;
+  --pfse-panel-width-left: 30vw; /* guidance */
+  --pfse-panel-width-right: 70vw;
+}
+
+/* Light Theme Variables */
+.theme-light {
+  --pfse-bg: #F7F9FC;
+  --pfse-surface-primary: #FFFFFF;
+  --pfse-surface-secondary: #F0F4F8;
+  --pfse-border-primary: #D1D9E2;
+  --pfse-border-secondary: #C2CBD6;
+  --pfse-text-high: #13181F;
+  --pfse-text-muted: #5E6A75;
+  --pfse-accent-primary: #006DCC;
+  --pfse-accent-secondary: #CC5E00;
+  --pfse-success: #2F8F41;
+  --pfse-warning: #F5A524; /* same */
+  --pfse-danger: #D92D3A;
+  --pfse-overlay-scrim: rgba(0,0,0,0.35);
+  --pfse-focus-ring: 2px solid var(--pfse-accent-primary);
+  --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
+  --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --pfse-radius-sm: 4px;
+  --pfse-radius-md: 6px;
+  --pfse-radius-lg: 10px;
+  --pfse-spacing-1: 4px;
+  --pfse-spacing-2: 8px;
+  --pfse-spacing-3: 12px;
+  --pfse-spacing-4: 16px;
+  --pfse-spacing-5: 24px;
+  --pfse-spacing-6: 32px;
+  --pfse-panel-width-left: 30vw;
+  --pfse-panel-width-right: 70vw;
+}
+
+/* Utility examples (can be expanded later) */
+.pfse-panel {
+  background: var(--pfse-surface-primary);
+  color: var(--pfse-text-high);
+  border: 1px solid var(--pfse-border-primary);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-3);
+  font-family: var(--pfse-font-sans);
+}
+
+.pfse-btn {
+  background: var(--pfse-accent-primary);
+  color: var(--pfse-bg);
+  border: none;
+  border-radius: var(--pfse-radius-sm);
+  padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
+  cursor: pointer;
+  font-family: var(--pfse-font-sans);
+}
+.pfse-btn:focus { outline: var(--pfse-focus-ring); }
+
+/* Placeholder hook for active pip styling */
+.pip-nav .pip { background: transparent; color: var(--pfse-text-muted); border: none; padding: var(--pfse-spacing-2); }
+.pip-nav .pip.pip--active { color: var(--pfse-text-high); font-weight: 600; }

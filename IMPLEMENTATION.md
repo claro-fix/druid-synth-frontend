@@ -12,6 +12,17 @@ Conventions
 - Keep the new UI behind a runtime flag until R3: localStorage key `ui:new=true`.
 - Prefer additive changes; delete legacy only in the removal branch.
 
+Status snapshot (in repo)
+- Completed and recorded outcomes:
+	- 01-ui-scaffolding-splitlayout → `outcomes/01-ui-scaffolding-splitlayout.md`
+	- 03-css-tokens-design-tokens → `outcomes/03-css-tokens-design-tokens.md`
+	- 04-css-base-and-components → `outcomes/04-css-base-and-components.md`
+	- 05-settings-persistence-flat-keys → `outcomes/05-settings-persistence-flat-keys.md`
+	- Wasm test harness stabilization + completion sentinel → `outcomes/06-wasm-tests-and-sentinel.md`
+
+Notes
+- The wasm tests stabilization is an auxiliary task that landed out of numeric order. It’s tracked under the testing/polish umbrella (see section 32) while section 06 (settings migrations/backups) remains planned but not yet implemented.
+
 ---
 
 ## 01-ui-scaffolding-splitlayout
@@ -646,9 +657,11 @@ Scope & files
 
 TODOs
 - Finalize unit/integration from Testing plan.
+ - Browser wasm tests: stabilize async mounts; add end-of-suite and per-binary completion sentinels (DONE; see `outcomes/06-wasm-tests-and-sentinel.md`).
 
 Acceptance
 - All tests pass; acceptance metrics for R4–R5 validated.
+ - Visible completion signal in browser harness: console info and `#wasm-tests-status[data-status="completed"]` element present at end of run.
 
 Tests
 - As above.

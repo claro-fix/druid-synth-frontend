@@ -1,8 +1,9 @@
 mod api;
 mod components;
+mod pages; // new pages: gallery, easel, info
 mod core;
 mod events;
-mod persistence;
+pub mod persistence;
 mod primes;
 mod render_orchestrator;
 mod view;
@@ -107,6 +108,12 @@ fn log(msg: &str) {
 #[function_component(App)]
 fn app() -> Html {
     log("App: render start");
+    // Runtime flag gating new UI (R0 scaffolding): localStorage key ui:new=true
+    let new_ui_enabled = {
+        let win = web_sys::window();
+        let v_opt = win.and_then(|w| w.local_storage().ok().flatten()).and_then(|s| s.get_item("ui:new").ok()).flatten();
+        matches!(v_opt.as_deref(), Some("true"))
+    };
     // Minimal starting preset (matches backend tests)
     let preset = use_state(|| PfSynthPreset {
         label: Some("Untitled".to_string()),
@@ -690,6 +697,12 @@ fn app() -> Html {
                 drop(keyup);
             }
         });
+    }
+
+    // Early exit: mount scaffolding shell if flag enabled. Keep legacy state unused for now.
+    if new_ui_enabled {
+        use crate::components::split_layout::SplitLayout;
+        return html! { <SplitLayout /> };
     }
 
     // Global key listener to toggle help overlay (H or ?), and Esc to close
