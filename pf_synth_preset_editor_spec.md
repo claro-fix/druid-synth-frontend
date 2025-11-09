@@ -112,6 +112,11 @@ Images are **temporary** — stored in `/tmp` or `data/renders/` and may be over
 2. **Activation Editor**
    - Binary / Counts mode toggle.
    - Scrollable grid view for up to 1000 entries.
+   - Cell states: Inactive, Active, Muted, SoloCandidate (visual-only; no render semantics yet).
+   - Selection gestures: Click to select, Ctrl/Cmd+Click to toggle membership, Shift+Click to select inclusive range using the last anchor.
+   - Batch operations: Activate (set to 1.0), Deactivate (set to 0.0), Toggle. Keyboard shortcuts: +/=, -, toolbar for Toggle.
+   - History: Lightweight, in-memory undo/redo (Ctrl+Z / Ctrl+Shift+Z). Not persisted. History may be capped in a future task.
+   - Render triggers: Batch operations emit a single orchestrated render trigger (debounced) rather than per-cell triggers.
 3. **Evolution & Yarn**
    - α, β sliders with lock toggles.
 4. **Preview**
