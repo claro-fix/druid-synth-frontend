@@ -1,5 +1,5 @@
 # 10 — Activations grid evolution & lightweight history
-Status: planned
+Status: in-progress
 Milestone: R1 (preset editing ergonomics)
 Owner: single-agent
 Related: PLAN.md → Activations & Preset Evolution; IMPLEMENTATION.md → 10
@@ -29,13 +29,13 @@ Improve the activations grid with clearer interaction affordances, batch edit he
 - SoloCandidate state (if applied) just visual highlight (no audio/render semantics yet) documented as forward stub.
 
 ## Tasks
-- [ ] Define `CellState` enum + mapping to CSS classes.
-- [ ] Implement selection model storing ordered set of indices.
-- [ ] Implement batch operation functions returning a diff struct `{ indices: Vec<usize>, from: CellState, to: CellState }`.
-- [ ] Add history stacks: `undo_stack`, `redo_stack` with push/pop logic; clear redo on new operation.
-- [ ] Wire undo/redo buttons & shortcuts; disable when stack empty.
-- [ ] Integrate orchestrator trigger after batch apply (single trigger).
-- [ ] Extend CSS for states (e.g., muted dimmed, soloCandidate outline).
+- [x] Define `CellState` enum + mapping to CSS classes.
+- [x] Implement selection model storing ordered set of indices.
+- [x] Implement batch operation functions returning a diff struct (internal `BatchDiff`).
+- [x] Add history stacks: `undo_stack`, `redo_stack` with push/pop logic; clear redo on new operation.
+- [x] Wire toolbar buttons & shortcuts; disable undo/redo when empty.
+- [x] Integrate orchestrator trigger after batch apply (single trigger).
+- [x] Extend CSS for states (muted dim, selected outline, solo visual stub).
 - [ ] Update IMPLEMENTATION.md with history diff rationale & future generalization notes.
 
 ## Tests

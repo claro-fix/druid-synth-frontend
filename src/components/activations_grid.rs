@@ -50,6 +50,26 @@ struct BatchDiff {
     to_value: f32, // 0.0 for deactivate, 1.0 for activate; toggle uses 1.0 and prev_values handles undo
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BatchOp { Activate, Deactivate, Toggle }
+
+/// Pure helper: apply a batch operation to values and return the previous values for the indices.
+pub fn apply_batch_values(values: &mut [f32], indices: &[usize], op: BatchOp) -> Vec<f32> {
+    let mut prev = Vec::with_capacity(indices.len());
+    match op {
+        BatchOp::Activate => {
+            for &i in indices { prev.push(values[i]); values[i] = 1.0; }
+        }
+        BatchOp::Deactivate => {
+            for &i in indices { prev.push(values[i]); values[i] = 0.0; }
+        }
+        BatchOp::Toggle => {
+            for &i in indices { prev.push(values[i]); values[i] = if values[i] > 0.0 { 0.0 } else { 1.0 }; }
+        }
+    }
+    prev
+}
+
 #[derive(Properties, PartialEq, Clone)]
 pub struct Props {
     pub resolution: UseStateHandle<u32>,
@@ -85,15 +105,13 @@ pub fn activations_grid(props: &Props) -> Html {
             let indices = (*sel).clone();
             if indices.is_empty() { return; }
             let mut a = (*a_state).clone();
-            let mut prev = Vec::with_capacity(indices.len());
-            for &i in &indices { prev.push(a[i]); }
-            let to_value = match op { "activate" => 1.0, "deactivate" => 0.0, "toggle" => f32::NAN, _ => return };
-            match op {
-                "activate" => { for &i in &indices { a[i] = 1.0; } },
-                "deactivate" => { for &i in &indices { a[i] = 0.0; } },
-                "toggle" => { for &i in &indices { a[i] = if a[i] > 0.0 { 0.0 } else { 1.0 }; } },
-                _ => {}
-            }
+            let (op_kind, to_value) = match op {
+                "activate" => (BatchOp::Activate, 1.0),
+                "deactivate" => (BatchOp::Deactivate, 0.0),
+                "toggle" => (BatchOp::Toggle, f32::NAN),
+                _ => return,
+            };
+            let prev = apply_batch_values(&mut a, &indices, op_kind);
             // Update states
             a_state.set(a.clone());
             let mut s = (*edit_state).clone();
@@ -337,5 +355,26 @@ mod tests {
         assert_eq!(cur, vec![1,3]);
         toggle_in_selection(&mut cur, 3);
         assert_eq!(cur, vec![1]);
+    }
+
+    #[test]
+    fn batch_apply_activate_and_undo_values() {
+        let mut vals = vec![0.0, 0.0, 1.0, 0.0];
+        let idx = vec![0,2,3];
+        let prev = apply_batch_values(&mut vals, &idx, BatchOp::Activate);
+        assert_eq!(prev, vec![0.0, 1.0, 0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0]);
+        // undo by restoring prev values
+        for (k,&i) in idx.iter().enumerate() { vals[i] = prev[k]; }
+        assert_eq!(vals, vec![0.0, 0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn batch_toggle_produces_expected_pattern() {
+        let mut vals = vec![0.0, 1.0, 0.0, 1.0];
+        let idx = vec![1,2];
+        let prev = apply_batch_values(&mut vals, &idx, BatchOp::Toggle);
+        assert_eq!(prev, vec![1.0, 0.0]);
+        assert_eq!(vals, vec![0.0, 0.0, 1.0, 1.0]);
     }
 }

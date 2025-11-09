@@ -201,6 +201,30 @@ Tests
 - Unit: enum code round-trip + fallback; `should_trigger` matrix.
 - Integration (wasm): placeholder set for Manual persistence; full render count assertions deferred to Task 12 metrics overlay.
 
+---
+
+## 10-activations-grid-evolution-and-lightweight-history (in-progress)
+Scope & files
+- Enhance `src/components/activations_grid.rs` with multi-selection, batch operations, and lightweight undo/redo.
+- Extend `style/components.css` with cell state classes and selected outline.
+
+TODOs (current status)
+- [x] Selection model (click, Ctrl/Cmd+click toggle, Shift+range)
+- [x] Batch ops (Activate/Deactivate/Toggle) with single orchestrator trigger per batch
+- [x] Undo/Redo stacks and keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z)
+- [x] Unit tests for selection helpers; batch/undo tests added for pure helpers
+- [ ] Wasm integration tests asserting single render per batch via orchestrator metrics
+- [ ] Docs pass (README/spec) and CHANGELOG entry
+
+Acceptance
+- Range selection inclusive and deterministic; undo/redo revert/apply last batch; single render per batch (debounced); SoloCandidate is visual-only.
+
+Dependencies
+- 05 persistence (values), 07 orchestrator (render triggers)
+
+Rollback
+- Remove selection/history; revert to per-cell activation.
+
 Dependencies
 - 07, 05
 Rollback
