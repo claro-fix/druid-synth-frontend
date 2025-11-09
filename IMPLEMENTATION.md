@@ -13,15 +13,21 @@ Conventions
 - Prefer additive changes; delete legacy only in the removal branch.
 
 Status snapshot (in repo)
-- Completed and recorded outcomes:
-	- 01-ui-scaffolding-splitlayout → `outcomes/01-ui-scaffolding-splitlayout.md`
-	- 03-css-tokens-design-tokens → `outcomes/03-css-tokens-design-tokens.md`
-	- 04-css-base-and-components → `outcomes/04-css-base-and-components.md`
-	- 05-settings-persistence-flat-keys → `outcomes/05-settings-persistence-flat-keys.md`
-	- Wasm test harness stabilization + completion sentinel → `outcomes/06-wasm-tests-and-sentinel.md`
+- Completed and recorded outcomes (moved under `task-outcomes/`):
+	- 01-ui-scaffolding-splitlayout → `task-outcomes/01-ui-scaffolding-splitlayout.md`
+	- 03-css-tokens-design-tokens → `task-outcomes/03-css-tokens-design-tokens.md`
+	- 04-css-base-and-components → `task-outcomes/04-css-base-and-components.md`
+	- 05-settings-persistence-flat-keys → `task-outcomes/05-settings-persistence-flat-keys.md`
+	- Wasm test harness stabilization + completion sentinel → `task-outcomes/32a-wasm-tests-and-sentinel.md`
 
 Notes
-- The wasm tests stabilization is an auxiliary task that landed out of numeric order. It’s tracked under the testing/polish umbrella (see section 32) while section 06 (settings migrations/backups) remains planned but not yet implemented.
+- The wasm tests stabilization is an auxiliary task that landed out of numeric order. It’s tracked as `32a` under the testing/polish umbrella (see section 32) while section 06 (settings migrations/backups) remains planned but not yet implemented.
+
+Forward strategy (to realign order)
+- [ ] Add/verify outcome for Task 02 (PipNav shell pages) after merging branch `02-pipnav-shell-pages`.
+- [ ] Implement Task 06 (settings migrations & backups): version check, backup `pfse:backup:vX:*`, quarantine `pfse:corrupt:*`, purge backups on next launch.
+- [ ] Continue in plan order (07→11, etc.), updating `task-outcomes/` per branch merge.
+- [ ] Keep browser wasm tests visible; use sentinels for suite and per-binary runs.
 
 ---
 
