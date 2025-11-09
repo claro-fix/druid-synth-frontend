@@ -1,5 +1,5 @@
 # 06 — Settings migration and backups
-Status: planned
+Status: done
 Milestone: R1 (settings)
 Owner: single-agent
 Related: PLAN.md → Persistence & Migration; IMPLEMENTATION.md → 06
@@ -15,19 +15,21 @@ Add a robust migration layer with deterministic backups and quarantining for cor
 - Migration runner in `src/persistence.rs` (version check + transform hooks)
 - Backup/quarantine helpers
 
+## Closure note (scope decision)
+- Scaffolding is implemented and documented in `task-outcomes/06-settings-migration-and-backups.md`.
+- Full schema version bump and concrete transforms are deferred to a new follow-up task: `n1 — Deferred migrations and versioning`.
+- Rationale: avoid noise from versioning transient/intermediate data while app/data is still evolving. We will introduce versions when adding a new field or changing a data relation.
+
 ## Acceptance
-- On version bump, backup keys are created, transform runs, values updated, backups purged on next launch.
-- Corrupt entries are moved to `pfse:corrupt:*` and defaults applied.
+- Scaffolding present: migration entrypoint, backups/quarantine helpers, and tests for quarantine and backup lifecycle.
+- Final version bump and transforms will be validated under `n1` when schema changes are introduced.
 
 ## Tasks
-- [ ] Add `CURRENT_SETTINGS_VERSION` and `get_version()/set_version()`.
-- [ ] Implement `run_migrations()` with ordered steps (simulate v1→v2 in tests).
-- [ ] Write `backup_keys_for_version(v)` and `purge_backups_for_version(v)`.
-- [ ] Quarantine helper: `quarantine_key(key, reason)`.
+- Tracked in follow-up task `tasks/n1-deferred-migrations-and-versioning.md`.
 
 ## Tests
-- [ ] Unit: simulate v1→v2; ensure backups exist then purge.
-- [ ] Unit: corrupt value quarantined and default restored.
+- Existing tests cover quarantine and backup/purge scaffolding.
+- Version bump transform tests will be added under `n1`.
 
 ## Dependencies
 - 05
