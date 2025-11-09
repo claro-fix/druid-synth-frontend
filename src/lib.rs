@@ -7,6 +7,8 @@ pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 mod view;
+// Test-friendly re-export: keep components internal but expose specific helpers as part of public API for tests.
+pub use crate::components::easel_header::sanitize_label_public;
 use api::{list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
 use core::{render_filename, RenderSize, ViewState};
 use pf_synth_shared::PfSynthPreset;

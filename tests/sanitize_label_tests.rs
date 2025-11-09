@@ -1,5 +1,5 @@
 // Tests for EaselHeader sanitize_label_public
-use pf_synth_preset_editor::components::easel_header::sanitize_label_public;
+use pf_synth_preset_editor::sanitize_label_public;
 
 #[test]
 fn empty_becomes_untitled() {

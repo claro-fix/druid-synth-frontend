@@ -1,6 +1,54 @@
 use yew::prelude::*;
 use wasm_bindgen::JsCast;
+use web_sys::{KeyboardEvent};
 use crate::primes::primes_prefix;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellState {
+    Inactive,
+    Active,
+    Muted,
+    SoloCandidate, // purely visual; not persisted
+}
+
+impl CellState {
+    pub fn css_class(&self) -> &'static str {
+        match self {
+            CellState::Inactive => "cell--inactive",
+            CellState::Active => "cell--active",
+            CellState::Muted => "cell--muted",
+            CellState::SoloCandidate => "cell--solo",
+        }
+    }
+}
+
+fn derive_state(val: f32, muted: bool) -> CellState {
+    if muted { CellState::Muted }
+    else if val > 0.0 { CellState::Active }
+    else { CellState::Inactive }
+}
+
+// Selection helpers kept pure for unit tests
+fn expand_selection(current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
+    let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
+    (a..=b).collect()
+}
+fn toggle_in_selection(current: &mut Vec<usize>, idx: usize) {
+    if let Some(pos) = current.iter().position(|&i| i == idx) {
+        current.remove(pos);
+    } else {
+        current.push(idx);
+        current.sort_unstable();
+        current.dedup();
+    }
+}
+
+#[derive(Clone)]
+struct BatchDiff {
+    indices: Vec<usize>,
+    prev_values: Vec<f32>,
+    to_value: f32, // 0.0 for deactivate, 1.0 for activate; toggle uses 1.0 and prev_values handles undo
+}
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct Props {
@@ -19,6 +67,130 @@ pub fn activations_grid(props: &Props) -> Html {
     let grid_css = "display:grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap:8px;";
     let mut cells: Vec<Html> = Vec::new();
 
+    // Selection & history state (component-local, ephemeral)
+    let selection = use_state(|| Vec::<usize>::new());
+    let last_anchor = use_state(|| None::<usize>);
+    let undo_stack = use_state(|| Vec::<BatchDiff>::new());
+    let redo_stack = use_state(|| Vec::<BatchDiff>::new());
+
+    // Batch operations
+    let apply_batch = {
+        let a_state = props.activations.clone();
+        let edit_state = props.activations_edit.clone();
+        let sel = selection.clone();
+        let undo_stack = undo_stack.clone();
+        let redo_stack = redo_stack.clone();
+        let refresh = props.on_change.clone();
+        Callback::from(move |op: &str| {
+            let indices = (*sel).clone();
+            if indices.is_empty() { return; }
+            let mut a = (*a_state).clone();
+            let mut prev = Vec::with_capacity(indices.len());
+            for &i in &indices { prev.push(a[i]); }
+            let to_value = match op { "activate" => 1.0, "deactivate" => 0.0, "toggle" => f32::NAN, _ => return };
+            match op {
+                "activate" => { for &i in &indices { a[i] = 1.0; } },
+                "deactivate" => { for &i in &indices { a[i] = 0.0; } },
+                "toggle" => { for &i in &indices { a[i] = if a[i] > 0.0 { 0.0 } else { 1.0 }; } },
+                _ => {}
+            }
+            // Update states
+            a_state.set(a.clone());
+            let mut s = (*edit_state).clone();
+            for &i in &indices { s[i] = format!("{:.3}", a[i]); }
+            edit_state.set(s);
+            // Persist only values key to remain consistent with existing code
+            crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+            // Push undo entry; clear redo
+            let mut u = (*undo_stack).clone();
+            u.push(BatchDiff { indices: indices.clone(), prev_values: prev, to_value });
+            undo_stack.set(u);
+            redo_stack.set(Vec::new());
+            // Single refresh
+            refresh.emit(());
+        })
+    };
+
+    let do_undo: Callback<MouseEvent> = {
+        let a_state = props.activations.clone();
+        let edit_state = props.activations_edit.clone();
+        let undo_stack = undo_stack.clone();
+        let redo_stack = redo_stack.clone();
+        let refresh = props.on_change.clone();
+        Callback::from(move |_e: MouseEvent| {
+            let mut u = (*undo_stack).clone();
+            if let Some(diff) = u.pop() {
+                let mut a = (*a_state).clone();
+                let mut next_prev = Vec::with_capacity(diff.indices.len());
+                for (k, &i) in diff.indices.iter().enumerate() {
+                    next_prev.push(a[i]);
+                    a[i] = diff.prev_values[k];
+                }
+                a_state.set(a.clone());
+                let mut s = (*edit_state).clone();
+                for &i in &diff.indices { s[i] = format!("{:.3}", a[i]); }
+                edit_state.set(s);
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                // push to redo with swapped prev
+                let mut r = (*redo_stack).clone();
+                r.push(BatchDiff { indices: diff.indices, prev_values: next_prev, to_value: diff.to_value });
+                redo_stack.set(r);
+                undo_stack.set(u);
+                refresh.emit(());
+            }
+        })
+    };
+
+    let do_redo: Callback<MouseEvent> = {
+        let a_state = props.activations.clone();
+        let edit_state = props.activations_edit.clone();
+        let undo_stack = undo_stack.clone();
+        let redo_stack = redo_stack.clone();
+        let refresh = props.on_change.clone();
+        Callback::from(move |_e: MouseEvent| {
+            let mut r = (*redo_stack).clone();
+            if let Some(diff) = r.pop() {
+                let mut a = (*a_state).clone();
+                let mut prev_now = Vec::with_capacity(diff.indices.len());
+                for &i in &diff.indices { prev_now.push(a[i]); }
+                match diff.to_value.is_nan() {
+                    true => { for &i in &diff.indices { a[i] = if a[i] > 0.0 { 0.0 } else { 1.0 }; } },
+                    false => { for &i in &diff.indices { a[i] = diff.to_value; } },
+                }
+                a_state.set(a.clone());
+                let mut s = (*edit_state).clone();
+                for &i in &diff.indices { s[i] = format!("{:.3}", a[i]); }
+                edit_state.set(s);
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                // push back to undo with prev set
+                let mut u = (*undo_stack).clone();
+                u.push(BatchDiff { indices: diff.indices, prev_values: prev_now, to_value: diff.to_value });
+                undo_stack.set(u);
+                redo_stack.set(r);
+                refresh.emit(());
+            }
+        })
+    };
+
+    // Keyboard shortcuts on grid container
+    let on_keydown = {
+        let apply_batch = apply_batch.clone();
+        let do_undo = do_undo.clone();
+        let do_redo = do_redo.clone();
+        Callback::from(move |e: KeyboardEvent| {
+            let key = e.key();
+            let ctrl = e.ctrl_key() || e.meta_key();
+            let shift = e.shift_key();
+            match (ctrl, shift, key.as_str()) {
+                (true, false, "z") | (true, false, "Z") => { e.prevent_default(); do_undo.emit(web_sys::MouseEvent::new("click").unwrap()); }
+                (true, true, "z") | (true, true, "Z") => { e.prevent_default(); do_redo.emit(web_sys::MouseEvent::new("click").unwrap()); }
+                (false, false, "+") | (false, false, "=") => { e.prevent_default(); apply_batch.emit("activate"); }
+                (false, false, "-") => { e.prevent_default(); apply_batch.emit("deactivate"); }
+                _ => {}
+            }
+        })
+    };
+
     for i in 0..(curr_res as usize) {
         let idx1 = i + 1;
         let prime = primes.get(i).copied().unwrap_or(0);
@@ -26,11 +198,42 @@ pub fn activations_grid(props: &Props) -> Html {
         let m_state = props.muted.clone();
         let edit_state = props.activations_edit.clone();
         let refresh = props.on_change.clone();
+        let sel = selection.clone();
+        let anchor = last_anchor.clone();
         let is_muted = (*m_state)[i];
         let val_display = (*edit_state)[i].clone();
         let cell_style = if is_muted { "opacity:0.6;" } else { "" };
+        let is_selected = sel.iter().any(|&k| k == i);
+        let mut classes = vec!["cell".to_string()];
+        let state = derive_state((*a_state)[i], is_muted);
+        classes.push(state.css_class().to_string());
+        if is_selected { classes.push("cell--selected".to_string()); }
         cells.push(html!{
-            <div role="gridcell" aria-label={format!("Activation cell {} prime {}", idx1, prime)} style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}>
+            <div role="gridcell"
+                class={classes.join(" ")}
+                tabindex={"0"}
+                aria-label={format!("Activation cell {} prime {}", idx1, prime)}
+                style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}
+                onclick={{
+                    let sel = sel.clone(); let anchor = anchor.clone(); let i=i;
+                    Callback::from(move |e: MouseEvent| {
+                        let ctrl = e.ctrl_key() || e.meta_key();
+                        let shift = e.shift_key();
+                        if shift {
+                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, i) } else { vec![i] };
+                            sel.set(new_sel);
+                        } else if ctrl {
+                            let mut v = (*sel).clone();
+                            toggle_in_selection(&mut v, i);
+                            sel.set(v);
+                            anchor.set(Some(i));
+                        } else {
+                            sel.set(vec![i]);
+                            anchor.set(Some(i));
+                        }
+                    })
+                }}
+            >
                 <div style="display:flex; justify-content:space-between; color:#aaa; font-size:12px;">
                     <span>{format!("#{}", idx1)}</span>
                     <span>{format!("prime={} ", prime)}</span>
@@ -93,5 +296,46 @@ pub fn activations_grid(props: &Props) -> Html {
         });
     }
 
-    html! {<div role="grid" style={grid_css}>{ for cells }</div>}
+    let toolbar = html! {
+        <div class="toolbar" style="margin-bottom:8px;">
+            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("activate")) }}>{"Activate"}</button>
+            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("deactivate")) }}>{"Deactivate"}</button>
+            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("toggle")) }}>{"Toggle"}</button>
+            <span style="flex:1"></span>
+            <button class="btn" onclick={do_undo.clone()} disabled={(*undo_stack).is_empty()}>{"Undo"}</button>
+            <button class="btn" onclick={do_redo.clone()} disabled={(*redo_stack).is_empty()}>{"Redo"}</button>
+        </div>
+    };
+
+    html! {
+        <div role="region" tabindex={"0"} onkeydown={on_keydown}>
+            {toolbar}
+            <div role="grid" style={grid_css}>{ for cells }</div>
+        </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_expand_basic() {
+        let cur = vec![2];
+        let r = expand_selection(&cur, 2, 5);
+        assert_eq!(r, vec![2,3,4,5]);
+        let r2 = expand_selection(&cur, 5, 2);
+        assert_eq!(r2, vec![2,3,4,5]);
+    }
+
+    #[test]
+    fn toggle_in_selection_adds_and_removes() {
+        let mut cur = vec![];
+        toggle_in_selection(&mut cur, 3);
+        assert_eq!(cur, vec![3]);
+        toggle_in_selection(&mut cur, 1);
+        assert_eq!(cur, vec![1,3]);
+        toggle_in_selection(&mut cur, 3);
+        assert_eq!(cur, vec![1]);
+    }
 }

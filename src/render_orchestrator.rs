@@ -62,7 +62,10 @@ impl OrchestratorCore {
         }
         self.pending_hash = Some(hash);
         self.pending_trigger = Some(trigger);
-        self.debounce_deadline = Some(now + self.debounce_ms as u64);
+        // Debounce deadline is set at the start of a burst and not extended by subsequent requests.
+        if self.debounce_deadline.is_none() {
+            self.debounce_deadline = Some(now + self.debounce_ms as u64);
+        }
         if self.max_wait_deadline.is_none() { self.max_wait_deadline = Some(now + self.max_wait_ms as u64); }
     }
     pub fn should_execute(&self, now: u64) -> bool {
@@ -81,7 +84,19 @@ impl OrchestratorCore {
         Some((req_id, hash, trig))
     }
     pub fn complete(&mut self, req_id: u64, hash: String, latency_ms: Option<u32>) {
-        if let Some(in_f) = self.in_flight_req_id { if req_id != in_f { self.metrics.dropped_stale += 1; return; } }
+        if let Some(in_f) = self.in_flight_req_id {
+            if req_id != in_f {
+                // Completion for an older request id while another is in flight
+                self.metrics.dropped_stale += 1;
+                return;
+            }
+        }
+        // If a newer request is pending, treat this completion as stale
+        if self.pending_hash.is_some() {
+            self.in_flight_req_id = None;
+            self.metrics.dropped_stale += 1;
+            return;
+        }
         self.in_flight_req_id = None;
         self.last_render_hash = Some(hash);
         if let Some(lat) = latency_ms { self.metrics.last_latency_ms = Some(lat); }
