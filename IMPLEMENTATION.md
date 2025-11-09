@@ -182,23 +182,27 @@ Implementation Notes (updated):
 
 ---
 
-## 08-render-policy-onrelease-ondemand
+## 08-render-trigger-policy-and-user-controls
 Scope & files
-- Implement OnRelease and OnDemand triggers in orchestrator and UI controls.
+- Add `RenderTriggerPolicy` (AutoOnChange, AutoDebounced, Manual, Hybrid) with persistence and UI control; gate orchestrator triggers based on policy.
 
 TODOs
-- Wire keyup/pointerup/blur commits; add Render button shortcut.
+- Implemented: enum + codes, persistence getters/setters, `should_trigger` helper, UI dropdown, manual render button gating, wiring of trigger sites to use policy.
+- Pending: Expand Hybrid mapping table (heavy vs light triggers) with examples; keep conservative default (unclassified → heavy/manual).
 
 Acceptance
-- OnRelease → 1 render per commit; OnDemand → only via button/shortcut.
+- Policy persists across reload; UI reflects selection.
+- Manual policy: no automatic renders; only explicit button triggers.
+- Hybrid: view/pan triggers renders; structural edits require manual (documented stub for classification; implementation starts with view as light).
 
 Tests
-- Unit: commit signals; shortcut triggers.
+- Unit: enum code round-trip + fallback; `should_trigger` matrix.
+- Integration (wasm): placeholder set for Manual persistence; full render count assertions deferred to Task 12 metrics overlay.
 
 Dependencies
-- 07
+- 07, 05
 Rollback
-- Default policy to Debounced only.
+- Remove enum/UI; restore unconditional triggers.
 
 ---
 

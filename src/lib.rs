@@ -134,6 +134,8 @@ fn app() -> Html {
     let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
     // Viewport state; pan/zoom controls use the container's current size (not a fixed 1400 box)
     let view = use_state(|| ViewState::new(RenderSize::Px1400.pixels()));
+    // View configuration (snaps + fit restore)
+    let view_cfg = use_state(|| crate::view::ViewConfig::from_persistence());
     // Default: do not include label on image
     let include_label = use_state(|| false);
 
@@ -568,6 +570,7 @@ fn app() -> Html {
     let on_wheel = {
         let container_ref = container_ref.clone();
         let view_state = view.clone();
+        let view_cfg = view_cfg.clone();
         Callback::from(move |e: WheelEvent| {
             let wp = wheel_payload(&e);
             if wp.ctrl {
@@ -589,19 +592,17 @@ fn app() -> Html {
                     v.zoom
                 };
                 let factor = if wp.delta_y < 0.0 { 1.1 } else { 0.9 };
-                let mut new_zoom = (base_zoom * factor).clamp(0.25, 6.0);
-                let snaps = [1.0_f32, 2.0_f32, 3.0_f32];
-                for s in snaps {
-                    if (new_zoom - s).abs() < 0.05 {
-                        new_zoom = s;
-                    }
-                }
+                let mut target = (base_zoom * factor).clamp(0.25, 6.0);
+                // Snap if close to a known snap
+                let snaps = &view_cfg.snaps;
+                let nearest = crate::view::nearest_snap(snaps, target as f64) as f32;
+                if (target - nearest).abs() < 0.05 { target = nearest; }
                 // Translate to view.rs types (world space maps to render_px square)
                 let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
                 let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, base_zoom as f64);
-                let zoomed = zoom_at_helper(vb, vs, cx as f64, cy as f64, (new_zoom / base_zoom) as f64);
-                let clamped = clamp_helper(zoomed, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
+                let clamped = crate::view::apply_zoom(vb, vs, target as f64, cx as f64, cy as f64, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
                 let mut nv = v.clone();
+                // Leaving fit: record we are not in fit and keep pre-fit zoom stored when we next enter fit
                 nv.fit = false;
                 nv.zoom = clamped.zoom as f32;
                 nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
@@ -614,14 +615,19 @@ fn app() -> Html {
     let on_double_click = {
         let view_state = view.clone();
         let container_ref = container_ref.clone();
+        let view_cfg = view_cfg.clone();
         Callback::from(move |_e: MouseEvent| {
             let mut v = (*view_state).clone();
+            let mut cfg = (*view_cfg).clone();
             if v.fit {
-                // Exit fit: reset to 100%
+                // Exit fit: restore pre-fit zoom
                 v.fit = false;
-                v.zoom = 1.0;
+                v.zoom = cfg.pre_fit_zoom as f32;
+                cfg.fit_mode = false;
             } else {
                 v.fit = true;
+                cfg.fit_mode = true;
+                cfg.pre_fit_zoom = v.zoom as f64;
                 // Use view::fit semantics approximating viewport square
                 if container_ref.cast::<HtmlDivElement>().is_some() {
                     let side = v.render_px as f64;
@@ -631,6 +637,7 @@ fn app() -> Html {
                 }
             }
             view_state.set(v);
+            view_cfg.set(cfg);
         })
     };
 
@@ -639,6 +646,7 @@ fn app() -> Html {
         let space_down_set = space_down.clone();
         let container_ref = container_ref.clone();
         let view_state = view.clone();
+        let view_cfg = view_cfg.clone();
         use_effect_with((), move |_| {
             let window = web_sys::window().unwrap();
             // Clone before moving into closures so we can use a separate handle for keyup
@@ -664,6 +672,70 @@ fn app() -> Html {
                 };
                 let step = if e.shift_key() { 80 } else { 20 };
                 match e.key().as_str() {
+                    "+" | "=" => {
+                        // Zoom in to next snap
+                        let v = (*view_state).clone();
+                        let vw = container.client_width().max(1) as f32;
+                        let vh = container.client_height().max(1) as f32;
+                        let vp = vw.min(vh);
+                        let base_zoom = if v.fit {
+                            if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) }
+                        } else { v.zoom };
+                        let target = crate::view::next_snap(&view_cfg.snaps, base_zoom as f64);
+                        let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                        let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, base_zoom as f64);
+                        let clamped = crate::view::apply_zoom(vb, vs, target as f64, (vw as f64)*0.5, (vh as f64)*0.5, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
+                        let mut nv = v.clone();
+                        nv.fit = false;
+                        nv.zoom = clamped.zoom as f32;
+                        nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                        nv.center_uy = (clamped.center_y / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                        view_state.set(nv);
+                        e.prevent_default();
+                    }
+                    "-" => {
+                        // Zoom out to previous snap
+                        let v = (*view_state).clone();
+                        let vw = container.client_width().max(1) as f32;
+                        let vh = container.client_height().max(1) as f32;
+                        let vp = vw.min(vh);
+                        let base_zoom = if v.fit {
+                            if (v.render_px as f32) <= vp { 1.0 } else { vp / (v.render_px as f32) }
+                        } else { v.zoom };
+                        let target = crate::view::prev_snap(&view_cfg.snaps, base_zoom as f64);
+                        let vb = ViewBox::new(v.render_px as f64, v.render_px as f64);
+                        let vs = VState::new((v.center_ux * v.render_px as f32) as f64, (v.center_uy * v.render_px as f32) as f64, base_zoom as f64);
+                        let clamped = crate::view::apply_zoom(vb, vs, target as f64, (vw as f64)*0.5, (vh as f64)*0.5, 0.25, 6.0, v.render_px as f64, v.render_px as f64);
+                        let mut nv = v.clone();
+                        nv.fit = false;
+                        nv.zoom = clamped.zoom as f32;
+                        nv.center_ux = (clamped.center_x / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                        nv.center_uy = (clamped.center_y / v.render_px as f64).clamp(0.0, 1.0) as f32;
+                        view_state.set(nv);
+                        e.prevent_default();
+                    }
+                    "0" => {
+                        // Fit toggle and restore pre-fit zoom
+                        let mut v = (*view_state).clone();
+                        let mut cfg = (*view_cfg).clone();
+                        if v.fit {
+                            v.fit = false;
+                            v.zoom = cfg.pre_fit_zoom as f32;
+                            cfg.fit_mode = false;
+                        } else {
+                            cfg.pre_fit_zoom = v.zoom as f64;
+                            cfg.fit_mode = true;
+                            v.fit = true;
+                            // Compute fit zoom
+                            let side = v.render_px as f64;
+                            let vb = ViewBox::new(side, side);
+                            let fitted = crate::view::fit(vb, side, side, 0.0);
+                            v.zoom = (fitted.zoom as f32).min(1.0);
+                        }
+                        view_state.set(v);
+                        view_cfg.set(cfg);
+                        e.prevent_default();
+                    }
                     "ArrowLeft" => {
                         container.set_scroll_left(container.scroll_left() - step);
                         e.prevent_default();
@@ -951,7 +1023,8 @@ fn app() -> Html {
                     </label>
                 </fieldset>
 
-                <button onclick={on_click_render} class="btn btn-primary ml-12">{ if *loading { "Rendering…" } else { "Render" } }</button>
+                <crate::components::render_policy_control::RenderPolicyControl />
+                <button onclick={on_click_render} class="btn btn-primary ml-12" disabled={matches!(get_render_trigger_policy(), RenderTriggerPolicy::AutoOnChange | RenderTriggerPolicy::AutoDebounced)}>{ if *loading { "Rendering…" } else { "Render" } }</button>
                 <button onclick={on_download} class="btn ml-8" disabled={object_url.is_none()}> {"Download PNG"} </button>
                 <span class="ml-16">
                     <button onclick={set_zoom(0.0, true)} class="btn">{"Fit"}</button>

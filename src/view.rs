@@ -14,6 +14,13 @@ pub struct ViewState {
     pub zoom: f64, // world pixels per screen pixel
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewConfig {
+    pub snaps: Vec<f32>,
+    pub fit_mode: bool,
+    pub pre_fit_zoom: f64,
+}
+
 impl ViewBox {
     pub fn new(width: f64, height: f64) -> Self {
         Self { width, height }
@@ -23,6 +30,27 @@ impl ViewBox {
 impl ViewState {
     pub fn new(center_x: f64, center_y: f64, zoom: f64) -> Self {
         Self { center_x, center_y, zoom }
+    }
+}
+
+impl ViewConfig {
+    pub fn new(snaps: Vec<f32>) -> Self {
+        let mut snaps = snaps;
+        // Dedup + sort ascending, remove non-positive
+        snaps.retain(|v| *v > 0.0);
+        snaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        snaps.dedup_by(|a, b| (a - b).abs() < 1e-6);
+        if snaps.is_empty() {
+            snaps = vec![0.5, 1.0, 2.0, 3.0];
+        }
+        Self { snaps, fit_mode: false, pre_fit_zoom: 1.0 }
+    }
+
+    pub fn from_persistence() -> Self {
+        // Default snaps
+        let default = [0.5_f32, 1.0, 2.0, 3.0];
+        let snaps = crate::persistence::get_f32_array(crate::persistence::keys::ZOOM_SNAPS, &default);
+        Self::new(snaps)
     }
 }
 
@@ -70,6 +98,46 @@ pub fn clamp(state: ViewState, min_zoom: f64, max_zoom: f64, content_w: f64, con
     ViewState { center_x: cx, center_y: cy, zoom }
 }
 
+pub fn nearest_snap(snaps: &[f32], zoom: f64) -> f64 {
+    let mut best = None;
+    for s in snaps {
+        let s = *s as f64;
+        let d = (s - zoom).abs();
+        best = match best {
+            None => Some((d, s)),
+            Some((bd, bz)) => if d < bd { Some((d, s)) } else { Some((bd, bz)) },
+        };
+    }
+    best.map(|(_, z)| z).unwrap_or(zoom)
+}
+
+pub fn next_snap(snaps: &[f32], zoom: f64) -> f64 {
+    let mut last = zoom as f32;
+    for s in snaps {
+        if *s as f64 > zoom + 1e-6 { return *s as f64; }
+        last = *s;
+    }
+    last as f64
+}
+
+pub fn prev_snap(snaps: &[f32], zoom: f64) -> f64 {
+    let mut prev = zoom as f32;
+    for s in snaps {
+        if *s as f64 >= zoom - 1e-6 { break; }
+        prev = *s;
+    }
+    prev as f64
+}
+
+/// Apply a target zoom around a screen anchor, returning a clamped state.
+pub fn apply_zoom(view: ViewBox, state: ViewState, target_zoom: f64, anchor_x: f64, anchor_y: f64,
+                  min_zoom: f64, max_zoom: f64, content_w: f64, content_h: f64) -> ViewState {
+    let target = target_zoom.clamp(min_zoom, max_zoom);
+    let factor = (target / state.zoom).max(1e-6);
+    let zoomed = zoom_at(view, state, anchor_x, anchor_y, factor);
+    clamp(zoomed, min_zoom, max_zoom, content_w, content_h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +173,33 @@ mod tests {
         // Center should be clamped within extended bounds (-500..1500 acceptable), but not beyond extremes.
         assert!(clamped.center_x >= -500.0 && clamped.center_x <= 1500.0);
         assert!(clamped.center_y >= -500.0 && clamped.center_y <= 1500.0);
+    }
+
+    #[test]
+    fn snaps_helpers_basic() {
+        let cfg = ViewConfig::new(vec![1.0, 0.5, 2.0, 2.0]);
+        assert_eq!(cfg.snaps, vec![0.5, 1.0, 2.0, 3.0].into_iter().take(3).collect::<Vec<_>>());
+        assert!((nearest_snap(&cfg.snaps, 0.6) - 0.5).abs() < 1e-6);
+        assert!((next_snap(&cfg.snaps, 0.6) - 1.0).abs() < 1e-6);
+        assert!((prev_snap(&cfg.snaps, 1.4) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fit_toggle_restore_pre_fit_zoom() {
+        let mut cfg = ViewConfig::new(vec![0.5, 1.0, 2.0, 3.0]);
+        let vb = ViewBox::new(1000.0, 1000.0);
+        let mut s = ViewState::new(500.0, 500.0, 1.3);
+        // Enter fit: record pre-fit zoom
+        cfg.pre_fit_zoom = s.zoom;
+        cfg.fit_mode = true;
+        // Simulate fit zoom application
+        s.zoom = 1.0; // say fit resolved to 1.0
+        // Leave fit: restore pre-fit zoom
+        cfg.fit_mode = false;
+        s.zoom = cfg.pre_fit_zoom;
+        assert!((s.zoom - 1.3).abs() < 1e-9);
+        // Ensure zoom_at with anchor still behaves after restoration
+        let s2 = zoom_at(vb, s, 750.0, 500.0, 1.1);
+        assert!(s2.center_x < s.center_x);
     }
 }

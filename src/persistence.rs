@@ -99,7 +99,7 @@ impl RenderTriggerPolicy {
             "debounced" => Self::AutoDebounced,
             "manual" => Self::Manual,
             "hybrid" => Self::Hybrid,
-            _ => Self::AutoDebounced,
+            _ => { web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("unknown render policy code '{}', defaulting to 'debounced'", s))); Self::AutoDebounced }
         }
     }
 }
