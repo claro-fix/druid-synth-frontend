@@ -75,6 +75,41 @@ pub fn get_json<T: for<'de> serde::Deserialize<'de>>(name: &str) -> Option<T> {
     } else { None }
 }
 
+// --- Render trigger policy (Task 08) ---------------------------------------------------------
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenderTriggerPolicy {
+    AutoOnChange,
+    AutoDebounced,
+    Manual,
+    Hybrid,
+}
+
+impl RenderTriggerPolicy {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::AutoOnChange => "auto",
+            Self::AutoDebounced => "debounced",
+            Self::Manual => "manual",
+            Self::Hybrid => "hybrid",
+        }
+    }
+    pub fn from_code(s: &str) -> Self {
+        match s {
+            "auto" => Self::AutoOnChange,
+            "debounced" => Self::AutoDebounced,
+            "manual" => Self::Manual,
+            "hybrid" => Self::Hybrid,
+            _ => Self::AutoDebounced,
+        }
+    }
+}
+
+pub fn get_render_trigger_policy() -> RenderTriggerPolicy {
+    if let Some(s) = get_str("render_trigger_policy") { RenderTriggerPolicy::from_code(&s) } else { RenderTriggerPolicy::AutoDebounced }
+}
+
+pub fn set_render_trigger_policy(p: &RenderTriggerPolicy) { set_str("render_trigger_policy", p.code()); }
+
 #[cfg(not(feature = "persist"))]
 pub fn set_json<T: serde::Serialize>(_name: &str, _value: &T) {}
 

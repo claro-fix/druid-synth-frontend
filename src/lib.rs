@@ -44,6 +44,7 @@ mod event_shims {
 #[cfg(not(target_arch = "wasm32"))]
 use event_shims::{wheel_payload, mouse_payload, key_payload};
 use crate::view::{ViewBox, ViewState as VState, zoom_at as zoom_at_helper, clamp as clamp_helper};
+use crate::persistence::{get_render_trigger_policy, RenderTriggerPolicy};
 
 // Tiny LRU cache for object URLs (revokes on eviction)
 type CacheKeyT = (String, u32, bool);
@@ -208,6 +209,19 @@ fn app() -> Html {
         debounce_handle.clone(),
     );
 
+    // Helper to call refresh only if policy allows
+    let policy_allows = {
+        Callback::from(move |trigger: crate::render_orchestrator::RenderTrigger| {
+            let policy = get_render_trigger_policy();
+            if crate::render_orchestrator::should_trigger(&policy, &trigger) {
+                // For now we ignore trigger kind in adapter and just refresh; later we will thread it through.
+                policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            } else {
+                // Manual mode: ignore auto triggers
+            }
+        })
+    };
+
     // Viewport refs and interaction state
     let container_ref = use_node_ref();
     let content_ref = use_node_ref();
@@ -334,7 +348,7 @@ fn app() -> Html {
                     }
                 }
             });
-            refresh.emit(());
+            policy_allows.emit(crate::render_orchestrator::RenderTrigger::ViewChanged);
             || ()
         });
     }
@@ -450,7 +464,7 @@ fn app() -> Html {
                     let _ = storage.set_item("pfse:view", &s);
                 }
             }
-            refresh.emit(());
+            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
 
@@ -460,14 +474,17 @@ fn app() -> Html {
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
             include_label.set(input.checked());
-            refresh.emit(());
+            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
 
     // Bridge the unit-callback to MouseEvent for the button
     let on_click_render = {
         let refresh = refresh.clone();
-        Callback::from(move |_| refresh.emit(()))
+        Callback::from(move |_| {
+            // Manual explicit user request always allowed
+            refresh.emit(());
+        })
     };
 
     // Interaction handlers
@@ -778,7 +795,7 @@ fn app() -> Html {
                                         Ok(p) => {
                                             preset.set(p);
                                             selected_hash.set(Some(hash));
-                                            refresh.emit(());
+                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                         Err(_) => {}
                                     }
@@ -914,7 +931,7 @@ fn app() -> Html {
                                 let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                 if let Ok(v) = inp.value().parse::<f64>() {
                                     r_bias_px.set(v.max(0.0));
-                                    refresh.emit(());
+                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                 }
                             })
                         }} style="width:100px; margin-left:6px;" />
@@ -927,7 +944,7 @@ fn app() -> Html {
                                 let inp = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                                 if let Ok(v) = inp.value().parse::<f64>() {
                                     r_scale_px.set(v.max(0.0));
-                                    refresh.emit(());
+                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                 }
                             })
                         }} style="width:120px; margin-left:6px;" />
@@ -958,7 +975,7 @@ fn app() -> Html {
                             let val = input.value();
                             p.label = if val.is_empty() { None } else { Some(val) };
                             preset.set(p);
-                            refresh.emit(());
+                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                         })
                     }} />
                 </span>
@@ -982,7 +999,7 @@ fn app() -> Html {
                             });
                             // Clear any selection (unsaved new preset)
                             selected_hash.set(None);
-                            refresh.emit(());
+                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                             // Toast + auto-clear
                             notice.set(Some("New preset loaded".into()));
                             let notice2 = notice.clone();
@@ -1006,7 +1023,7 @@ fn app() -> Html {
                                 wasm_bindgen_futures::spawn_local(async move {
                                     if let Ok(p) = get_preset(&h).await {
                                         preset.set(p);
-                                        refresh.emit(());
+                                        policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         notice2.set(Some("Reset changes".into()));
                                     } else {
                                         notice2.set(Some("Failed to reset".into()));
@@ -1047,7 +1064,7 @@ fn app() -> Html {
                                 activations.set(a);
                                 muted.set(m);
                                 activations_edit.set(ae);
-                                refresh.emit(());
+                                policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                             })
                         }}>
                             { for [4u32,12,18,32,50,100].into_iter().map(|v| {
@@ -1081,7 +1098,7 @@ fn app() -> Html {
                                                     }
                                                     p.expected_l_len = n;
                                                     preset.set(p);
-                                                    refresh.emit(());
+                                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                 }
                                             })
                                         }} />
@@ -1104,7 +1121,7 @@ fn app() -> Html {
                                                                 if idx < v.len() { v[idx] = input.checked(); }
                                                             }
                                                             preset.set(p);
-                                                            refresh.emit(());
+                                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                         })}
                                                     />
                                                     {format!(" {}", idx+1)}
@@ -1137,7 +1154,7 @@ fn app() -> Html {
                                                     }
                                                     p.expected_l_len = n;
                                                     preset.set(p);
-                                                    refresh.emit(());
+                                                    policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                 }
                                             })
                                         }} />
@@ -1161,7 +1178,7 @@ fn app() -> Html {
                                                                 if idx < v.len() { v[idx] = val; }
                                                             }
                                                             preset.set(p);
-                                                            refresh.emit(());
+                                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                                         }
                                                     })} />
                                                 </span>
@@ -1192,7 +1209,7 @@ fn app() -> Html {
                                             let mut p = (*preset).clone();
                                             p.evolution.alpha = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            refresh.emit(());
+                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1209,7 +1226,7 @@ fn app() -> Html {
                                             let mut p = (*preset).clone();
                                             p.evolution.beta = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            refresh.emit(());
+                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1226,7 +1243,7 @@ fn app() -> Html {
                                             let mut p = (*preset).clone();
                                             p.yarn.alpha = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            refresh.emit(());
+                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />
@@ -1243,7 +1260,7 @@ fn app() -> Html {
                                             let mut p = (*preset).clone();
                                             p.yarn.beta = v.clamp(0.0, 1.0);
                                             preset.set(p);
-                                            refresh.emit(());
+                                            policy_allows.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
                                         }
                                     })
                                 }} />

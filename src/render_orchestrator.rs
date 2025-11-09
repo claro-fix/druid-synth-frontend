@@ -22,6 +22,22 @@ pub enum RenderTrigger {
     Other(String),
 }
 
+/// Policy evaluation (Task 08): decide if a trigger kind should auto-fire under current policy.
+pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger: &RenderTrigger) -> bool {
+    use crate::persistence::RenderTriggerPolicy as P;
+    match policy {
+        P::AutoOnChange | P::AutoDebounced => true,
+        P::Manual => matches!(trigger, RenderTrigger::ExplicitUserRequest),
+        P::Hybrid => match trigger {
+            // Lightweight view changes are allowed; heavy settings changes gated (stub minimal mapping)
+            RenderTrigger::ViewChanged => true,
+            RenderTrigger::SettingsChanged => false,
+            RenderTrigger::ExplicitUserRequest => true,
+            _ => false,
+        }
+    }
+}
+
 /// Pure state machine core (no Yew handles) enabling deterministic unit tests.
 #[derive(Debug, Default, Clone)]
 pub struct OrchestratorCore {
