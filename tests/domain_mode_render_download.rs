@@ -1,3 +1,4 @@
+#![cfg(not(target_arch = "wasm32"))]
 //! Integration test: simulate user selecting DomainMode presets (HalfSdLeft, HalfSdFull, HalfSdRight)
 //! and downloading the resulting PNG renders. Leaves output files under
 //! `target/test-artifacts/domain_mode/` for manual inspection.

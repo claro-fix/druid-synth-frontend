@@ -16,6 +16,8 @@
  ---------------------------------------------------------
 ```
 
+Note: A new shell (SplitLayout) aligned with PLAN.md introduces a fixed desktop layout: 30% left controls, 70% right workspace, with the right side split horizontally 50/50 (Primary Canvas Row / History Strip). It is currently gated by `localStorage['ui:new']='true'` for iterative development.
+
 ## 2. Activation Coefficient Panel
 
 ### Purpose

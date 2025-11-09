@@ -1,0 +1,46 @@
+/* Base styles derived from design tokens */
+:root, .theme-dark, .theme-light {
+  color-scheme: light dark;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--pfse-bg);
+  color: var(--pfse-text-high);
+  font-family: var(--pfse-font-sans);
+}
+
+/* SplitLayout scaffolding */
+.splitlayout-root {
+  display: grid;
+  grid-template-columns: 30% 70%;
+  height: 100vh;
+}
+.splitlayout-left {
+  overflow: hidden;
+  border-right: 1px solid var(--pfse-border-primary);
+  background: var(--pfse-surface-secondary);
+}
+.splitlayout-left-header {
+  position: sticky;
+  top: 0;
+  background: var(--pfse-surface-primary);
+  border-bottom: 1px solid var(--pfse-border-primary);
+}
+.splitlayout-left-scroll {
+  overflow: auto;
+  height: calc(100vh - 48px);
+  padding: var(--pfse-spacing-3);
+}
+.splitlayout-right {
+  display: grid;
+  grid-template-rows: 1fr 1fr; /* 50/50 */
+  background: var(--pfse-surface-primary);
+}
+.splitlayout-right-top, .splitlayout-right-bottom {
+  border-bottom: 1px solid var(--pfse-border-secondary);
+  padding: var(--pfse-spacing-3);
+}
+.splitlayout-right-bottom { border-bottom: none; }

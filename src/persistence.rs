@@ -67,6 +67,25 @@ pub mod keys {
     pub const ACTIVATIONS_VALUES: &str = "acts:vals";
     pub const ACTIVATIONS_MUTED: &str = "acts:muted";
     pub const ACTIVATIONS_EDIT: &str = "acts:edit";
+    // App settings (flat keys)
+    pub const VERSION: &str = "version"; // schema version scalar
+    pub const THEME: &str = "theme"; // "Dark" | "Light"
+    pub const RENDER_TRIGGER_POLICY: &str = "render_trigger_policy"; // "OnDemand"|"Debounced"|"OnRelease"
+    pub const RENDER_DEBOUNCE_MS: &str = "render_debounce_ms"; // number
+    pub const SHOW_RECENT_IN_CANVAS: &str = "show_recent_in_canvas"; // bool
+    pub const HISTORY_K: &str = "history_k"; // number
+    pub const MAX_HISTORY: &str = "max_history"; // number
+    pub const DEFAULT_RENDER_PX: &str = "default_render_px"; // number (512..5600)
+    pub const DEFAULT_THETA_MODE: &str = "default_theta_mode"; // enum string
+    pub const CUSTOM_THETA_MIN: &str = "custom_theta_min"; // float
+    pub const CUSTOM_THETA_MAX: &str = "custom_theta_max"; // float
+    pub const ZOOM_SNAPS: &str = "zoom_snaps"; // array<float>
+    pub const ENABLE_SHORTCUT_HINTS: &str = "enable_shortcut_hints"; // bool
+    pub const EXPORT_INCLUDE_LABEL: &str = "export_include_label"; // bool
+    pub const EXPORT_FORMAT: &str = "export_format"; // "PNG"
+    pub const EXPORT_FILENAME_PATTERN: &str = "export_filename_pattern"; // string
+    pub const EXPORT_DPI: &str = "export_dpi"; // number
+    pub const AUDIO_CUES_ENABLED: &str = "audio_cues_enabled"; // bool
 }
 
 #[cfg(not(feature = "persist"))]
@@ -77,4 +96,75 @@ pub mod keys {
     pub const ACTIVATIONS_VALUES: &str = "";
     pub const ACTIVATIONS_MUTED: &str = "";
     pub const ACTIVATIONS_EDIT: &str = "";
+    // Settings: placeholders (persistence disabled)
+    pub const VERSION: &str = "";
+    pub const THEME: &str = "";
+    pub const RENDER_TRIGGER_POLICY: &str = "";
+    pub const RENDER_DEBOUNCE_MS: &str = "";
+    pub const SHOW_RECENT_IN_CANVAS: &str = "";
+    pub const HISTORY_K: &str = "";
+    pub const MAX_HISTORY: &str = "";
+    pub const DEFAULT_RENDER_PX: &str = "";
+    pub const DEFAULT_THETA_MODE: &str = "";
+    pub const CUSTOM_THETA_MIN: &str = "";
+    pub const CUSTOM_THETA_MAX: &str = "";
+    pub const ZOOM_SNAPS: &str = "";
+    pub const ENABLE_SHORTCUT_HINTS: &str = "";
+    pub const EXPORT_INCLUDE_LABEL: &str = "";
+    pub const EXPORT_FORMAT: &str = "";
+    pub const EXPORT_FILENAME_PATTERN: &str = "";
+    pub const EXPORT_DPI: &str = "";
+    pub const AUDIO_CUES_ENABLED: &str = "";
 }
+
+// Typed helpers (JSON scalars/arrays where natural). When persistence is disabled, get_* return defaults and set_* are no-ops.
+
+#[cfg(feature = "persist")]
+pub fn set_bool(name: &str, value: bool) { set_json(name, &value); }
+#[cfg(not(feature = "persist"))]
+pub fn set_bool(_name: &str, _value: bool) {}
+
+#[cfg(feature = "persist")]
+pub fn get_bool(name: &str, default: bool) -> bool { get_json::<bool>(name).unwrap_or(default) }
+#[cfg(not(feature = "persist"))]
+pub fn get_bool(_name: &str, default: bool) -> bool { default }
+
+#[cfg(feature = "persist")]
+pub fn set_u32(name: &str, value: u32) { set_json(name, &value); }
+#[cfg(not(feature = "persist"))]
+pub fn set_u32(_name: &str, _value: u32) {}
+
+#[cfg(feature = "persist")]
+pub fn get_u32(name: &str, default: u32) -> u32 { get_json::<u32>(name).unwrap_or(default) }
+#[cfg(not(feature = "persist"))]
+pub fn get_u32(_name: &str, default: u32) -> u32 { default }
+
+#[cfg(feature = "persist")]
+pub fn set_f32(name: &str, value: f32) { set_json(name, &value); }
+#[cfg(not(feature = "persist"))]
+pub fn set_f32(_name: &str, _value: f32) {}
+
+#[cfg(feature = "persist")]
+pub fn get_f32(name: &str, default: f32) -> f32 { get_json::<f32>(name).unwrap_or(default) }
+#[cfg(not(feature = "persist"))]
+pub fn get_f32(_name: &str, default: f32) -> f32 { default }
+
+#[cfg(feature = "persist")]
+pub fn set_string(name: &str, value: &str) { set_str(name, value); }
+#[cfg(not(feature = "persist"))]
+pub fn set_string(_name: &str, _value: &str) {}
+
+#[cfg(feature = "persist")]
+pub fn get_string(name: &str, default: &str) -> String { get_str(name).unwrap_or_else(|| default.to_string()) }
+#[cfg(not(feature = "persist"))]
+pub fn get_string(_name: &str, default: &str) -> String { default.to_string() }
+
+#[cfg(feature = "persist")]
+pub fn set_f32_array(name: &str, values: &[f32]) { set_json(name, &values); }
+#[cfg(not(feature = "persist"))]
+pub fn set_f32_array(_name: &str, _values: &[f32]) {}
+
+#[cfg(feature = "persist")]
+pub fn get_f32_array(name: &str, default: &[f32]) -> Vec<f32> { get_json::<Vec<f32>>(name).unwrap_or_else(|| default.to_vec()) }
+#[cfg(not(feature = "persist"))]
+pub fn get_f32_array(_name: &str, default: &[f32]) -> Vec<f32> { default.to_vec() }

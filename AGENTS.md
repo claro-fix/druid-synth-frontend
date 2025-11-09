@@ -39,6 +39,7 @@ Workflow
 3. Implementation: Keep changes small and testable. Extract pure helpers early.
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
 5. Completion: Add summary under `outcomes/` describing what changed and rationale.
+ 6. New UI gating: Until milestone R3, the SplitLayout shell is behind runtime flag `localStorage['ui:new']='true'`. Do not remove legacy code paths before task `31-remove-legacy-ui`.
 
 Render orchestration contract
 -----------------------------

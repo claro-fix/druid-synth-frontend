@@ -52,6 +52,36 @@ Production build:
 trunk build --release --features persist
 ```
 
+## New UI Preview (SplitLayout)
+Task `01-ui-scaffolding-splitlayout` introduces a next-generation shell (30% left controls / 70% right workspace; right side split 50% top canvas row / 50% bottom history) behind a runtime flag. This allows iterative development without disrupting the legacy interface.
+
+Enable the preview by setting the LocalStorage key and refreshing:
+```js
+localStorage.setItem('ui:new', 'true'); // open dev tools console then refresh
+```
+Disable by removing the key:
+```js
+localStorage.removeItem('ui:new');
+```
+
+When enabled you will see placeholder regions:
+```
+| Controls (Gallery/Easel/Info placeholder) |  | Primary Canvas Row |
+|-------------------------------------------|  |--------------------|
+| (scrollable)                              |  | History Strip      |
+```
+Navigation now uses `PipNav` (Gallery / Easel / Info) rather than temporary buttons. Future tasks will populate real panels per PLAN.md. Until milestone R3 the flag stays opt-in; please report layout or mounting issues before we flip the default.
+
+## Design Tokens
+The app now ships a tokens file `style/design_tokens.css` that defines CSS variables under `.theme-dark` and `.theme-light` for colors, spacing, radii, and fonts. The default page sets `class="theme-dark"` on `<body>`. To preview the light theme, toggle the class at runtime (e.g., via dev tools) or adjust the HTML. `style.css` should reference variables (e.g., `var(--pfse-surface-primary)`) instead of hard-coded values going forward.
+
+### Base & Components CSS
+Two thin layers now provide default structure using tokens:
+- `style/base.css`  page background, text color, grid for `SplitLayout`, and scroll/container basics.
+- `style/components.css`  primitives like `.panel`, `.toolbar`, `.btn`, and `.pip-nav` styles.
+These are linked after `design_tokens.css` in `index.html`. Feel free to extend these or override in `style.css` as needed.
+
+
 ## Render orchestration details
 - Debounce: A single Timeout (250 ms) resets on new edits.
 - Latest-wins: Monotonic `req_id`; stale responses ignored if `< last_completed_id`.
@@ -64,6 +94,12 @@ All viewport calculations funnel through `ViewBox`, `VState`, and `clamp_helper`
 
 ## Persistence (feature gated)
 `persist` feature activates LocalStorage usage; without it, functions are inert and keys become empty constants (compile-safe). Gate heavy browser-specific logic to keep test builds lean.
+
+Wasm tests & persist: In CI or local environments without WebDriver binaries you can compile wasm tests only:
+```bash
+cargo test -p pf-synth-preset-editor --features persist --target wasm32-unknown-unknown --no-run
+```
+Headless execution with a browser requires a WebDriver (geckodriver/chromedriver). A Node runner is configured for future scripted execution; interactive debugging remains via `trunk serve`.
 
 ## API & errors (backend)
 Uniform error JSON: `{"code":"...","message":"...","trace_id"?}`.
