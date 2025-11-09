@@ -1,5 +1,6 @@
 // Integration-ish unit tests for activations batch/history helpers.
-use pf_synth_preset_editor::components::activations_grid::{apply_batch_values, BatchOp};
+// Import via crate root re-exports (components module kept private).
+use pf_synth_preset_editor::{apply_batch_values, BatchOp};
 
 #[test]
 fn single_batch_is_single_refresh_semantics_doc() {

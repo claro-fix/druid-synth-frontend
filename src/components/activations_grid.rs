@@ -377,4 +377,46 @@ mod tests {
         assert_eq!(prev, vec![1.0, 0.0]);
         assert_eq!(vals, vec![0.0, 0.0, 1.0, 1.0]);
     }
+
+    #[test]
+    fn undo_redo_stack_transitions_for_activate() {
+        // Simulate component behavior for undo/redo using BatchDiff semantics
+        let mut vals = vec![0.0, 0.0, 0.0, 0.0];
+        let idx = vec![0, 3];
+        // Apply op: Activate
+        let prev = apply_batch_values(&mut vals, &idx, BatchOp::Activate);
+        let to_value = 1.0_f32;
+        let diff = BatchDiff { indices: idx.clone(), prev_values: prev, to_value };
+        assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
+        // Undo
+        let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
+        for &i in &diff.indices { next_prev.push(vals[i]); }
+        for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+        assert_eq!(vals, vec![0.0, 0.0, 0.0, 0.0]);
+        // Redo (apply to_value)
+        for &i in &idx { vals[i] = to_value; }
+        assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
+        // next_prev captured the redo's undo baseline
+        assert_eq!(next_prev, vec![1.0, 1.0]);
+    }
+
+    #[test]
+    fn undo_redo_stack_transitions_for_toggle() {
+        // Start with mixed values to exercise toggle
+        let mut vals = vec![1.0, 0.0, 1.0, 0.0];
+        let idx = vec![1, 2];
+        // Apply Toggle
+        let prev = apply_batch_values(&mut vals, &idx, BatchOp::Toggle);
+        let diff = BatchDiff { indices: idx.clone(), prev_values: prev, to_value: f32::NAN };
+        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
+        // Undo (restore previous)
+        let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
+        for &i in &diff.indices { next_prev.push(vals[i]); }
+        for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0]);
+        // Redo for toggle: flip again
+        for &i in &idx { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
+        assert_eq!(next_prev, vec![1.0, 0.0]);
+    }
 }

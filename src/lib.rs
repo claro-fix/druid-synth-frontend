@@ -9,6 +9,7 @@ pub mod render_orchestrator;
 mod view;
 // Test-friendly re-export: keep components internal but expose specific helpers as part of public API for tests.
 pub use crate::components::easel_header::sanitize_label_public;
+pub use crate::components::activations_grid::{apply_batch_values, BatchOp};
 use api::{list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
 use core::{render_filename, RenderSize, ViewState};
 use pf_synth_shared::PfSynthPreset;
@@ -50,7 +51,7 @@ use crate::persistence::{get_render_trigger_policy, RenderTriggerPolicy};
 
 // Tiny LRU cache for object URLs (revokes on eviction)
 type CacheKeyT = (String, u32, bool);
-struct LruCache {
+pub(crate) struct LruCache {
     cap: usize,
     map: HashMap<CacheKeyT, String>,
     order: VecDeque<CacheKeyT>, // front = LRU, back = MRU
@@ -296,7 +297,8 @@ fn app() -> Html {
 
     // Trigger initial render on mount (load limits, preset list, and persisted view)
     {
-        let refresh = refresh.clone();
+    // Clone for closure capture (used in callbacks below)
+    let refresh_len = refresh.clone();
         let preset_list_set = preset_list.clone();
         let size_set = size.clone();
         let view_set = view.clone();
@@ -430,7 +432,7 @@ fn app() -> Html {
 
     let on_size_change = {
         let size = size.clone();
-        let refresh = refresh.clone();
+    let refresh_bias = refresh.clone();
         let limits = limits.clone();
         let view = view.clone();
         let notice = notice.clone();
@@ -477,7 +479,7 @@ fn app() -> Html {
 
     let on_label_toggle = {
         let include_label = include_label.clone();
-        let refresh = refresh.clone();
+    let refresh_scale = refresh.clone();
         let gate_cb = render_trigger_cb.clone();
         Callback::from(move |e: Event| {
             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
@@ -488,10 +490,10 @@ fn app() -> Html {
 
     // Bridge the unit-callback to MouseEvent for the button
     let on_click_render = {
-        let refresh = refresh.clone();
+    let refresh_domain = refresh.clone();
         Callback::from(move |_| {
             // Manual explicit user request always allowed
-            refresh.emit(());
+            refresh_domain.emit(());
         })
     };
 
