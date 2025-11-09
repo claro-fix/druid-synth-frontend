@@ -94,6 +94,19 @@ These are linked after `design_tokens.css` in `index.html`. Feel free to extend 
 ## View & interaction math
 All viewport calculations funnel through `ViewBox`, `VState`, and `clamp_helper` for consistency. Wheel zoom preserves cursor world position; double-click toggles fit. Centers/zoom normalized and clamped to avoid drift and NaNs.
 
+## Activations grid: batch operations & undo
+- Cell states: Inactive, Active, Muted, SoloCandidate (visual-only).
+- Selection gestures:
+	- Click: select single.
+	- Ctrl/Cmd+Click: toggle membership in selection.
+	- Shift+Click: range-select between last anchor and clicked index (inclusive).
+- Batch operations (toolbar or shortcuts):
+	- Activate: sets selected cells to 1.0 (shortcut: +/=)
+	- Deactivate: sets selected cells to 0.0 (shortcut: -)
+	- Toggle: flips selected cells between 0.0 and 1.0
+- History (lightweight, in-memory): Undo (Ctrl+Z) and Redo (Ctrl+Shift+Z). Not persisted. Optionally capped in the future.
+- Render orchestration: a single orchestrated render is triggered per batch; debounced per current policy. Individual per-cell renders are coalesced.
+
 ## Persistence (feature gated)
 `persist` feature activates LocalStorage usage; without it, functions are inert and keys become empty constants (compile-safe). Gate heavy browser-specific logic to keep test builds lean.
 

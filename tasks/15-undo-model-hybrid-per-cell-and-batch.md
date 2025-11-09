@@ -1,0 +1,51 @@
+# 15 — Undo model: hybrid per-cell + batch
+Status: planned
+Milestone: R1 (editing ergonomics)
+Owner: single-agent
+Related: Frontend spec → Activation Panel Undo; IMPLEMENTATION.md → Task 10 notes
+Depends on: activations grid, selection model, render orchestrator (single render per batch)
+
+## Purpose
+Unify the spec’s per-cell 16-depth undo with multi-select batch operations by adopting a conventional, low-surprise hybrid model and conventional shortcuts.
+
+## Scope
+- Per-cell circular history buffer (depth 16) for focused single-cell edits; Ctrl/Cmd+Z/Y operate here when selection size = 1.
+- Batch history (depth 64) for coalesced multi-select operations (activate/deactivate/toggle/zero/fill), preserving “single render per batch”.
+- Shortcut precedence: Ctrl/Cmd+Z targets batch history if the last change was a batch; otherwise targets focused-cell history.
+- Redo via Ctrl+Shift+Z (preferred cross-platform) and also Ctrl+Y on Windows.
+- Visual feedback: one-line toast for destructive transforms (Counts→Binary); optional tiny badge “Batch change” after batch operations.
+
+## Deliverables
+- Internal data structures for per-cell and batch histories, with deterministic serialization shapes for tests.
+- Shortcut routing based on current selection and last-change kind.
+- Unit and wasm tests for per-cell and batch undo/redo.
+
+## Acceptance
+- Single-cell edits: undo/redo cycles through that cell’s history only.
+- Multi-select batch: a single undo reverts the entire batch; redo reapplies it; render fires once per undo/redo.
+- Counts→Binary shows a toast “Converted counts to binary (original counts lost)” with an Undo action.
+- No history corruption when filters change or virtualization hides cells.
+
+## Tasks
+- [ ] Implement per-cell circular history (16) and batch stack (64) with clear types.
+- [ ] Route Ctrl/Cmd+Z/Y and Ctrl/Cmd+Shift+Z based on selection and last-change kind.
+- [ ] Integrate with orchestrator: still one render per batch; per-cell undo follows policy/debounce.
+- [ ] Add tests: focused vs multi-select precedence; redo; history cap behavior.
+
+## Tests
+- [ ] Unit: per-cell push/pop; cap eviction; integrity when mixing with batches.
+- [ ] Unit: batch diff apply/undo/redo idempotency.
+- [ ] Wasm: simulate edits, multi-select batch, undo/redo; assert final values and render count via metrics.
+
+## Edge Cases
+- Mixed-mode sequences (single edits followed by batch): precedence uses “last-change kind”.
+- Filters hiding selected cells: selection shrinks to visible; history unaffected.
+
+## Docs impact
+- IMPLEMENTATION.md: finalize undo model section.
+- README: brief “Undo model” note.
+- CHANGELOG: Unreleased entry.
+
+## Quality gates
+- Build: PASS.
+- Tests: PASS.

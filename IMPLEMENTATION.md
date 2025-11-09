@@ -225,6 +225,18 @@ Dependencies
 Rollback
 - Remove selection/history; revert to per-cell activation.
 
+Implementation Notes (history diff rationale)
+- BatchDiff carries: `indices: Vec<usize>`, `prev_values: Vec<f32>`, and `to_value: f32`.
+- For Activate/Deactivate, `to_value` is 1.0 or 0.0, respectively. For Toggle, `to_value = NaN` and redo computes flips by inspecting current values; undo uses `prev_values` to restore prior state.
+- Undo operation constructs a `next_prev` by capturing current values before applying the revert; this becomes the Redo’s `prev_values` when pushing onto the redo stack.
+- Redo mirrors Activate/Deactivate using `to_value`, or flips for Toggle when `to_value.is_nan()`.
+- Each batch triggers exactly one orchestrator emission; UI buttons and keyboard shortcuts route through a singular `apply_batch` path ensuring coalescing.
+
+Future generalization
+- Generalize `BatchDiff` into a typed enum supporting additional grid-level transforms (e.g., scale, add, clamp) with invertible semantics.
+- Add optional history cap (e.g., 100 entries) to bound memory; drop oldest when pushing beyond cap.
+- Extend history to a global view/preset history (separate task), building on the same diff storage pattern and coalescing rules.
+
 Dependencies
 - 07, 05
 Rollback

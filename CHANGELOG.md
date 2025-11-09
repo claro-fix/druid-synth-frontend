@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
  - Build: Gated native dev-deps (tokio/axum/etc.) off wasm target to allow wasm feature test builds.
  - Tooling: Configured wasm test compilation (`--no-run`) and Node runner path for CI; pinned wasm-bindgen versions for schema compatibility.
  - Frontend: Added user-configurable render trigger policy (AutoOnChange / AutoDebounced / Manual / Hybrid) with persistence and UI control.
+- Frontend: Activations grid multi-selection (Click / Ctrl+Click / Shift+Click), batch operations (Activate/Deactivate/Toggle), and lightweight undo/redo history (Ctrl+Z / Ctrl+Shift+Z) with single render trigger per batch.
 
 ## 0.2.0 - 2025-10-13
 ### Added
