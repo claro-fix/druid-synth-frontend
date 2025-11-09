@@ -72,6 +72,26 @@ fn token_source_contains_expected_variables() {
     }
 }
 
+// Place a final test to act as a per-binary completion marker so
+// `--test design_tokens` runs will emit a visible signal.
+#[wasm_bindgen_test]
+fn zzz_suite_completed_marker() {
+    let msg = "wasm-tests(design_tokens): COMPLETED";
+    web_sys::console::info_1(&wasm_bindgen::JsValue::from_str(msg));
+    if let Some(win) = web_sys::window() {
+        if let Some(doc) = win.document() {
+            if let Ok(el) = doc.create_element("div") {
+                el.set_id("wasm-tests-status");
+                let _ = el.set_attribute("data-suite", "design_tokens");
+                let _ = el.set_attribute("data-status", "completed");
+                el.set_text_content(Some(msg));
+                if let Some(body) = doc.body() { let _ = body.append_child(&el); }
+            }
+        }
+    }
+    assert!(true);
+}
+
 #[wasm_bindgen_test(async)]
 async fn mounted_elements_have_token_styles() {
     // Mount the app with the theme + real token CSS injected, then inspect a mounted pip element's style.
