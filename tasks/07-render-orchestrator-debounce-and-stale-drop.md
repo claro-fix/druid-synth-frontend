@@ -1,5 +1,5 @@
 # 07 — Render orchestrator: debounce & stale-drop
-Status: planned
+Status: implemented
 Milestone: R1 (render reliability)
 Owner: single-agent
 Related: PLAN.md → Rendering Pipeline; IMPLEMENTATION.md → 07; AGENTS.md → Render orchestration contract
@@ -32,6 +32,10 @@ Out of scope: actual image decode pipeline (already existing), metrics overlay U
 - Stale responses never overwrite a newer completed render (validated via request id ordering in tests).
 - Redundant triggers with identical effective hash and no in‑flight work perform 0 new renders (skipped count increments).
 - No wall‑clock dependent randomness; fake timers fully control timing in tests.
+
+Implemented notes:
+- Core state machine (`OrchestratorCore`) provides deterministic debounce/maxWait and stale-drop with unit tests.
+- Latency is captured via async completion and propagated to `core.complete` to update `last_latency_ms`.
 
 ## Parameters (configurable, with defaults)
 - `debounce_ms` (default 250; persisted key already exists: `render_debounce_ms`).

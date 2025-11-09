@@ -5,7 +5,7 @@ mod core;
 mod events;
 pub mod persistence;
 mod primes;
-mod render_orchestrator;
+pub mod render_orchestrator;
 mod view;
 use api::{list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
 use core::{render_filename, RenderSize, ViewState};
