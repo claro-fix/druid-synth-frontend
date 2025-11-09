@@ -283,6 +283,11 @@ fn app() -> Html {
         let view_set = view.clone();
         let limits_set = limits.clone();
         use_effect_with((), move |_| {
+            // Run migrations/backups on startup (wasm + persist only)
+            #[cfg(all(feature = "persist", target_arch = "wasm32"))]
+            {
+                crate::persistence::run_migrations();
+            }
             // Load preset list
             wasm_bindgen_futures::spawn_local(async move {
                 // Fetch limits first

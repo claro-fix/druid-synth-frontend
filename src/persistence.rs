@@ -4,6 +4,10 @@
 #[cfg(feature = "persist")]
 const NS: &str = "pfse"; // pf-synth editor namespace
 
+// Migration version (increment when schema/keys semantics change)
+#[cfg(feature = "persist")]
+pub const CURRENT_VERSION: u32 = 1; // start at 1; bump when adding migration logic
+
 #[cfg(feature = "persist")]
 fn key(name: &str) -> String {
     format!("{NS}:{name}")
@@ -25,6 +29,12 @@ pub fn set_str(name: &str, value: &str) {
         let _ = s.set_item(&key(name), value);
     }
 }
+
+// Internal: backup key prefix and corrupt (quarantine) prefix
+#[cfg(all(feature = "persist", target_arch = "wasm32"))]
+fn backup_key(version: u32, name: &str) -> String { format!("{NS}:backup:v{version}:{name}") }
+#[cfg(all(feature = "persist", target_arch = "wasm32"))]
+fn corrupt_key(name: &str) -> String { format!("{NS}:corrupt:{name}") }
 
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
 pub fn get_str(name: &str) -> Option<String> {
@@ -48,7 +58,21 @@ pub fn set_json<T: serde::Serialize>(name: &str, value: &T) {
 
 #[cfg(feature = "persist")]
 pub fn get_json<T: for<'de> serde::Deserialize<'de>>(name: &str) -> Option<T> {
-    get_str(name).and_then(|s| serde_json::from_str::<T>(&s).ok())
+    if let Some(raw) = get_str(name) {
+        match serde_json::from_str::<T>(&raw) {
+            Ok(v) => Some(v),
+            Err(_) => {
+                // Quarantine corrupt value for inspection
+                #[cfg(all(feature = "persist", target_arch = "wasm32"))]
+                {
+                    if let Some(store) = storage() {
+                        let _ = store.set_item(&corrupt_key(name), &raw);
+                    }
+                }
+                None
+            }
+        }
+    } else { None }
 }
 
 #[cfg(not(feature = "persist"))]
@@ -86,6 +110,56 @@ pub mod keys {
     pub const EXPORT_FILENAME_PATTERN: &str = "export_filename_pattern"; // string
     pub const EXPORT_DPI: &str = "export_dpi"; // number
     pub const AUDIO_CUES_ENABLED: &str = "audio_cues_enabled"; // bool
+}
+
+// Migration runner: if stored version < CURRENT_VERSION, back up existing keys then set new version.
+#[cfg(all(feature = "persist", target_arch = "wasm32"))]
+pub fn run_migrations() {
+    if let Some(store) = storage() {
+        let prev_version = store.get_item(&key(keys::VERSION)).ok().flatten().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        if prev_version < CURRENT_VERSION {
+            // Back up all known keys that exist
+            let to_backup = [
+                keys::VIEW_STATE, keys::ACTIVATIONS_RES, keys::ACTIVATIONS_VALUES, keys::ACTIVATIONS_MUTED, keys::ACTIVATIONS_EDIT,
+                keys::THEME, keys::RENDER_TRIGGER_POLICY, keys::RENDER_DEBOUNCE_MS, keys::SHOW_RECENT_IN_CANVAS, keys::HISTORY_K,
+                keys::MAX_HISTORY, keys::DEFAULT_RENDER_PX, keys::DEFAULT_THETA_MODE, keys::CUSTOM_THETA_MIN, keys::CUSTOM_THETA_MAX,
+                keys::ZOOM_SNAPS, keys::ENABLE_SHORTCUT_HINTS, keys::EXPORT_INCLUDE_LABEL, keys::EXPORT_FORMAT, keys::EXPORT_FILENAME_PATTERN,
+                keys::EXPORT_DPI, keys::AUDIO_CUES_ENABLED
+            ];
+            for k in to_backup.iter() {
+                if let Ok(Some(val)) = store.get_item(&key(k)) {
+                    let _ = store.set_item(&backup_key(prev_version, k), &val);
+                }
+            }
+            // Write new version
+            let _ = store.set_item(&key(keys::VERSION), &CURRENT_VERSION.to_string());
+        }
+    }
+}
+
+// Purge backups if version matches CURRENT_VERSION and a flag is set (idempotent cleanup after successful launch)
+#[cfg(all(feature = "persist", target_arch = "wasm32"))]
+pub fn purge_backups_if_ready() {
+    if let Some(store) = storage() {
+        let ver = store.get_item(&key(keys::VERSION)).ok().flatten().and_then(|s| s.parse::<u32>().ok());
+        if ver == Some(CURRENT_VERSION) {
+            // Collect backup keys for any earlier version
+            // We don't enumerate localStorage reliably without web_sys iteration, so approximate by checking known names for previous versions 0..CURRENT_VERSION-1.
+            for old in 0..CURRENT_VERSION {
+                let names = [
+                    keys::VIEW_STATE, keys::ACTIVATIONS_RES, keys::ACTIVATIONS_VALUES, keys::ACTIVATIONS_MUTED, keys::ACTIVATIONS_EDIT,
+                    keys::THEME, keys::RENDER_TRIGGER_POLICY, keys::RENDER_DEBOUNCE_MS, keys::SHOW_RECENT_IN_CANVAS, keys::HISTORY_K,
+                    keys::MAX_HISTORY, keys::DEFAULT_RENDER_PX, keys::DEFAULT_THETA_MODE, keys::CUSTOM_THETA_MIN, keys::CUSTOM_THETA_MAX,
+                    keys::ZOOM_SNAPS, keys::ENABLE_SHORTCUT_HINTS, keys::EXPORT_INCLUDE_LABEL, keys::EXPORT_FORMAT, keys::EXPORT_FILENAME_PATTERN,
+                    keys::EXPORT_DPI, keys::AUDIO_CUES_ENABLED
+                ];
+                for n in names.iter() {
+                    let bk = backup_key(old, n);
+                    let _ = store.remove_item(&bk);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(not(feature = "persist"))]

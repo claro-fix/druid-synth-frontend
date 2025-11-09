@@ -175,6 +175,11 @@ Dependencies
 Rollback
 - Disable debounce path, keep legacy triggers.
 
+Implementation Notes (updated):
+- Replaced legacy `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
+- Added hashing + debounce + max-wait scaffolding; metrics snapshot partial (latency to be finalized when callback channel added).
+- Transitional `make_refresh` now adapts to orchestrator; future tasks will route specific trigger kinds instead of always `ExplicitUserRequest`.
+
 ---
 
 ## 08-render-policy-onrelease-ondemand
