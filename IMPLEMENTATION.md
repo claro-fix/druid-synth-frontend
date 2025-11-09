@@ -1,0 +1,659 @@
+# PF Synth Preset Editor — Implementation Guide
+
+This guide maps PLAN.md into concrete, sequential branches for a single developer. Each branch has:
+- Scope & files
+- TODOs (small, verifiable steps)
+- Acceptance (from PLAN)
+- Tests (unit/integration)
+- Dependencies & rollback
+
+Conventions
+- One branch per section below. Create matching `tasks/<branch>.md` with Next steps; add `outcomes/<branch>.md` on merge.
+- Keep the new UI behind a runtime flag until R3: localStorage key `ui:new=true`.
+- Prefer additive changes; delete legacy only in the removal branch.
+
+---
+
+## 01-ui-scaffolding-splitlayout
+Scope & files
+- Add `SplitLayout` and empty shells for Gallery/Easel/Info under `src/`.
+- Add runtime flag gate in `src/lib.rs` to mount new shell.
+- Minimal routes/state wires; no behavior change to legacy.
+
+TODOs
+- `src/components/split_layout.rs`: 30/70 left/right; right split 50/50 (placeholder divs).
+- `src/pages/{gallery,easel,info}.rs`: placeholder components.
+- `src/lib.rs`: read `ui:new` from localStorage; conditional render.
+
+Acceptance
+- New shell mounts behind the flag; legacy still works.
+
+Tests
+- Smoke: mount new shell with flag; no panics.
+
+Dependencies
+- None
+Rollback
+- Remove feature check and new components.
+
+---
+
+## 02-pipnav-shell-pages
+Scope & files
+- Add `PipNav` (Gallery/Easel/Info) and wire selection state.
+
+TODOs
+- `src/components/pip_nav.rs`: three pips, active state.
+- Integrate into split layout left header.
+
+Acceptance
+- Switching pips updates the left column content.
+
+Tests
+- Unit: active pip state toggles.
+
+Dependencies
+- 01
+Rollback
+- Revert pip component.
+
+---
+
+## 03-css-tokens-design-tokens
+Scope & files
+- Add `style/design_tokens.css` per PLAN (Dark/Light blocks, --pfse-* tokens).
+
+TODOs
+- Create file; connect in `index.html` via Trunk link.
+
+Acceptance
+- Tokens load; no console errors.
+
+Tests
+- Manual: check computed variables on body.
+
+Dependencies
+- None
+Rollback
+- Remove link/file.
+
+---
+
+## 04-css-base-and-components
+Scope & files
+- Add `style/base.css` and `style/components.css` with `.panel`, `.btn`, `.toolbar`, layout utilities.
+
+TODOs
+- Author minimal versions and reference tokens.
+
+Acceptance
+- New shell uses classes; focus ring visible.
+
+Tests
+- Visual smoke.
+
+Dependencies
+- 03
+Rollback
+- Remove links/files.
+
+---
+
+## 05-settings-persistence-flat-keys
+Scope & files
+- Implement pfse:* flat key persistence with defaults.
+
+TODOs
+- `src/persistence.rs`: get/set helpers; defaults; JSON parse with fallback.
+- Keys: theme, render_trigger_policy, render_debounce_ms, show_recent_in_canvas, history_k, max_history, default_render_px, default_theta_mode, custom_theta_min/max, zoom_snaps, enable_shortcut_hints, export_include_label, export_format, export_filename_pattern, export_dpi, audio_cues_enabled, version.
+
+Acceptance
+- Fresh load uses defaults; values persist across reloads.
+
+Tests
+- Unit: round-trip each key; corruption fallback to defaults.
+
+Dependencies
+- None
+Rollback
+- Stub out persistence calls.
+
+---
+
+## 06-settings-migration-and-backups
+Scope & files
+- Add migration policy (Option A): write transformed values back to flat keys; backup to `pfse:backup:vX:*`; purge on next launch; `pfse:corrupt:*` quarantine.
+
+TODOs
+- `src/persistence.rs`: version check; migration runner; backup/quarantine helpers.
+
+Acceptance
+- Backup keys created on bump; purged on next launch.
+
+Tests
+- Unit: simulate v1→v2 transform; ensure backups then purge.
+
+Dependencies
+- 05
+Rollback
+- Set version back; disable migration call.
+
+---
+
+## 07-render-policy-core-debounce
+Scope & files
+- Implement Debounced (trailing, maxWait=1200), shared debouncer, latest-wins id, skip unchanged.
+
+TODOs
+- `src/render_orchestrator.rs`: debounce helper, monotonic id, param hashing.
+
+Acceptance
+- 2s drag → ≤2 renders; stale responses dropped.
+
+Tests
+- Unit: fake timers for debounce; stale-drop check.
+
+Dependencies
+- 05
+Rollback
+- Disable debounce path, keep legacy triggers.
+
+---
+
+## 08-render-policy-onrelease-ondemand
+Scope & files
+- Implement OnRelease and OnDemand triggers in orchestrator and UI controls.
+
+TODOs
+- Wire keyup/pointerup/blur commits; add Render button shortcut.
+
+Acceptance
+- OnRelease → 1 render per commit; OnDemand → only via button/shortcut.
+
+Tests
+- Unit: commit signals; shortcut triggers.
+
+Dependencies
+- 07
+Rollback
+- Default policy to Debounced only.
+
+---
+
+## 09-easel-header-and-labels
+Scope & files
+- Add `EaselHeader` with Label field (Save/Discard may be stubs).
+
+TODOs
+- Component with label sanitize preview.
+
+Acceptance
+- Label edits persist in Easel state.
+
+Tests
+- Unit: sanitize function.
+
+Dependencies
+- 05
+Rollback
+- Hide header.
+
+---
+
+## 10-easel-render-controls
+Scope & files
+- Add Render/Download/Zoom controls; hook to orchestrator.
+
+TODOs
+- Component + shortcuts.
+
+Acceptance
+- Render and Download work; zoom affects view only.
+
+Tests
+- Integration: click render/download path.
+
+Dependencies
+- 07, 08
+Rollback
+- Hide controls.
+
+---
+
+## 11-evolyarn-panel-wire
+Scope & files
+- Wire Eα/Eβ, Yα/Yβ controls.
+
+TODOs
+- Sliders/inputs; bind to Easel params.
+
+Acceptance
+- Changes reflect in next render.
+
+Tests
+- Unit: value bounds.
+
+Dependencies
+- 07, 08
+Rollback
+- Disable panel.
+
+---
+
+## 12-c-param-integer-wire
+Scope & files
+- Add C integer 1..12.
+
+TODOs
+- Input with clamp; OnRelease commit.
+
+Acceptance
+- Clamp and render per policy.
+
+Tests
+- Unit: clamp logic.
+
+Dependencies
+- 07, 08
+Rollback
+- Disable control.
+
+---
+
+## 13-domain-size-panel-theta-size-radius
+Scope & files
+- Theta window (enum/custom), render size, radius bias/scale.
+
+TODOs
+- Selects and inputs, validations.
+
+Acceptance
+- Custom min/max guard; size applied.
+
+Tests
+- Unit: validation rules.
+
+Dependencies
+- 07, 08
+Rollback
+- Hide panel.
+
+---
+
+## 14-activations-grid-basics
+Scope & files
+- Grid UI for activations values/mute flags.
+
+TODOs
+- Render per resolution; edit cells; muted styles.
+
+Acceptance
+- Edits update Easel state; muted respected.
+
+Tests
+- Unit: grid state update.
+
+Dependencies
+- 05, 07
+Rollback
+- Disable grid.
+
+---
+
+## 15-activations-clear-and-resolution-mute
+Scope & files
+- Clear action and resolution 1..100 with mute-on-downsize; init new indices to 0.0 muted=true.
+
+TODOs
+- Implement Clear; downsize logic; increase init.
+
+Acceptance
+- Clear → [1.0] at res=1; downsize mutes out-of-range.
+
+Tests
+- Unit: resolution transitions.
+
+Dependencies
+- 14
+Rollback
+- Disable Clear button.
+
+---
+
+## 16-canvas-frame-and-single-row
+Scope & files
+- `.easel-canvas-frame` and `.canvas-row--single` with pixel alignment.
+
+TODOs
+- Style and image mount; fit logic.
+
+Acceptance
+- No overflow/flicker.
+
+Tests
+- Visual smoke; URL count stays at 1 for current.
+
+Dependencies
+- 04, 10
+Rollback
+- Revert canvas row code.
+
+---
+
+## 17-export-filename-patterns-preview
+Scope & files
+- Token resolver and live filename preview.
+
+TODOs
+- Implement resolver; sanitize label; hash tail fallback.
+
+Acceptance
+- Patterns produce expected strings.
+
+Tests
+- Unit: resolver cases from PLAN.
+
+Dependencies
+- 05
+Rollback
+- Hide preview.
+
+---
+
+## 18-export-dpi-setting-and-phys
+Scope & files
+- `pfse:export_dpi` and PNG pHYs tagging; inline inches hint.
+
+TODOs
+- Setting UI; encoder path; fallback toast if unsupported.
+
+Acceptance
+- in → ~300 DPI metadata by default.
+
+Tests
+- Integration: inspect metadata when supported.
+
+Dependencies
+- 17
+Rollback
+- Disable DPI tagging; keep naming only.
+
+---
+
+## 19-a11y-focus-order-and-region-jumps
+Scope & files
+- Focus order Foc1; region jump keys (Alt+1..4) LTR.
+
+TODOs
+- Landmarks and tabindex ordering; key handlers.
+
+Acceptance
+- Keyboard navigation reaches all regions quickly.
+
+Tests
+- Integration: focus sequence.
+
+Dependencies
+- 01, 02
+Rollback
+- Remove handlers.
+
+---
+
+## 20-a11y-thumbnails-tab-and-target-sizes
+Scope & files
+- All thumbnails tabbable; 44×44 targets; 12 px spacing.
+
+TODOs
+- CSS and tabindex for thumbs.
+
+Acceptance
+- Tabbing traverses all thumbs; targets meet size.
+
+Tests
+- A11y checks (computed size/spacing).
+
+Dependencies
+- 04, 16
+Rollback
+- Revert CSS and tabindex.
+
+---
+
+## 21-aria-live-and-toasts
+Scope & files
+- aria-live=polite for toasts & status.
+
+TODOs
+- Toast component live region; render start/finish announcements.
+
+Acceptance
+- Screen readers announce without interrupting typing.
+
+Tests
+- Integration: role/aria-live assertions.
+
+Dependencies
+- 02
+Rollback
+- Remove live attributes.
+
+---
+
+## 22-audio-cues-web-audio
+Scope & files
+- WebAudio tones (100/200/300/400/500 Hz, 1s, envelope e^-5t); gated by `audio_cues_enabled`.
+
+TODOs
+- Synth helper; event hooks; opt-in toggle.
+
+Acceptance
+- Tones fire per event; none when disabled.
+
+Tests
+- Unit: envelope math; integration: mocked AudioContext.
+
+Dependencies
+- 05
+Rollback
+- No-op hooks.
+
+---
+
+## 23-history-ring-core
+Scope & files
+- RAM ring, Trim Oldest, URL revoke.
+
+TODOs
+- Core data structure & hooks.
+
+Acceptance
+- URL count bounded; eviction immediate.
+
+Tests
+- Integration: fill to N+1 and check revoke.
+
+Dependencies
+- 16
+Rollback
+- Bypass history.
+
+---
+
+## 24-history-window-k-ui
+Scope & files
+- K windowing controls and UI.
+
+TODOs
+- Slider/input; window reset-to-latest.
+
+Acceptance
+- K adjusts strip without layout shift.
+
+Tests
+- Unit: window math; integration: DOM count.
+
+Dependencies
+- 23
+Rollback
+- Fix K to default.
+
+---
+
+## 25-previous-in-canvas
+Scope & files
+- Previous showing last committed.
+
+TODOs
+- Wire selection; restore to new Easel on click.
+
+Acceptance
+- Previous behaves as spec.
+
+Tests
+- Integration: restore path.
+
+Dependencies
+- 23
+Rollback
+- Hide Previous.
+
+---
+
+## 26-primary-canvas-dual-toggle
+Scope & files
+- Show Recent toggle; `.canvas-row--dual` equal sizing; K vs K-1 logic.
+
+TODOs
+- Class swap and layout.
+
+Acceptance
+- Instant swap; pixel equality vs single renders.
+
+Tests
+- Integration: swap 5× focus preserved.
+
+Dependencies
+- 16, 25
+Rollback
+- Keep single.
+
+---
+
+## 27-gallery-b-hash-compute
+Scope & files
+- Compute/store b_signature_bits/hash on save.
+
+TODOs
+- Hash function; persist on snapshot.
+
+Acceptance
+- Stable across runs; fast compute.
+
+Tests
+- Unit: known vectors.
+
+Dependencies
+- 05
+Rollback
+- Stub hash.
+
+---
+
+## 28-gallery-ui-group-open-duplicate-download
+Scope & files
+- Grouped list UI; actions Open, Duplicate (label increment), Download.
+
+TODOs
+- List, group headers, actions.
+
+Acceptance
+- Actions work; grouping correct.
+
+Tests
+- Integration: group correctness.
+
+Dependencies
+- 27
+Rollback
+- Hide Gallery.
+
+---
+
+## 29-info-page-content
+Scope & files
+- Fill Quick Start, Snapshots/History, Shortcuts, Determinism/Exports, Troubleshooting.
+
+TODOs
+- Static content; link to shortcuts.
+
+Acceptance
+- First-run task achievable < 1 minute.
+
+Tests
+- None (manual review acceptable).
+
+Dependencies
+- 02
+Rollback
+- Placeholder page.
+
+---
+
+## 30-switch-default-new-ui
+Scope & files
+- Default to new UI; keep hidden legacy toggle for soak.
+
+TODOs
+- Flip flag default; add hidden override.
+
+Acceptance
+- R3 metrics pass.
+
+Tests
+- Smoke.
+
+Dependencies
+- 01–29
+Rollback
+- Revert default.
+
+---
+
+## 31-remove-legacy-ui
+Scope & files
+- Delete legacy toolbar, HalvesDebugBox, old selectors, gate; docs update.
+
+TODOs
+- Remove code; grep cleanup; update README/PLAN outcomes.
+
+Acceptance
+- No legacy refs; build/tests green.
+
+Tests
+- Build/test only.
+
+Dependencies
+- 30
+Rollback
+- Git history only.
+
+---
+
+## 32-tests-and-polish
+Scope & files
+- Add remaining tests; minor UX polish; flake fixes.
+
+TODOs
+- Finalize unit/integration from Testing plan.
+
+Acceptance
+- All tests pass; acceptance metrics for R4–R5 validated.
+
+Tests
+- As above.
+
+Dependencies
+- All
+Rollback
+- N/A
