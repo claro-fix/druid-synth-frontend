@@ -1,7 +1,9 @@
 //! Unit tests for pure OrchestratorCore state machine (Task 07 acceptance).
 use pf_synth_preset_editor::render_orchestrator::{OrchestratorCore, RenderTrigger};
 
-fn advance(core: &mut OrchestratorCore, now: u64) -> bool { core.should_execute(now) }
+fn advance(core: &mut OrchestratorCore, now: u64) -> bool {
+    core.should_execute(now)
+}
 
 #[test]
 fn debounce_coalesces_multiple_requests() {

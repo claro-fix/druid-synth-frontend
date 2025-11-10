@@ -11,18 +11,32 @@ use axum::body::Body;
 use http_body_util::BodyExt as _;
 use tower::ServiceExt; // for oneshot
 
-fn sd() -> f64 { let pi = std::f64::consts::PI; 2.0 * pi * pi * pi }
+fn sd() -> f64 {
+    let pi = std::f64::consts::PI;
+    2.0 * pi * pi * pi
+}
 
 // Decode minimal RGBA size for basic assertions (reuse logic similar to backend tests but trimmed)
 fn decode_png(bytes: &[u8]) -> (u32, u32) {
     assert!(bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]));
-    let mut i = 8usize; let mut w = 0u32; let mut h = 0u32;
+    let mut i = 8usize;
+    let mut w = 0u32;
+    let mut h = 0u32;
     while i + 12 <= bytes.len() {
-        let len = u32::from_be_bytes([bytes[i], bytes[i+1], bytes[i+2], bytes[i+3]]) as usize; i += 4;
-        let kind = &bytes[i..i+4]; i += 4; let data = &bytes[i..i+len]; i += len; i += 4; // skip CRC
-        if kind == b"IHDR" { w = u32::from_be_bytes([data[0],data[1],data[2],data[3]]); h = u32::from_be_bytes([data[4],data[5],data[6],data[7]]); break; }
+        let len = u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize;
+        i += 4;
+        let kind = &bytes[i..i + 4];
+        i += 4;
+        let data = &bytes[i..i + len];
+        i += len;
+        i += 4; // skip CRC
+        if kind == b"IHDR" {
+            w = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+            h = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+            break;
+        }
     }
-    (w,h)
+    (w, h)
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -38,7 +52,8 @@ async fn domain_modes_render_and_download() {
         fsync_writes: false,
         render_timeout_ms: 30_000,
         max_render_px: 1_600,
-    }; cfg.ensure_dirs().unwrap();
+    };
+    cfg.ensure_dirs().unwrap();
     let app = pf_synth_backend::build_app(&cfg);
 
     let out_dir = std::path::PathBuf::from("target/test-artifacts/domain_mode");
@@ -57,7 +72,11 @@ async fn domain_modes_render_and_download() {
         "r_scale_px": 220.0
     });
 
-    struct Case { name: &'static str, tmin: f64, tmax: f64 }
+    struct Case {
+        name: &'static str,
+        tmin: f64,
+        tmax: f64,
+    }
     let sd = sd();
     let cases = [
         Case { name: "half_left", tmin: -sd * 0.5, tmax: 0.0 },
@@ -77,15 +96,18 @@ async fn domain_modes_render_and_download() {
             "style": { "stroke_width": 4.0 }
         });
         let req = Request::builder()
-            .method("POST").uri("/api/render")
+            .method("POST")
+            .uri("/api/render")
             .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(&body).unwrap())).unwrap();
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
         let resp = app.clone().oneshot(req).await.unwrap();
         assert_eq!(resp.status(), 200, "render failed for {}", c.name);
         let bytes = resp.into_body().collect().await.unwrap().to_bytes();
         assert!(bytes.len() > 200, "PNG too small for {}", c.name);
-        let (w,h) = decode_png(&bytes);
-        assert_eq!(w, size_px); assert_eq!(h, size_px);
+        let (w, h) = decode_png(&bytes);
+        assert_eq!(w, size_px);
+        assert_eq!(h, size_px);
         let path = out_dir.join(format!("domain_mode_{}_θ_{:.3}_{:.3}.png", c.name, c.tmin, c.tmax));
         std::fs::write(&path, &bytes).unwrap();
         // Basic distinctness heuristic: hash file content differs across modes
@@ -93,6 +115,11 @@ async fn domain_modes_render_and_download() {
 
     // Verify files exist
     let mut written = 0usize;
-    for entry in std::fs::read_dir(&out_dir).unwrap() { let e = entry.unwrap(); if e.path().extension().map(|x| x == "png").unwrap_or(false) { written += 1; } }
+    for entry in std::fs::read_dir(&out_dir).unwrap() {
+        let e = entry.unwrap();
+        if e.path().extension().map(|x| x == "png").unwrap_or(false) {
+            written += 1;
+        }
+    }
     assert_eq!(written, cases.len(), "Expected {} PNG outputs, found {}", cases.len(), written);
 }

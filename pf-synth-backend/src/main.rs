@@ -5,12 +5,8 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 async fn main() -> anyhow::Result<()> {
     // Enable logs by default even if RUST_LOG isn't set; allow override via env.
     // Includes our custom targets so south_north + backend logs appear.
-    let env_filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,pf-backend=info,south_north=info,tower_http=info,axum=info"));
-    tracing_subscriber::registry()
-        .with(env_filter)
-        .with(tracing_subscriber::fmt::layer().with_target(true))
-        .init();
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,pf-backend=info,south_north=info,tower_http=info,axum=info"));
+    tracing_subscriber::registry().with(env_filter).with(tracing_subscriber::fmt::layer().with_target(true)).init();
 
     let cfg = Config::from_env();
     cfg.validate()?;

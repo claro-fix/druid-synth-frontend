@@ -17,10 +17,14 @@ fn decode_png_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut h = 0u32;
     let mut idat = Vec::new();
     while idx + 8 <= bytes.len() {
-        let len = u32::from_be_bytes([bytes[idx], bytes[idx + 1], bytes[idx + 2], bytes[idx + 3]]) as usize; idx += 4;
-        let kind = &bytes[idx..idx + 4]; idx += 4;
-        let data = &bytes[idx..idx + len]; idx += len;
-        let _crc = &bytes[idx..idx + 4]; idx += 4;
+        let len = u32::from_be_bytes([bytes[idx], bytes[idx + 1], bytes[idx + 2], bytes[idx + 3]]) as usize;
+        idx += 4;
+        let kind = &bytes[idx..idx + 4];
+        idx += 4;
+        let data = &bytes[idx..idx + len];
+        idx += len;
+        let _crc = &bytes[idx..idx + 4];
+        idx += 4;
         match kind {
             b"IHDR" => {
                 assert_eq!(len, 13);
@@ -46,7 +50,8 @@ fn decode_png_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut raw = Vec::with_capacity(expected_raw);
     while raw.len() < expected_raw {
         assert!(p < idat.len());
-        let bfinal_btype = idat[p]; p += 1;
+        let bfinal_btype = idat[p];
+        p += 1;
         let btype = (bfinal_btype >> 1) & 0x03;
         assert_eq!(btype, 0, "only stored blocks expected");
         assert!(p + 4 <= idat.len());
@@ -91,7 +96,7 @@ async fn render_negative_and_positive_halves_are_drawn() {
         allow_origin: Some("*".into()),
         bind_addr: "127.0.0.1:0".into(),
         fsync_writes: false,
-    render_timeout_ms: 30_000,
+        render_timeout_ms: 30_000,
         max_render_px: 2_048,
     };
     cfg.ensure_dirs().unwrap();
@@ -100,25 +105,27 @@ async fn render_negative_and_positive_halves_are_drawn() {
     // Slightly smaller to reduce render cost under v=[0,1,1] while still large enough to use path branch
     let size_px = 900u32; // triggers path-based render branch (>= 800)
     let sd = sd();
-    let mk_body = |tmin: f64, tmax: f64| serde_json::json!({
-        "params": {
-            // Use the exact args under test: v=[0,1,1] and all other values = 1
-            "v": [0.0, 1.0, 1.0],
-            "c": 1,
-            "y_alpha": 1.0,
-            "y_beta": 1.0,
-            "e_alpha": 1.0,
-            "e_beta": 1.0,
-            "r_bias_px": 1.0,
-            // Increase scale to make features visible
-            "r_scale_px": 100.0
-        },
-        // Thicker stroke to improve visibility in artifacts
-        "style": { "stroke_width": 4.0 },
-        "size_px": size_px,
-        "theta_min": tmin,
-        "theta_max": tmax
-    });
+    let mk_body = |tmin: f64, tmax: f64| {
+        serde_json::json!({
+            "params": {
+                // Use the exact args under test: v=[0,1,1] and all other values = 1
+                "v": [0.0, 1.0, 1.0],
+                "c": 1,
+                "y_alpha": 1.0,
+                "y_beta": 1.0,
+                "e_alpha": 1.0,
+                "e_beta": 1.0,
+                "r_bias_px": 1.0,
+                // Increase scale to make features visible
+                "r_scale_px": 100.0
+            },
+            // Thicker stroke to improve visibility in artifacts
+            "style": { "stroke_width": 4.0 },
+            "size_px": size_px,
+            "theta_min": tmin,
+            "theta_max": tmax
+        })
+    };
 
     async fn do_post(app: &axum::Router, body: serde_json::Value) -> axum::http::Response<axum::body::Body> {
         let req = Request::builder()

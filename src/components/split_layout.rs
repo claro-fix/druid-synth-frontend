@@ -3,7 +3,11 @@ use crate::components::pip_nav::PipNav;
 use crate::components::easel_runtime_header::EaselRuntimeHeader;
 
 #[derive(PartialEq, Clone, Copy)]
-pub enum PageKind { Gallery, Easel, Info }
+pub enum PageKind {
+    Gallery,
+    Easel,
+    Info,
+}
 
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {

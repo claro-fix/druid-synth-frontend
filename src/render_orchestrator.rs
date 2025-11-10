@@ -7,9 +7,7 @@ use web_sys::{Blob, Url, HtmlImageElement};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
 use pf_synth_shared::PfSynthPreset;
-use crate::core::{
-    next_delay_ms, RenderSize, build_params_from_v, request_params_hash_hex, render_request_params_payload,
-};
+use crate::core::{next_delay_ms, RenderSize, build_params_from_v, request_params_hash_hex, render_request_params_payload};
 use crate::log;
 
 /// Kind of trigger causing a render request.
@@ -34,7 +32,7 @@ pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger:
             RenderTrigger::SettingsChanged => false,
             RenderTrigger::ExplicitUserRequest => true,
             _ => false,
-        }
+        },
     }
 }
 
@@ -54,11 +52,14 @@ pub struct OrchestratorCore {
 }
 
 impl OrchestratorCore {
-    pub fn new(debounce_ms: u32, max_wait_ms: u32) -> Self { Self { debounce_ms, max_wait_ms, next_req_id: 1, ..Default::default() } }
+    pub fn new(debounce_ms: u32, max_wait_ms: u32) -> Self {
+        Self { debounce_ms, max_wait_ms, next_req_id: 1, ..Default::default() }
+    }
     pub fn request(&mut self, now: u64, trigger: RenderTrigger, hash: String) {
         self.metrics.total_requests += 1;
         if self.in_flight_req_id.is_none() && self.pending_hash.is_none() && self.last_render_hash.as_ref() == Some(&hash) {
-            self.metrics.skipped_hash_match += 1; return;
+            self.metrics.skipped_hash_match += 1;
+            return;
         }
         self.pending_hash = Some(hash);
         self.pending_trigger = Some(trigger);
@@ -66,10 +67,14 @@ impl OrchestratorCore {
         if self.debounce_deadline.is_none() {
             self.debounce_deadline = Some(now + self.debounce_ms as u64);
         }
-        if self.max_wait_deadline.is_none() { self.max_wait_deadline = Some(now + self.max_wait_ms as u64); }
+        if self.max_wait_deadline.is_none() {
+            self.max_wait_deadline = Some(now + self.max_wait_ms as u64);
+        }
     }
     pub fn should_execute(&self, now: u64) -> bool {
-        if self.pending_hash.is_none() { return false; }
+        if self.pending_hash.is_none() {
+            return false;
+        }
         let ready_debounce = self.debounce_deadline.map(|d| now >= d).unwrap_or(false);
         let force_max = self.max_wait_deadline.map(|d| now >= d).unwrap_or(false);
         ready_debounce || force_max
@@ -77,9 +82,11 @@ impl OrchestratorCore {
     pub fn mark_executing(&mut self) -> Option<(u64, String, Option<RenderTrigger>)> {
         let hash = self.pending_hash.take()?;
         let trig = self.pending_trigger.take();
-        let req_id = self.next_req_id; self.next_req_id = self.next_req_id.wrapping_add(1);
+        let req_id = self.next_req_id;
+        self.next_req_id = self.next_req_id.wrapping_add(1);
         self.in_flight_req_id = Some(req_id);
-        self.debounce_deadline = None; self.max_wait_deadline = None;
+        self.debounce_deadline = None;
+        self.max_wait_deadline = None;
         self.metrics.executed += 1;
         self.metrics.in_flight = true;
         Some((req_id, hash, trig))
@@ -133,7 +140,9 @@ thread_local! {
 }
 
 pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
-    CORE_PTR.with(|c| { *c.borrow_mut() = Some(core); });
+    CORE_PTR.with(|c| {
+        *c.borrow_mut() = Some(core);
+    });
 }
 
 pub fn global_metrics_snapshot() -> Option<OrchestratorMetrics> {
@@ -142,7 +151,9 @@ pub fn global_metrics_snapshot() -> Option<OrchestratorMetrics> {
 
 /// Average latency over the rolling window, if any samples exist.
 pub fn average_latency(snapshot: &OrchestratorMetrics) -> Option<f32> {
-    if snapshot.latency_window.is_empty() { return None; }
+    if snapshot.latency_window.is_empty() {
+        return None;
+    }
     let sum: u64 = snapshot.latency_window.iter().map(|v| *v as u64).sum();
     Some(sum as f32 / snapshot.latency_window.len() as f32)
 }
@@ -155,8 +166,12 @@ pub trait Clock: 'static {
 
 struct RealClock;
 impl Clock for RealClock {
-    fn now_ms(&self) -> u64 { js_sys::Date::now() as u64 }
-    fn timeout(&self, ms: u32, f: impl FnOnce() + 'static) { let _ = gloo::timers::callback::Timeout::new(ms, f); }
+    fn now_ms(&self) -> u64 {
+        js_sys::Date::now() as u64
+    }
+    fn timeout(&self, ms: u32, f: impl FnOnce() + 'static) {
+        let _ = gloo::timers::callback::Timeout::new(ms, f);
+    }
 }
 
 /// RenderOrchestrator holds debounce + maxWait state and invokes the render pipeline.
@@ -182,19 +197,49 @@ pub struct RenderOrchestrator<C: Clock> {
 }
 
 impl<C: Clock> RenderOrchestrator<C> {
-    pub fn new(clock: C, debounce_ms: u32, max_wait_ms: u32,
-        preset: UseStateHandle<PfSynthPreset>, size: UseStateHandle<RenderSize>, domain_mode_state: UseStateHandle<crate::core::DomainMode>,
-        include_label: UseStateHandle<bool>, r_bias_px: UseStateHandle<f64>, r_scale_px: UseStateHandle<f64>,
-        cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>, object_url: UseStateHandle<Option<String>>, loading: UseStateHandle<bool>,
-        error: UseStateHandle<Option<String>>, img_decoding: UseStateHandle<bool>, activations: UseStateHandle<Vec<f32>>, muted: UseStateHandle<Vec<bool>>,
+    pub fn new(
+        clock: C,
+        debounce_ms: u32,
+        max_wait_ms: u32,
+        preset: UseStateHandle<PfSynthPreset>,
+        size: UseStateHandle<RenderSize>,
+        domain_mode_state: UseStateHandle<crate::core::DomainMode>,
+        include_label: UseStateHandle<bool>,
+        r_bias_px: UseStateHandle<f64>,
+        r_scale_px: UseStateHandle<f64>,
+        cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
+        object_url: UseStateHandle<Option<String>>,
+        loading: UseStateHandle<bool>,
+        error: UseStateHandle<Option<String>>,
+        img_decoding: UseStateHandle<bool>,
+        activations: UseStateHandle<Vec<f32>>,
+        muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
     ) -> Self {
-        if max_wait_ms < debounce_ms { log("RenderOrchestrator: max_wait < debounce (clamped)"); }
-    let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms, max_wait_ms)));
-    // Provide temporary global access for metrics polling
-    install_core_for_metrics(core.clone());
-    Self { clock, core, preset, size, domain_mode_state, include_label,
-            r_bias_px, r_scale_px, cache, object_url, loading, error, img_decoding, activations, muted, last_completed_id }
+        if max_wait_ms < debounce_ms {
+            log("RenderOrchestrator: max_wait < debounce (clamped)");
+        }
+        let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms, max_wait_ms)));
+        // Provide temporary global access for metrics polling
+        install_core_for_metrics(core.clone());
+        Self {
+            clock,
+            core,
+            preset,
+            size,
+            domain_mode_state,
+            include_label,
+            r_bias_px,
+            r_scale_px,
+            cache,
+            object_url,
+            loading,
+            error,
+            img_decoding,
+            activations,
+            muted,
+            last_completed_id,
+        }
     }
 
     pub fn request(&mut self, trigger: RenderTrigger) {
@@ -207,41 +252,50 @@ impl<C: Clock> RenderOrchestrator<C> {
         let r_scale_val = *self.r_scale_px;
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x,m)| if m {0.0} else {x}).collect();
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, r_bias_val, r_scale_val) {
             Ok(h) => h,
-            Err(e) => { self.error.set(Some(format!("hash error: {}", e))); return; }
+            Err(e) => {
+                self.error.set(Some(format!("hash error: {}", e)));
+                return;
+            }
         };
         let now = self.clock.now_ms();
         self.core.borrow_mut().request(now, trigger, hash);
         // schedule a poll after debounce_ms for trailing execution
         let poll_after = self.core.borrow().debounce_ms;
         let orchestrator_ptr = std::rc::Rc::new(std::cell::RefCell::new(()));
-    self.clock.timeout(poll_after, move || { let _ = &orchestrator_ptr; /* timer acts as wake-up; poll() should be scheduled by caller */ });
+        self.clock.timeout(poll_after, move || {
+            let _ = &orchestrator_ptr; /* timer acts as wake-up; poll() should be scheduled by caller */
+        });
     }
 
     /// Poll checks deadlines; if ready executes render.
     pub fn poll(&mut self) {
         let now = self.clock.now_ms();
-        if self.core.borrow().should_execute(now) { self.execute(); }
+        if self.core.borrow().should_execute(now) {
+            self.execute();
+        }
     }
 
     fn execute(&mut self) {
-    let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() {
-        Some(t) => t,
-        None => return,
-    };
-    let trigger = trig.map(|t| format!("{:?}", t));
-        self.loading.set(true); self.error.set(None);
+        let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() {
+            Some(t) => t,
+            None => return,
+        };
+        let trigger = trig.map(|t| format!("{:?}", t));
+        self.loading.set(true);
+        self.error.set(None);
         let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x,m)| if m {0.0} else {x}).collect();
-        let r_bias_val = *self.r_bias_px; let r_scale_val = *self.r_scale_px;
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
+        let r_bias_val = *self.r_bias_px;
+        let r_scale_val = *self.r_scale_px;
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
         let cache = self.cache.clone();
@@ -261,8 +315,12 @@ impl<C: Clock> RenderOrchestrator<C> {
                 let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
                 let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
                 core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency));
-                if !stale { object_url.set(Some(url)); *last_completed_id.borrow_mut() = req_id; }
-                loading.set(false); return;
+                if !stale {
+                    object_url.set(Some(url));
+                    *last_completed_id.borrow_mut() = req_id;
+                }
+                loading.set(false);
+                return;
             }
             let mut attempt = 0u32;
             let bytes = loop {
@@ -273,7 +331,14 @@ impl<C: Clock> RenderOrchestrator<C> {
                 }
                 match crate::api::render_png_params(payload.clone()).await {
                     Ok(b) => break Ok(b),
-                    Err(e) => { if attempt >= 2 { break Err(e); } let delay = next_delay_ms(attempt); attempt += 1; gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await; }
+                    Err(e) => {
+                        if attempt >= 2 {
+                            break Err(e);
+                        }
+                        let delay = next_delay_ms(attempt);
+                        attempt += 1;
+                        gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
+                    }
                 }
             };
             match bytes {
@@ -287,20 +352,26 @@ impl<C: Clock> RenderOrchestrator<C> {
                         return;
                     }
                     let array = Uint8Array::from(bytes.as_slice());
-                    let blob_parts = Array::new(); blob_parts.push(&array);
+                    let blob_parts = Array::new();
+                    blob_parts.push(&array);
                     let blob = Blob::new_with_u8_array_sequence(&blob_parts).unwrap();
                     let url = Url::create_object_url_with_blob(&blob).unwrap();
                     cache.borrow_mut().put(key, url.clone());
                     img_decoding.set(true);
-                    let object_url2 = object_url.clone(); let img_decoding2 = img_decoding.clone();
+                    let object_url2 = object_url.clone();
+                    let img_decoding2 = img_decoding.clone();
                     wasm_bindgen_futures::spawn_local(async move {
-                        let image = HtmlImageElement::new().unwrap(); image.set_src(&url);
+                        let image = HtmlImageElement::new().unwrap();
+                        image.set_src(&url);
                         let _ = JsFuture::from(image.decode()).await;
-                        object_url2.set(Some(url)); img_decoding2.set(false);
+                        object_url2.set(Some(url));
+                        img_decoding2.set(false);
                     });
                     *last_completed_id.borrow_mut() = req_id;
                 }
-                Err(e) => { error.set(Some(format!("request error: {}", e))); }
+                Err(e) => {
+                    error.set(Some(format!("request error: {}", e)));
+                }
             }
             loading.set(false);
             // latency recorded via core.complete
@@ -309,7 +380,9 @@ impl<C: Clock> RenderOrchestrator<C> {
         // last_latency_ms set later when future resolves (needs redesign to channel back)
     }
 
-    pub fn metrics_snapshot(&self) -> OrchestratorMetrics { self.core.borrow().metrics.clone() }
+    pub fn metrics_snapshot(&self) -> OrchestratorMetrics {
+        self.core.borrow().metrics.clone()
+    }
 }
 
 // Legacy refresh adapter removed (Task 12b).
@@ -326,7 +399,8 @@ mod core_tests {
         core.request(10, RenderTrigger::SettingsChanged, "h".into());
         core.request(20, RenderTrigger::ViewChanged, "h".into());
         assert_eq!(core.metrics.total_requests, 3);
-        let d1 = core.debounce_deadline; let m1 = core.max_wait_deadline;
+        let d1 = core.debounce_deadline;
+        let m1 = core.max_wait_deadline;
         assert!(d1.is_some() && m1.is_some());
         // Advance to debounce deadline
         let now = d1.unwrap();

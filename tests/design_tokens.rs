@@ -62,13 +62,8 @@ fn token_source_contains_expected_variables() {
     // Static verification: ensure the design_tokens.css file includes critical dark theme variable names.
     // This does not rely on DOM; acts as a guard against accidental removal/rename.
     const CSS: &str = include_str!("../style/design_tokens.css");
-    for needle in [
-        "--pfse-surface-primary:",
-        "--pfse-text-high:",
-        "--pfse-border-primary:",
-        "--pfse-accent-primary:",
-        "--pfse-spacing-3:",
-        "--pfse-radius-md:" ] {
+    for needle in ["--pfse-surface-primary:", "--pfse-text-high:", "--pfse-border-primary:", "--pfse-accent-primary:", "--pfse-spacing-3:", "--pfse-radius-md:"]
+    {
         assert!(CSS.contains(needle), "Missing expected token '{}'", needle);
     }
 }
@@ -86,7 +81,9 @@ fn zzz_suite_completed_marker() {
                 let _ = el.set_attribute("data-suite", "design_tokens");
                 let _ = el.set_attribute("data-status", "completed");
                 el.set_text_content(Some(msg));
-                if let Some(body) = doc.body() { let _ = body.append_child(&el); }
+                if let Some(body) = doc.body() {
+                    let _ = body.append_child(&el);
+                }
             }
         }
     }
@@ -116,12 +113,15 @@ async fn mounted_elements_have_token_styles() {
     }
 
     // Enable new UI and mount app
-    if let Ok(Some(storage)) = win.local_storage() { let _ = storage.set_item("ui:new", "true"); }
+    if let Ok(Some(storage)) = win.local_storage() {
+        let _ = storage.set_item("ui:new", "true");
+    }
     pf_synth_preset_editor::run_app();
 
     // Wait for Yew to mount before querying (bounded retry)
     let mut pip_opt = None;
-    for _ in 0..20 { // up to ~500ms total
+    for _ in 0..20 {
+        // up to ~500ms total
         if let Ok(el) = doc.query_selector("[data-testid=pip-gallery]") {
             if el.is_some() {
                 pip_opt = el;

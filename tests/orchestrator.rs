@@ -8,6 +8,6 @@ wasm_bindgen_test_configure!(run_in_browser);
 
 #[wasm_bindgen_test]
 fn orchestrator_basic_refresh_executes() {
-	// Placeholder: instantiate Yew app or directly construct orchestrator once fake clock added.
-	assert!(true, "placeholder until fake clock + hashing logic fully testable");
+    // Placeholder: instantiate Yew app or directly construct orchestrator once fake clock added.
+    assert!(true, "placeholder until fake clock + hashing logic fully testable");
 }

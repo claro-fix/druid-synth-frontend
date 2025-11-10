@@ -1,8 +1,8 @@
 mod api;
 mod components;
-mod pages; // gallery, easel, info pages module
 mod core;
 mod events;
+mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;

@@ -646,7 +646,8 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
             "render-{}-{}-theta_[{:.3},{:.3}].png",
             chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f"),
             uuid::Uuid::new_v4().to_string(),
-            dbg_tmin, dbg_tmax
+            dbg_tmin,
+            dbg_tmax
         );
         let out_path = out_dir.join(&fname);
         tracing::info!(target = "pf-backend", "server debug: about to write PNG to {:?}", out_path);

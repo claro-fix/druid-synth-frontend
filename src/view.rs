@@ -39,7 +39,7 @@ impl ViewConfig {
         // Dedup + sort ascending, remove non-positive
         snaps.retain(|v| *v > 0.0);
         snaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    snaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        snaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         if snaps.is_empty() {
             snaps = vec![0.5, 1.0, 2.0, 3.0];
         }
@@ -105,7 +105,13 @@ pub fn nearest_snap(snaps: &[f32], zoom: f64) -> f64 {
         let d = (s - zoom).abs();
         best = match best {
             None => Some((d, s)),
-            Some((bd, bz)) => if d < bd { Some((d, s)) } else { Some((bd, bz)) },
+            Some((bd, bz)) => {
+                if d < bd {
+                    Some((d, s))
+                } else {
+                    Some((bd, bz))
+                }
+            }
         };
     }
     best.map(|(_, z)| z).unwrap_or(zoom)
@@ -114,7 +120,9 @@ pub fn nearest_snap(snaps: &[f32], zoom: f64) -> f64 {
 pub fn next_snap(snaps: &[f32], zoom: f64) -> f64 {
     let mut last = zoom as f32;
     for s in snaps {
-        if *s as f64 > zoom + 1e-6 { return *s as f64; }
+        if *s as f64 > zoom + 1e-6 {
+            return *s as f64;
+        }
         last = *s;
     }
     last as f64
@@ -123,15 +131,26 @@ pub fn next_snap(snaps: &[f32], zoom: f64) -> f64 {
 pub fn prev_snap(snaps: &[f32], zoom: f64) -> f64 {
     let mut prev = zoom as f32;
     for s in snaps {
-        if *s as f64 >= zoom - 1e-6 { break; }
+        if *s as f64 >= zoom - 1e-6 {
+            break;
+        }
         prev = *s;
     }
     prev as f64
 }
 
 /// Apply a target zoom around a screen anchor, returning a clamped state.
-pub fn apply_zoom(view: ViewBox, state: ViewState, target_zoom: f64, anchor_x: f64, anchor_y: f64,
-                  min_zoom: f64, max_zoom: f64, content_w: f64, content_h: f64) -> ViewState {
+pub fn apply_zoom(
+    view: ViewBox,
+    state: ViewState,
+    target_zoom: f64,
+    anchor_x: f64,
+    anchor_y: f64,
+    min_zoom: f64,
+    max_zoom: f64,
+    content_w: f64,
+    content_h: f64,
+) -> ViewState {
     let target = target_zoom.clamp(min_zoom, max_zoom);
     let factor = (target / state.zoom).max(1e-6);
     let zoomed = zoom_at(view, state, anchor_x, anchor_y, factor);
@@ -194,7 +213,7 @@ mod tests {
         cfg.fit_mode = true;
         // Simulate fit zoom application
         s.zoom = 1.0; // say fit resolved to 1.0
-        // Leave fit: restore pre-fit zoom
+                      // Leave fit: restore pre-fit zoom
         cfg.fit_mode = false;
         s.zoom = cfg.pre_fit_zoom;
         assert!((s.zoom - 1.3).abs() < 1e-9);

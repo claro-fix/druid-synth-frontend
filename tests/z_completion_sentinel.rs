@@ -17,7 +17,9 @@ fn all_wasm_tests_completed() {
                 el.set_id("wasm-tests-status");
                 let _ = el.set_attribute("data-status", "completed");
                 el.set_text_content(Some(msg));
-                if let Some(body) = doc.body() { let _ = body.append_child(&el); }
+                if let Some(body) = doc.body() {
+                    let _ = body.append_child(&el);
+                }
             }
         }
     }

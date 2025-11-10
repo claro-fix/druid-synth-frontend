@@ -32,9 +32,13 @@ pub fn set_str(name: &str, value: &str) {
 
 // Internal: backup key prefix and corrupt (quarantine) prefix
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
-fn backup_key(version: u32, name: &str) -> String { format!("{NS}:backup:v{version}:{name}") }
+fn backup_key(version: u32, name: &str) -> String {
+    format!("{NS}:backup:v{version}:{name}")
+}
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
-fn corrupt_key(name: &str) -> String { format!("{NS}:corrupt:{name}") }
+fn corrupt_key(name: &str) -> String {
+    format!("{NS}:corrupt:{name}")
+}
 
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
 pub fn get_str(name: &str) -> Option<String> {
@@ -72,7 +76,9 @@ pub fn get_json<T: for<'de> serde::Deserialize<'de>>(name: &str) -> Option<T> {
                 None
             }
         }
-    } else { None }
+    } else {
+        None
+    }
 }
 
 // --- Render trigger policy (Task 08) ---------------------------------------------------------
@@ -99,16 +105,25 @@ impl RenderTriggerPolicy {
             "debounced" => Self::AutoDebounced,
             "manual" => Self::Manual,
             "hybrid" => Self::Hybrid,
-            _ => { web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("unknown render policy code '{}', defaulting to 'debounced'", s))); Self::AutoDebounced }
+            _ => {
+                web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("unknown render policy code '{}', defaulting to 'debounced'", s)));
+                Self::AutoDebounced
+            }
         }
     }
 }
 
 pub fn get_render_trigger_policy() -> RenderTriggerPolicy {
-    if let Some(s) = get_str("render_trigger_policy") { RenderTriggerPolicy::from_code(&s) } else { RenderTriggerPolicy::AutoDebounced }
+    if let Some(s) = get_str("render_trigger_policy") {
+        RenderTriggerPolicy::from_code(&s)
+    } else {
+        RenderTriggerPolicy::AutoDebounced
+    }
 }
 
-pub fn set_render_trigger_policy(p: &RenderTriggerPolicy) { set_str("render_trigger_policy", p.code()); }
+pub fn set_render_trigger_policy(p: &RenderTriggerPolicy) {
+    set_str("render_trigger_policy", p.code());
+}
 
 #[cfg(not(feature = "persist"))]
 pub fn set_json<T: serde::Serialize>(_name: &str, _value: &T) {}
@@ -155,11 +170,28 @@ pub fn run_migrations() {
         if prev_version < CURRENT_VERSION {
             // Back up all known keys that exist
             let to_backup = [
-                keys::VIEW_STATE, keys::ACTIVATIONS_RES, keys::ACTIVATIONS_VALUES, keys::ACTIVATIONS_MUTED, keys::ACTIVATIONS_EDIT,
-                keys::THEME, keys::RENDER_TRIGGER_POLICY, keys::RENDER_DEBOUNCE_MS, keys::SHOW_RECENT_IN_CANVAS, keys::HISTORY_K,
-                keys::MAX_HISTORY, keys::DEFAULT_RENDER_PX, keys::DEFAULT_THETA_MODE, keys::CUSTOM_THETA_MIN, keys::CUSTOM_THETA_MAX,
-                keys::ZOOM_SNAPS, keys::ENABLE_SHORTCUT_HINTS, keys::EXPORT_INCLUDE_LABEL, keys::EXPORT_FORMAT, keys::EXPORT_FILENAME_PATTERN,
-                keys::EXPORT_DPI, keys::AUDIO_CUES_ENABLED
+                keys::VIEW_STATE,
+                keys::ACTIVATIONS_RES,
+                keys::ACTIVATIONS_VALUES,
+                keys::ACTIVATIONS_MUTED,
+                keys::ACTIVATIONS_EDIT,
+                keys::THEME,
+                keys::RENDER_TRIGGER_POLICY,
+                keys::RENDER_DEBOUNCE_MS,
+                keys::SHOW_RECENT_IN_CANVAS,
+                keys::HISTORY_K,
+                keys::MAX_HISTORY,
+                keys::DEFAULT_RENDER_PX,
+                keys::DEFAULT_THETA_MODE,
+                keys::CUSTOM_THETA_MIN,
+                keys::CUSTOM_THETA_MAX,
+                keys::ZOOM_SNAPS,
+                keys::ENABLE_SHORTCUT_HINTS,
+                keys::EXPORT_INCLUDE_LABEL,
+                keys::EXPORT_FORMAT,
+                keys::EXPORT_FILENAME_PATTERN,
+                keys::EXPORT_DPI,
+                keys::AUDIO_CUES_ENABLED,
             ];
             for k in to_backup.iter() {
                 if let Ok(Some(val)) = store.get_item(&key(k)) {
@@ -182,11 +214,28 @@ pub fn purge_backups_if_ready() {
             // We don't enumerate localStorage reliably without web_sys iteration, so approximate by checking known names for previous versions 0..CURRENT_VERSION-1.
             for old in 0..CURRENT_VERSION {
                 let names = [
-                    keys::VIEW_STATE, keys::ACTIVATIONS_RES, keys::ACTIVATIONS_VALUES, keys::ACTIVATIONS_MUTED, keys::ACTIVATIONS_EDIT,
-                    keys::THEME, keys::RENDER_TRIGGER_POLICY, keys::RENDER_DEBOUNCE_MS, keys::SHOW_RECENT_IN_CANVAS, keys::HISTORY_K,
-                    keys::MAX_HISTORY, keys::DEFAULT_RENDER_PX, keys::DEFAULT_THETA_MODE, keys::CUSTOM_THETA_MIN, keys::CUSTOM_THETA_MAX,
-                    keys::ZOOM_SNAPS, keys::ENABLE_SHORTCUT_HINTS, keys::EXPORT_INCLUDE_LABEL, keys::EXPORT_FORMAT, keys::EXPORT_FILENAME_PATTERN,
-                    keys::EXPORT_DPI, keys::AUDIO_CUES_ENABLED
+                    keys::VIEW_STATE,
+                    keys::ACTIVATIONS_RES,
+                    keys::ACTIVATIONS_VALUES,
+                    keys::ACTIVATIONS_MUTED,
+                    keys::ACTIVATIONS_EDIT,
+                    keys::THEME,
+                    keys::RENDER_TRIGGER_POLICY,
+                    keys::RENDER_DEBOUNCE_MS,
+                    keys::SHOW_RECENT_IN_CANVAS,
+                    keys::HISTORY_K,
+                    keys::MAX_HISTORY,
+                    keys::DEFAULT_RENDER_PX,
+                    keys::DEFAULT_THETA_MODE,
+                    keys::CUSTOM_THETA_MIN,
+                    keys::CUSTOM_THETA_MAX,
+                    keys::ZOOM_SNAPS,
+                    keys::ENABLE_SHORTCUT_HINTS,
+                    keys::EXPORT_INCLUDE_LABEL,
+                    keys::EXPORT_FORMAT,
+                    keys::EXPORT_FILENAME_PATTERN,
+                    keys::EXPORT_DPI,
+                    keys::AUDIO_CUES_ENABLED,
                 ];
                 for n in names.iter() {
                     let bk = backup_key(old, n);
@@ -229,51 +278,81 @@ pub mod keys {
 // Typed helpers (JSON scalars/arrays where natural). When persistence is disabled, get_* return defaults and set_* are no-ops.
 
 #[cfg(feature = "persist")]
-pub fn set_bool(name: &str, value: bool) { set_json(name, &value); }
+pub fn set_bool(name: &str, value: bool) {
+    set_json(name, &value);
+}
 #[cfg(not(feature = "persist"))]
 pub fn set_bool(_name: &str, _value: bool) {}
 
 #[cfg(feature = "persist")]
-pub fn get_bool(name: &str, default: bool) -> bool { get_json::<bool>(name).unwrap_or(default) }
+pub fn get_bool(name: &str, default: bool) -> bool {
+    get_json::<bool>(name).unwrap_or(default)
+}
 #[cfg(not(feature = "persist"))]
-pub fn get_bool(_name: &str, default: bool) -> bool { default }
+pub fn get_bool(_name: &str, default: bool) -> bool {
+    default
+}
 
 #[cfg(feature = "persist")]
-pub fn set_u32(name: &str, value: u32) { set_json(name, &value); }
+pub fn set_u32(name: &str, value: u32) {
+    set_json(name, &value);
+}
 #[cfg(not(feature = "persist"))]
 pub fn set_u32(_name: &str, _value: u32) {}
 
 #[cfg(feature = "persist")]
-pub fn get_u32(name: &str, default: u32) -> u32 { get_json::<u32>(name).unwrap_or(default) }
+pub fn get_u32(name: &str, default: u32) -> u32 {
+    get_json::<u32>(name).unwrap_or(default)
+}
 #[cfg(not(feature = "persist"))]
-pub fn get_u32(_name: &str, default: u32) -> u32 { default }
+pub fn get_u32(_name: &str, default: u32) -> u32 {
+    default
+}
 
 #[cfg(feature = "persist")]
-pub fn set_f32(name: &str, value: f32) { set_json(name, &value); }
+pub fn set_f32(name: &str, value: f32) {
+    set_json(name, &value);
+}
 #[cfg(not(feature = "persist"))]
 pub fn set_f32(_name: &str, _value: f32) {}
 
 #[cfg(feature = "persist")]
-pub fn get_f32(name: &str, default: f32) -> f32 { get_json::<f32>(name).unwrap_or(default) }
+pub fn get_f32(name: &str, default: f32) -> f32 {
+    get_json::<f32>(name).unwrap_or(default)
+}
 #[cfg(not(feature = "persist"))]
-pub fn get_f32(_name: &str, default: f32) -> f32 { default }
+pub fn get_f32(_name: &str, default: f32) -> f32 {
+    default
+}
 
 #[cfg(feature = "persist")]
-pub fn set_string(name: &str, value: &str) { set_str(name, value); }
+pub fn set_string(name: &str, value: &str) {
+    set_str(name, value);
+}
 #[cfg(not(feature = "persist"))]
 pub fn set_string(_name: &str, _value: &str) {}
 
 #[cfg(feature = "persist")]
-pub fn get_string(name: &str, default: &str) -> String { get_str(name).unwrap_or_else(|| default.to_string()) }
+pub fn get_string(name: &str, default: &str) -> String {
+    get_str(name).unwrap_or_else(|| default.to_string())
+}
 #[cfg(not(feature = "persist"))]
-pub fn get_string(_name: &str, default: &str) -> String { default.to_string() }
+pub fn get_string(_name: &str, default: &str) -> String {
+    default.to_string()
+}
 
 #[cfg(feature = "persist")]
-pub fn set_f32_array(name: &str, values: &[f32]) { set_json(name, &values); }
+pub fn set_f32_array(name: &str, values: &[f32]) {
+    set_json(name, &values);
+}
 #[cfg(not(feature = "persist"))]
 pub fn set_f32_array(_name: &str, _values: &[f32]) {}
 
 #[cfg(feature = "persist")]
-pub fn get_f32_array(name: &str, default: &[f32]) -> Vec<f32> { get_json::<Vec<f32>>(name).unwrap_or_else(|| default.to_vec()) }
+pub fn get_f32_array(name: &str, default: &[f32]) -> Vec<f32> {
+    get_json::<Vec<f32>>(name).unwrap_or_else(|| default.to_vec())
+}
 #[cfg(not(feature = "persist"))]
-pub fn get_f32_array(_name: &str, default: &[f32]) -> Vec<f32> { default.to_vec() }
+pub fn get_f32_array(_name: &str, default: &[f32]) -> Vec<f32> {
+    default.to_vec()
+}

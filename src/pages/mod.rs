@@ -1,5 +1,5 @@
-pub mod gallery;
 pub mod easel;
+pub mod gallery;
 pub mod info;
 
 // Legacy convenience re-exports removed (Task 12b).

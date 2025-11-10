@@ -47,12 +47,14 @@ pub fn render_metrics_overlay(props: &RenderMetricsOverlayProps) -> Html {
         });
     }
 
-    if !*visible { return html!{}; }
+    if !*visible {
+        return html! {};
+    }
 
     let avg_lat = crate::render_orchestrator::average_latency(&*metrics);
     let policy = crate::persistence::get_render_trigger_policy();
     let policy_name = format!("{:?}", policy);
-    
+
     html! {
         <div class="metrics-overlay" role="region" aria-label="Render metrics overlay">
             <div class="row"><strong>{"Requests:"}</strong>{format!(" {}", metrics.total_requests)}</div>

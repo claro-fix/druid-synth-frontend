@@ -32,7 +32,8 @@ pub fn halves_debug_box() -> Html {
             // /data/renders/halves_expected/{label}.png (neg_half.png, pos_half.png, full_half.png)
             // Use absolute origin to avoid ambiguity with proxy; Trunk serves frontend on 8081 and proxies /data/*.
             let origin = web_sys::window().unwrap().location().origin().unwrap_or_else(|_| "http://127.0.0.1:8081".into());
-            let static_expected: Vec<(String, String)> = windows.iter()
+            let static_expected: Vec<(String, String)> = windows
+                .iter()
                 .map(|(label, tmin, tmax)| {
                     let url = format!("{}/data/renders/halves_expected/{}.png", origin, label);
                     (format!("expected:{} θ=[{:.3},{:.3}]", label, tmin, tmax), url)
@@ -61,7 +62,10 @@ pub fn halves_debug_box() -> Html {
                             let url = web_sys::Url::create_object_url_with_blob(&blob).unwrap();
                             act_acc.push((format!("actual:{} θ=[{:.3},{:.3}]", label, tmin, tmax), url));
                         }
-                        Err(e) => { error_async.set(Some(format!("render error {}: {}", label, e))); break; }
+                        Err(e) => {
+                            error_async.set(Some(format!("render error {}: {}", label, e)));
+                            break;
+                        }
                     }
                 }
                 actual_async.set(act_acc);
@@ -112,16 +116,23 @@ fn expected_img(props: &ExpectedImgProps) -> Html {
         wasm_bindgen_futures::spawn_local(async move {
             let resp = match wasm_bindgen_futures::JsFuture::from(web_sys::window().unwrap().fetch_with_str(&url2)).await {
                 Ok(r) => web_sys::Response::from(r),
-                Err(_) => { status2.set("error".into()); return; }
+                Err(_) => {
+                    status2.set("error".into());
+                    return;
+                }
             };
-            if resp.ok() { status2.set("ok".into()); } else { status2.set(format!("{}", resp.status())); }
+            if resp.ok() {
+                status2.set("ok".into());
+            } else {
+                status2.set(format!("{}", resp.status()));
+            }
         });
         || ()
     });
     let badge = match &*status {
-        s if s == "ok" => html!{<span style="color:#0f0; font-size:10px;">{"OK"}</span>},
-        s if s == "checking" => html!{<span style="color:#888; font-size:10px;">{"…"}</span>},
-        other => html!{<span style="color:#f33; font-size:10px;">{other}</span>},
+        s if s == "ok" => html! {<span style="color:#0f0; font-size:10px;">{"OK"}</span>},
+        s if s == "checking" => html! {<span style="color:#888; font-size:10px;">{"…"}</span>},
+        other => html! {<span style="color:#f33; font-size:10px;">{other}</span>},
     };
     html! {<div style="margin-bottom:8px;">
         <div style="display:flex; justify-content:space-between; font-size:11px;">

@@ -8,7 +8,9 @@ fn policy_code_roundtrip() {
         set_render_trigger_policy(&p);
         let got = get_render_trigger_policy();
         // When storage is absent, default is debounced; accept that in non-wasm
-        if cfg!(target_arch = "wasm32") { assert_eq!(p as u8, got as u8); }
+        if cfg!(target_arch = "wasm32") {
+            assert_eq!(p as u8, got as u8);
+        }
     }
 }
 

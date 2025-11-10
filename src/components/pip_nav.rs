@@ -10,7 +10,11 @@ pub struct PipNavProps {
 #[function_component(PipNav)]
 pub fn pip_nav(props: &PipNavProps) -> Html {
     let mk_class = |kind: PageKind| {
-        if props.current == kind { "pip pip--active" } else { "pip" }
+        if props.current == kind {
+            "pip pip--active"
+        } else {
+            "pip"
+        }
     };
     let on_gallery = {
         let cb = props.on_change.clone();

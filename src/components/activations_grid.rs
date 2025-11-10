@@ -23,23 +23,26 @@ impl CellState {
 }
 
 fn derive_state(val: f32, muted: bool) -> CellState {
-
     #[test]
     fn batchdiff_toggle_roundtrip() {
         // Start with alternating pattern
         let mut vals = vec![0.0, 1.0, 0.0, 1.0, 0.0];
-        let idx = vec![0,1,2,3,4];
+        let idx = vec![0, 1, 2, 3, 4];
         // Apply toggle batch
         let prev = apply_batch_values(&mut vals, &idx, BatchOp::Toggle);
         // After toggle: 1,0,1,0,1
         assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 1.0]);
-        assert_eq!(prev, vec![0.0,1.0,0.0,1.0,0.0]);
+        assert_eq!(prev, vec![0.0, 1.0, 0.0, 1.0, 0.0]);
         // Simulate undo using prev
-        for (k,&i) in idx.iter().enumerate() { vals[i] = prev[k]; }
-        assert_eq!(vals, vec![0.0,1.0,0.0,1.0,0.0]);
+        for (k, &i) in idx.iter().enumerate() {
+            vals[i] = prev[k];
+        }
+        assert_eq!(vals, vec![0.0, 1.0, 0.0, 1.0, 0.0]);
         // Redo toggle semantics: re-toggle each
-        for &i in &idx { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
-        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,1.0]);
+        for &i in &idx {
+            vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 };
+        }
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 1.0]);
     }
 
     #[test]
@@ -51,71 +54,97 @@ fn derive_state(val: f32, muted: bool) -> CellState {
         let mut redo: Vec<BatchDiff> = Vec::new();
 
         // Batch 1: Activate indices 0,1
-        let idx1 = vec![0,1];
+        let idx1 = vec![0, 1];
         let prev1 = apply_batch_values(&mut vals, &idx1, BatchOp::Activate);
         undo.push(BatchDiff { indices: idx1.clone(), prev_values: prev1, to_value: 1.0 });
-        assert_eq!(vals, vec![1.0,1.0,0.0,0.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
 
         // Batch 2: Toggle indices 1,2,3
-        let idx2 = vec![1,2,3];
+        let idx2 = vec![1, 2, 3];
         let prev2 = apply_batch_values(&mut vals, &idx2, BatchOp::Toggle);
         undo.push(BatchDiff { indices: idx2.clone(), prev_values: prev2, to_value: f32::NAN });
-        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
 
         // Batch 3: Deactivate indices 3,4,5
-        let idx3 = vec![3,4,5];
+        let idx3 = vec![3, 4, 5];
         let prev3 = apply_batch_values(&mut vals, &idx3, BatchOp::Deactivate);
         undo.push(BatchDiff { indices: idx3.clone(), prev_values: prev3, to_value: 0.0 });
-        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
 
         // Undo 1 (Batch 3)
         if let Some(diff) = undo.pop() {
             let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { next_prev.push(vals[i]); }
-            for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            for &i in &diff.indices {
+                next_prev.push(vals[i]);
+            }
+            for (k, &i) in diff.indices.iter().enumerate() {
+                vals[i] = diff.prev_values[k];
+            }
             redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, to_value: diff.to_value });
         }
-        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
 
         // Undo 2 (Batch 2 – toggle revert)
         if let Some(diff) = undo.pop() {
             let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { next_prev.push(vals[i]); }
+            for &i in &diff.indices {
+                next_prev.push(vals[i]);
+            }
             // For toggle: restore prev_values directly
-            for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            for (k, &i) in diff.indices.iter().enumerate() {
+                vals[i] = diff.prev_values[k];
+            }
             redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, to_value: diff.to_value });
         }
-        assert_eq!(vals, vec![1.0,1.0,0.0,0.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
 
         // Redo 1 (reapply Batch 2 toggle)
         if let Some(diff) = redo.pop() {
             let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { prev_now.push(vals[i]); }
-            if diff.to_value.is_nan() { // toggle
-                for &i in &diff.indices { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+            for &i in &diff.indices {
+                prev_now.push(vals[i]);
+            }
+            if diff.to_value.is_nan() {
+                // toggle
+                for &i in &diff.indices {
+                    vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 };
+                }
             } else {
-                for &i in &diff.indices { vals[i] = diff.to_value; }
+                for &i in &diff.indices {
+                    vals[i] = diff.to_value;
+                }
             }
             undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, to_value: diff.to_value });
         }
-        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
 
         // Redo 2 (reapply Batch 3 deactivate)
         if let Some(diff) = redo.pop() {
             let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { prev_now.push(vals[i]); }
-            if diff.to_value.is_nan() { // toggle
-                for &i in &diff.indices { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+            for &i in &diff.indices {
+                prev_now.push(vals[i]);
+            }
+            if diff.to_value.is_nan() {
+                // toggle
+                for &i in &diff.indices {
+                    vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 };
+                }
             } else {
-                for &i in &diff.indices { vals[i] = diff.to_value; }
+                for &i in &diff.indices {
+                    vals[i] = diff.to_value;
+                }
             }
             undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, to_value: diff.to_value });
         }
-        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,0.0,0.0]);
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
     }
-    if muted { CellState::Muted }
-    else if val > 0.0 { CellState::Active }
-    else { CellState::Inactive }
+    if muted {
+        CellState::Muted
+    } else if val > 0.0 {
+        CellState::Active
+    } else {
+        CellState::Inactive
+    }
 }
 
 // Selection helpers kept pure for unit tests
@@ -141,20 +170,33 @@ struct BatchDiff {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BatchOp { Activate, Deactivate, Toggle }
+pub enum BatchOp {
+    Activate,
+    Deactivate,
+    Toggle,
+}
 
 /// Pure helper: apply a batch operation to values and return the previous values for the indices.
 pub fn apply_batch_values(values: &mut [f32], indices: &[usize], op: BatchOp) -> Vec<f32> {
     let mut prev = Vec::with_capacity(indices.len());
     match op {
         BatchOp::Activate => {
-            for &i in indices { prev.push(values[i]); values[i] = 1.0; }
+            for &i in indices {
+                prev.push(values[i]);
+                values[i] = 1.0;
+            }
         }
         BatchOp::Deactivate => {
-            for &i in indices { prev.push(values[i]); values[i] = 0.0; }
+            for &i in indices {
+                prev.push(values[i]);
+                values[i] = 0.0;
+            }
         }
         BatchOp::Toggle => {
-            for &i in indices { prev.push(values[i]); values[i] = if values[i] > 0.0 { 0.0 } else { 1.0 }; }
+            for &i in indices {
+                prev.push(values[i]);
+                values[i] = if values[i] > 0.0 { 0.0 } else { 1.0 };
+            }
         }
     }
     prev
@@ -193,7 +235,9 @@ pub fn activations_grid(props: &Props) -> Html {
         let refresh = props.on_change.clone();
         Callback::from(move |op: &str| {
             let indices = (*sel).clone();
-            if indices.is_empty() { return; }
+            if indices.is_empty() {
+                return;
+            }
             let mut a = (*a_state).clone();
             let (op_kind, to_value) = match op {
                 "activate" => (BatchOp::Activate, 1.0),
@@ -205,7 +249,9 @@ pub fn activations_grid(props: &Props) -> Html {
             // Update states
             a_state.set(a.clone());
             let mut s = (*edit_state).clone();
-            for &i in &indices { s[i] = format!("{:.3}", a[i]); }
+            for &i in &indices {
+                s[i] = format!("{:.3}", a[i]);
+            }
             edit_state.set(s);
             // Persist only values key to remain consistent with existing code
             crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
@@ -236,7 +282,9 @@ pub fn activations_grid(props: &Props) -> Html {
                 }
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                for &i in &diff.indices { s[i] = format!("{:.3}", a[i]); }
+                for &i in &diff.indices {
+                    s[i] = format!("{:.3}", a[i]);
+                }
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 // push to redo with swapped prev
@@ -260,14 +308,26 @@ pub fn activations_grid(props: &Props) -> Html {
             if let Some(diff) = r.pop() {
                 let mut a = (*a_state).clone();
                 let mut prev_now = Vec::with_capacity(diff.indices.len());
-                for &i in &diff.indices { prev_now.push(a[i]); }
+                for &i in &diff.indices {
+                    prev_now.push(a[i]);
+                }
                 match diff.to_value.is_nan() {
-                    true => { for &i in &diff.indices { a[i] = if a[i] > 0.0 { 0.0 } else { 1.0 }; } },
-                    false => { for &i in &diff.indices { a[i] = diff.to_value; } },
+                    true => {
+                        for &i in &diff.indices {
+                            a[i] = if a[i] > 0.0 { 0.0 } else { 1.0 };
+                        }
+                    }
+                    false => {
+                        for &i in &diff.indices {
+                            a[i] = diff.to_value;
+                        }
+                    }
                 }
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                for &i in &diff.indices { s[i] = format!("{:.3}", a[i]); }
+                for &i in &diff.indices {
+                    s[i] = format!("{:.3}", a[i]);
+                }
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 // push back to undo with prev set
@@ -290,10 +350,22 @@ pub fn activations_grid(props: &Props) -> Html {
             let ctrl = e.ctrl_key() || e.meta_key();
             let shift = e.shift_key();
             match (ctrl, shift, key.as_str()) {
-                (true, false, "z") | (true, false, "Z") => { e.prevent_default(); do_undo.emit(web_sys::MouseEvent::new("click").unwrap()); }
-                (true, true, "z") | (true, true, "Z") => { e.prevent_default(); do_redo.emit(web_sys::MouseEvent::new("click").unwrap()); }
-                (false, false, "+") | (false, false, "=") => { e.prevent_default(); apply_batch.emit("activate"); }
-                (false, false, "-") => { e.prevent_default(); apply_batch.emit("deactivate"); }
+                (true, false, "z") | (true, false, "Z") => {
+                    e.prevent_default();
+                    do_undo.emit(web_sys::MouseEvent::new("click").unwrap());
+                }
+                (true, true, "z") | (true, true, "Z") => {
+                    e.prevent_default();
+                    do_redo.emit(web_sys::MouseEvent::new("click").unwrap());
+                }
+                (false, false, "+") | (false, false, "=") => {
+                    e.prevent_default();
+                    apply_batch.emit("activate");
+                }
+                (false, false, "-") => {
+                    e.prevent_default();
+                    apply_batch.emit("deactivate");
+                }
                 _ => {}
             }
         })
@@ -315,7 +387,9 @@ pub fn activations_grid(props: &Props) -> Html {
         let mut classes = vec!["cell".to_string()];
         let state = derive_state((*a_state)[i], is_muted);
         classes.push(state.css_class().to_string());
-        if is_selected { classes.push("cell--selected".to_string()); }
+        if is_selected {
+            classes.push("cell--selected".to_string());
+        }
         cells.push(html!{
             <div role="gridcell"
                 class={classes.join(" ")}
@@ -431,9 +505,9 @@ mod tests {
     fn selection_expand_basic() {
         let cur = vec![2];
         let r = expand_selection(&cur, 2, 5);
-        assert_eq!(r, vec![2,3,4,5]);
+        assert_eq!(r, vec![2, 3, 4, 5]);
         let r2 = expand_selection(&cur, 5, 2);
-        assert_eq!(r2, vec![2,3,4,5]);
+        assert_eq!(r2, vec![2, 3, 4, 5]);
     }
 
     #[test]
@@ -442,7 +516,7 @@ mod tests {
         toggle_in_selection(&mut cur, 3);
         assert_eq!(cur, vec![3]);
         toggle_in_selection(&mut cur, 1);
-        assert_eq!(cur, vec![1,3]);
+        assert_eq!(cur, vec![1, 3]);
         toggle_in_selection(&mut cur, 3);
         assert_eq!(cur, vec![1]);
     }
@@ -450,19 +524,21 @@ mod tests {
     #[test]
     fn batch_apply_activate_and_undo_values() {
         let mut vals = vec![0.0, 0.0, 1.0, 0.0];
-        let idx = vec![0,2,3];
+        let idx = vec![0, 2, 3];
         let prev = apply_batch_values(&mut vals, &idx, BatchOp::Activate);
         assert_eq!(prev, vec![0.0, 1.0, 0.0]);
         assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0]);
         // undo by restoring prev values
-        for (k,&i) in idx.iter().enumerate() { vals[i] = prev[k]; }
+        for (k, &i) in idx.iter().enumerate() {
+            vals[i] = prev[k];
+        }
         assert_eq!(vals, vec![0.0, 0.0, 1.0, 0.0]);
     }
 
     #[test]
     fn batch_toggle_produces_expected_pattern() {
         let mut vals = vec![0.0, 1.0, 0.0, 1.0];
-        let idx = vec![1,2];
+        let idx = vec![1, 2];
         let prev = apply_batch_values(&mut vals, &idx, BatchOp::Toggle);
         assert_eq!(prev, vec![1.0, 0.0]);
         assert_eq!(vals, vec![0.0, 0.0, 1.0, 1.0]);
@@ -480,11 +556,17 @@ mod tests {
         assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
         // Undo
         let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
-        for &i in &diff.indices { next_prev.push(vals[i]); }
-        for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+        for &i in &diff.indices {
+            next_prev.push(vals[i]);
+        }
+        for (k, &i) in diff.indices.iter().enumerate() {
+            vals[i] = diff.prev_values[k];
+        }
         assert_eq!(vals, vec![0.0, 0.0, 0.0, 0.0]);
         // Redo (apply to_value)
-        for &i in &idx { vals[i] = to_value; }
+        for &i in &idx {
+            vals[i] = to_value;
+        }
         assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
         // next_prev captured the redo's undo baseline
         assert_eq!(next_prev, vec![1.0, 1.0]);
@@ -501,11 +583,17 @@ mod tests {
         assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
         // Undo (restore previous)
         let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
-        for &i in &diff.indices { next_prev.push(vals[i]); }
-        for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+        for &i in &diff.indices {
+            next_prev.push(vals[i]);
+        }
+        for (k, &i) in diff.indices.iter().enumerate() {
+            vals[i] = diff.prev_values[k];
+        }
         assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0]);
         // Redo for toggle: flip again
-        for &i in &idx { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+        for &i in &idx {
+            vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 };
+        }
         assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
         assert_eq!(next_prev, vec![1.0, 0.0]);
     }

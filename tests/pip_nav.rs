@@ -7,7 +7,9 @@ wasm_bindgen_test_configure!(run_in_browser);
 
 fn enable_flag() {
     let win = web_sys::window().unwrap();
-    if let Ok(Some(storage)) = win.local_storage() { let _ = storage.set_item("ui:new", "true"); }
+    if let Ok(Some(storage)) = win.local_storage() {
+        let _ = storage.set_item("ui:new", "true");
+    }
 }
 
 #[wasm_bindgen_test]

@@ -103,22 +103,12 @@ pub fn build_params_from_v(v_values: &[f32], r_bias_px: f64, r_scale_px: f64) ->
 pub fn test_parity_params() -> (Params, u32) {
     let size_px = 900u32;
     (
-        Params {
-            v: vec![0.0, 1.0, 1.0],
-            c: 1,
-            y_alpha: 1.0,
-            y_beta: 1.0,
-            e_alpha: 1.0,
-            e_beta: 1.0,
-            r_bias_px: 1.0,
-            r_scale_px: 100.0,
-            theta_domain: SD,
-        },
+        Params { v: vec![0.0, 1.0, 1.0], c: 1, y_alpha: 1.0, y_beta: 1.0, e_alpha: 1.0, e_beta: 1.0, r_bias_px: 1.0, r_scale_px: 100.0, theta_domain: SD },
         size_px,
     )
 }
 
-pub const SD:f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
+pub const SD: f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Test-only helpers to mirror historical defaults when tests need a value.
@@ -126,8 +116,9 @@ pub const SD:f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64:
 pub const DEFAULT_R_SCALE_FRACTION: f64 = 0.42;
 #[cfg(test)]
 #[inline]
-pub fn default_r_scale_for_size(size_px: u32) -> f64 { (size_px as f64) * DEFAULT_R_SCALE_FRACTION }
-
+pub fn default_r_scale_for_size(size_px: u32) -> f64 {
+    (size_px as f64) * DEFAULT_R_SCALE_FRACTION
+}
 
 // Explicit theta window selection modes. Custom carries raw min/max with no clamping.
 #[derive(Clone, Debug, PartialEq)]
@@ -237,11 +228,10 @@ impl StructuralSkeleton {
     /// - This does not clamp or modify; purely checks bounds.
     /// - Values at exactly 1.0 are considered out-of-unit and would wrap to 0.0.
     pub fn unit_validator(&self) -> bool {
-        fn in_unit(x: f64) -> bool { x >= 0.0 && x < 1.0 }
-        in_unit(self.y_alpha)
-            && in_unit(self.y_beta)
-            && in_unit(self.e_alpha)
-            && in_unit(self.e_beta)
+        fn in_unit(x: f64) -> bool {
+            x >= 0.0 && x < 1.0
+        }
+        in_unit(self.y_alpha) && in_unit(self.y_beta) && in_unit(self.e_alpha) && in_unit(self.e_beta)
     }
 
     /// Return a new skeleton with a/b parameters rectified (wrapped) into unit form
@@ -253,16 +243,13 @@ impl StructuralSkeleton {
     /// - Presence vector `b` and `c` are left unchanged.
     pub fn unit_rectifier(&self) -> Self {
         fn wrap(x: f64) -> f64 {
-            if x.is_finite() { x.rem_euclid(1.0) } else { x }
+            if x.is_finite() {
+                x.rem_euclid(1.0)
+            } else {
+                x
+            }
         }
-        Self {
-            b: self.b.clone(),
-            c: self.c,
-            y_alpha: wrap(self.y_alpha),
-            y_beta: wrap(self.y_beta),
-            e_alpha: wrap(self.e_alpha),
-            e_beta: wrap(self.e_beta),
-        }
+        Self { b: self.b.clone(), c: self.c, y_alpha: wrap(self.y_alpha), y_beta: wrap(self.y_beta), e_alpha: wrap(self.e_alpha), e_beta: wrap(self.e_beta) }
     }
 }
 
@@ -403,7 +390,9 @@ impl Snapshot {
     // Note: no convenience constructor; callers must pass an explicit View.
 
     /// Validate r_bias >= 0.0 (r_bias is user-editable; zero allowed). Returns true if valid.
-    pub fn r_bias_valid(&self) -> bool { self.view.r_bias >= 0.0 }
+    pub fn r_bias_valid(&self) -> bool {
+        self.view.r_bias >= 0.0
+    }
 }
 
 /// Map float activations (including negatives) with muted flags into a boolean presence vector.
@@ -427,7 +416,9 @@ pub fn map_activations_to_binary(values: &[f32], muted: &[bool]) -> Vec<bool> {
 pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
     let n = values.len().min(muted.len());
     let mut out = Vec::with_capacity(n);
-    for i in 0..n { out.push(if muted[i] { 0.0 } else { values[i] }); }
+    for i in 0..n {
+        out.push(if muted[i] { 0.0 } else { values[i] });
+    }
     out
 }
 
@@ -625,7 +616,7 @@ mod tests {
     #[test]
     fn payload_with_window_includes_theta() {
         let vals = vec![1.0_f32, 0.0, -2.0];
-    let params = build_params_from_v(&vals, 2.0, 123.4);
+        let params = build_params_from_v(&vals, 2.0, 123.4);
         let j = render_request_params_payload_with_window(&params, 900, -1.234, 2.468);
         let o = j.as_object().unwrap();
         assert_eq!(o.get("size_px").unwrap().as_u64().unwrap(), 900);
@@ -672,13 +663,13 @@ mod tests {
         let size = RenderSize::Px700;
         let v1 = vec![0.0_f32, 1.0, 0.0];
         let v2 = vec![0.0_f32, 2.0, 0.0];
-    let params = build_params_from_v(&v1, 3.0, 456.0);
-    let h1 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        let params = build_params_from_v(&v1, 3.0, 456.0);
+        let h1 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
         // Change theta window
-    let h2 = request_params_hash_hex(&p, size, false, &v1, -0.5, 0.5, params.r_bias_px, params.r_scale_px).unwrap();
+        let h2 = request_params_hash_hex(&p, size, false, &v1, -0.5, 0.5, params.r_bias_px, params.r_scale_px).unwrap();
         assert_ne!(h1, h2);
         // Change v values
-    let h3 = request_params_hash_hex(&p, size, false, &v2, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
+        let h3 = request_params_hash_hex(&p, size, false, &v2, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
         assert_ne!(h1, h3);
         // Change bias/scale
         let h4 = request_params_hash_hex(&p, size, false, &v1, -1.0, 1.0, params.r_bias_px + 1.0, params.r_scale_px).unwrap();
@@ -715,7 +706,7 @@ mod tests {
 
     #[test]
     fn rectifier_wraps_negative_and_greater_equal_one() {
-        let sk = StructuralSkeleton::new(vec![false;2], 2, -0.25, 1.75, 2.2, -3.4);
+        let sk = StructuralSkeleton::new(vec![false; 2], 2, -0.25, 1.75, 2.2, -3.4);
         let r = sk.unit_rectifier();
         // rem_euclid behavior examples:
         // -0.25 -> 0.75
@@ -744,7 +735,7 @@ mod tests {
 
     #[test]
     fn rectifier_idempotent_on_already_unit_values() {
-        let sk = StructuralSkeleton::new(vec![true,true], 3, 0.0, 0.5, 0.75, 0.25);
+        let sk = StructuralSkeleton::new(vec![true, true], 3, 0.0, 0.5, 0.75, 0.25);
         let r1 = sk.unit_rectifier();
         let r2 = r1.unit_rectifier();
         assert_eq!(r1.y_alpha, r2.y_alpha);
@@ -757,23 +748,23 @@ mod tests {
     fn snapshot_r_bias_validator() {
         let s_ok = Snapshot::new(vec![1.0], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, default_r_scale_for_size(512), -1.0, 1.0));
         assert!(s_ok.r_bias_valid());
-    let mut s_bad = s_ok.clone();
-    s_bad.view.r_bias = -0.001;
+        let mut s_bad = s_ok.clone();
+        s_bad.view.r_bias = -0.001;
         assert!(!s_bad.r_bias_valid());
-    let mut s_zero = s_ok.clone();
-    s_zero.view.r_bias = 0.0;
+        let mut s_zero = s_ok.clone();
+        s_zero.view.r_bias = 0.0;
         assert!(s_zero.r_bias_valid());
     }
 
     #[test]
     fn snapshot_json_roundtrip() {
-    let snap = Snapshot::new(vec![0.0, 1.0, -2.5], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, 100.0, -0.5, 0.75));
+        let snap = Snapshot::new(vec![0.0, 1.0, -2.5], 1, 1.0, 1.0, 1.0, 1.0, View::px(1.0, 100.0, -0.5, 0.75));
         let j = serde_json::to_value(&snap).expect("serialize snapshot");
         // spot-check fields
         let o = j.as_object().unwrap();
         assert_eq!(o.get("c").unwrap().as_u64().unwrap(), 1);
-    let w = o.get("view").unwrap().as_object().unwrap();
-    assert_eq!(w.get("unit").unwrap().as_str().unwrap(), "Px");
+        let w = o.get("view").unwrap().as_object().unwrap();
+        assert_eq!(w.get("unit").unwrap().as_str().unwrap(), "Px");
         assert!((w.get("r_bias").unwrap().as_f64().unwrap() - 1.0).abs() < 1e-12);
         // roundtrip
         let dec: Snapshot = serde_json::from_value(j).expect("deserialize snapshot");
@@ -783,8 +774,8 @@ mod tests {
     #[test]
     fn default_r_scale_helper_consistency() {
         // Fraction should apply uniformly across sizes
-    let s1 = default_r_scale_for_size(512);
-    let s2 = default_r_scale_for_size(1400);
+        let s1 = default_r_scale_for_size(512);
+        let s2 = default_r_scale_for_size(1400);
         assert!((s1 - 512.0 * DEFAULT_R_SCALE_FRACTION).abs() < 1e-12);
         assert!((s2 - 1400.0 * DEFAULT_R_SCALE_FRACTION).abs() < 1e-12);
         // Snapshot constructor for size should match helper

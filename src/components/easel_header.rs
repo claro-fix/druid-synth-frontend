@@ -5,29 +5,41 @@ use crate::persistence::{get_render_trigger_policy, RenderTriggerPolicy};
 fn sanitize_label(input: &str) -> String {
     // Trim
     let trimmed = input.trim();
-    if trimmed.is_empty() { return "Untitled".to_string(); }
+    if trimmed.is_empty() {
+        return "Untitled".to_string();
+    }
     // Collapse spaces
     let mut collapsed = String::with_capacity(trimmed.len());
     let mut prev_space = false;
     for ch in trimmed.chars() {
         if ch.is_whitespace() {
-            if !prev_space { collapsed.push(' '); }
+            if !prev_space {
+                collapsed.push(' ');
+            }
             prev_space = true;
             continue;
         }
         prev_space = false;
         // Remove control characters
-        if ch.is_control() { continue; }
+        if ch.is_control() {
+            continue;
+        }
         // Whitelist
         if ch.is_alphanumeric() || matches!(ch, ' ' | '_' | '-' | '(' | ')' | '.' | '+' | '&') {
             collapsed.push(ch);
         } else {
             collapsed.push('_');
         }
-        if collapsed.len() >= 64 { break; }
+        if collapsed.len() >= 64 {
+            break;
+        }
     }
     let out = collapsed.trim();
-    if out.is_empty() { "Untitled".to_string() } else { out.to_string() }
+    if out.is_empty() {
+        "Untitled".to_string()
+    } else {
+        out.to_string()
+    }
 }
 
 #[derive(Properties, PartialEq)]
@@ -103,4 +115,6 @@ pub fn easel_header(props: &EaselHeaderProps) -> Html {
 }
 
 // Export sanitize for testing
-pub fn sanitize_label_public(s: &str) -> String { sanitize_label(s) }
+pub fn sanitize_label_public(s: &str) -> String {
+    sanitize_label(s)
+}
