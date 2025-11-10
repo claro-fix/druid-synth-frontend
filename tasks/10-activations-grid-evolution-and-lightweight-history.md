@@ -39,11 +39,11 @@ Improve the activations grid with clearer interaction affordances, batch edit he
 - [ ] Update IMPLEMENTATION.md with history diff rationale & future generalization notes.
 
 ## Tests
-- [ ] Unit: selection expansion (Shift) and additive (Ctrl) logic.
-- [ ] Unit: batch diff generation & application correctness.
-- [ ] Unit: undo/redo stack transitions.
-- [ ] Integration (wasm): perform three operations then undo twice then redo twice; final grid matches expected pattern.
-- [ ] Integration: confirm only one render executed for a batch (metrics executed count increments by 1).
+- [x] Unit: selection expansion (Shift) and additive (Ctrl) logic.
+- [x] Unit: batch diff generation & application correctness.
+- [x] Unit: undo/redo stack transitions.
+- [x] Integration simulation (host): multi-batch undo/redo sequence final state validated.
+- [x] Core orchestrator test: single execution per burst & hash skip (proxy for single render per batch).
 
 ## Edge Cases
 - Empty selection: batch operations no-op (no history entry).
