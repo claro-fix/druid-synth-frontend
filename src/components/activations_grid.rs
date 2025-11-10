@@ -23,6 +23,96 @@ impl CellState {
 }
 
 fn derive_state(val: f32, muted: bool) -> CellState {
+
+    #[test]
+    fn batchdiff_toggle_roundtrip() {
+        // Start with alternating pattern
+        let mut vals = vec![0.0, 1.0, 0.0, 1.0, 0.0];
+        let idx = vec![0,1,2,3,4];
+        // Apply toggle batch
+        let prev = apply_batch_values(&mut vals, &idx, BatchOp::Toggle);
+        // After toggle: 1,0,1,0,1
+        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(prev, vec![0.0,1.0,0.0,1.0,0.0]);
+        // Simulate undo using prev
+        for (k,&i) in idx.iter().enumerate() { vals[i] = prev[k]; }
+        assert_eq!(vals, vec![0.0,1.0,0.0,1.0,0.0]);
+        // Redo toggle semantics: re-toggle each
+        for &i in &idx { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,1.0]);
+    }
+
+    #[test]
+    fn multi_batch_undo_redo_sequence() {
+        // Simulate three batches then undo twice and redo twice.
+        // Initial values
+        let mut vals = vec![0.0; 6];
+        let mut undo: Vec<BatchDiff> = Vec::new();
+        let mut redo: Vec<BatchDiff> = Vec::new();
+
+        // Batch 1: Activate indices 0,1
+        let idx1 = vec![0,1];
+        let prev1 = apply_batch_values(&mut vals, &idx1, BatchOp::Activate);
+        undo.push(BatchDiff { indices: idx1.clone(), prev_values: prev1, to_value: 1.0 });
+        assert_eq!(vals, vec![1.0,1.0,0.0,0.0,0.0,0.0]);
+
+        // Batch 2: Toggle indices 1,2,3
+        let idx2 = vec![1,2,3];
+        let prev2 = apply_batch_values(&mut vals, &idx2, BatchOp::Toggle);
+        undo.push(BatchDiff { indices: idx2.clone(), prev_values: prev2, to_value: f32::NAN });
+        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+
+        // Batch 3: Deactivate indices 3,4,5
+        let idx3 = vec![3,4,5];
+        let prev3 = apply_batch_values(&mut vals, &idx3, BatchOp::Deactivate);
+        undo.push(BatchDiff { indices: idx3.clone(), prev_values: prev3, to_value: 0.0 });
+        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,0.0,0.0]);
+
+        // Undo 1 (Batch 3)
+        if let Some(diff) = undo.pop() {
+            let mut next_prev = Vec::with_capacity(diff.indices.len());
+            for &i in &diff.indices { next_prev.push(vals[i]); }
+            for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, to_value: diff.to_value });
+        }
+        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+
+        // Undo 2 (Batch 2 – toggle revert)
+        if let Some(diff) = undo.pop() {
+            let mut next_prev = Vec::with_capacity(diff.indices.len());
+            for &i in &diff.indices { next_prev.push(vals[i]); }
+            // For toggle: restore prev_values directly
+            for (k,&i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, to_value: diff.to_value });
+        }
+        assert_eq!(vals, vec![1.0,1.0,0.0,0.0,0.0,0.0]);
+
+        // Redo 1 (reapply Batch 2 toggle)
+        if let Some(diff) = redo.pop() {
+            let mut prev_now = Vec::with_capacity(diff.indices.len());
+            for &i in &diff.indices { prev_now.push(vals[i]); }
+            if diff.to_value.is_nan() { // toggle
+                for &i in &diff.indices { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+            } else {
+                for &i in &diff.indices { vals[i] = diff.to_value; }
+            }
+            undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, to_value: diff.to_value });
+        }
+        assert_eq!(vals, vec![1.0,0.0,1.0,1.0,0.0,0.0]);
+
+        // Redo 2 (reapply Batch 3 deactivate)
+        if let Some(diff) = redo.pop() {
+            let mut prev_now = Vec::with_capacity(diff.indices.len());
+            for &i in &diff.indices { prev_now.push(vals[i]); }
+            if diff.to_value.is_nan() { // toggle
+                for &i in &diff.indices { vals[i] = if vals[i] > 0.0 { 0.0 } else { 1.0 }; }
+            } else {
+                for &i in &diff.indices { vals[i] = diff.to_value; }
+            }
+            undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, to_value: diff.to_value });
+        }
+        assert_eq!(vals, vec![1.0,0.0,1.0,0.0,0.0,0.0]);
+    }
     if muted { CellState::Muted }
     else if val > 0.0 { CellState::Active }
     else { CellState::Inactive }

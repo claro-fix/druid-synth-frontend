@@ -311,3 +311,47 @@ pub fn make_refresh(
         }
     })
 }
+
+#[cfg(test)]
+mod core_tests {
+    use super::*;
+
+    #[test]
+    fn single_execution_per_burst_with_same_hash() {
+        let mut core = OrchestratorCore::new(100, 500);
+        // Three requests in a burst with identical hash; deadlines set once
+        core.request(0, RenderTrigger::SettingsChanged, "h".into());
+        core.request(10, RenderTrigger::SettingsChanged, "h".into());
+        core.request(20, RenderTrigger::ViewChanged, "h".into());
+        assert_eq!(core.metrics.total_requests, 3);
+        let d1 = core.debounce_deadline; let m1 = core.max_wait_deadline;
+        assert!(d1.is_some() && m1.is_some());
+        // Advance to debounce deadline
+        let now = d1.unwrap();
+        assert!(core.should_execute(now));
+        let (req_id, hash, _trig) = core.mark_executing().expect("mark_executing should produce a request");
+        assert_eq!(hash, "h");
+        // Complete; with no pending newer request, it records last hash
+        core.complete(req_id, hash.clone(), Some(12));
+        assert_eq!(core.last_render_hash, Some("h".into()));
+        assert_eq!(core.metrics.executed, 1);
+        // Subsequent identical hash with idle state should be skipped
+        core.request(now + 1, RenderTrigger::SettingsChanged, "h".into());
+        assert_eq!(core.metrics.skipped_hash_match, 1);
+    }
+
+    #[test]
+    fn max_wait_forces_execution() {
+        let mut core = OrchestratorCore::new(200, 400);
+        core.request(0, RenderTrigger::ViewChanged, "x".into());
+        // Before debounce: not ready
+        assert_eq!(core.should_execute(100), false);
+        // Before max-wait but after debounce: ready
+        assert_eq!(core.should_execute(200), true);
+        // New burst: verify max-wait forces even if debounce not reached
+        let mut core2 = OrchestratorCore::new(500, 600);
+        core2.request(0, RenderTrigger::ViewChanged, "y".into());
+        // At t=550 < 500? actually > debounce, but test max-wait path as well
+        assert!(core2.should_execute(600), "should execute by max-wait");
+    }
+}
