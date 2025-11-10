@@ -81,6 +81,7 @@ impl OrchestratorCore {
         self.in_flight_req_id = Some(req_id);
         self.debounce_deadline = None; self.max_wait_deadline = None;
         self.metrics.executed += 1;
+        self.metrics.in_flight = true;
         Some((req_id, hash, trig))
     }
     pub fn complete(&mut self, req_id: u64, hash: String, latency_ms: Option<u32>) {
@@ -95,11 +96,21 @@ impl OrchestratorCore {
         if self.pending_hash.is_some() {
             self.in_flight_req_id = None;
             self.metrics.dropped_stale += 1;
+            self.metrics.in_flight = false;
             return;
         }
         self.in_flight_req_id = None;
         self.last_render_hash = Some(hash);
-        if let Some(lat) = latency_ms { self.metrics.last_latency_ms = Some(lat); }
+        if let Some(lat) = latency_ms {
+            self.metrics.last_latency_ms = Some(lat);
+            // Maintain rolling latency window (cap 20)
+            self.metrics.latency_window.push(lat);
+            if self.metrics.latency_window.len() > 20 {
+                let overflow = self.metrics.latency_window.len() - 20;
+                self.metrics.latency_window.drain(0..overflow);
+            }
+        }
+        self.metrics.in_flight = false;
     }
 }
 
@@ -113,6 +124,27 @@ pub struct OrchestratorMetrics {
     pub last_latency_ms: Option<u32>,
     pub last_trigger_kind: Option<String>,
     pub in_flight: bool,
+    pub latency_window: Vec<u32>,
+}
+
+// Temporary global access to metrics for lightweight UI polling (to be replaced with context in a later task).
+thread_local! {
+    static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = std::cell::RefCell::new(None);
+}
+
+pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
+    CORE_PTR.with(|c| { *c.borrow_mut() = Some(core); });
+}
+
+pub fn global_metrics_snapshot() -> Option<OrchestratorMetrics> {
+    CORE_PTR.with(|c| c.borrow().as_ref().map(|rc| rc.borrow().metrics.clone()))
+}
+
+/// Average latency over the rolling window, if any samples exist.
+pub fn average_latency(snapshot: &OrchestratorMetrics) -> Option<f32> {
+    if snapshot.latency_window.is_empty() { return None; }
+    let sum: u64 = snapshot.latency_window.iter().map(|v| *v as u64).sum();
+    Some(sum as f32 / snapshot.latency_window.len() as f32)
 }
 
 /// Internal clock abstraction to enable fake timer tests (initially minimal; can expand later).
@@ -145,7 +177,7 @@ pub struct RenderOrchestrator<C: Clock> {
     img_decoding: UseStateHandle<bool>,
     activations: UseStateHandle<Vec<f32>>,
     muted: UseStateHandle<Vec<bool>>,
-    // For stale-drop guard shared with legacy state until full internalization
+    // Track last completed id for staleness checks
     last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
 }
 
@@ -159,6 +191,8 @@ impl<C: Clock> RenderOrchestrator<C> {
     ) -> Self {
         if max_wait_ms < debounce_ms { log("RenderOrchestrator: max_wait < debounce (clamped)"); }
     let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms, max_wait_ms)));
+    // Provide temporary global access for metrics polling
+    install_core_for_metrics(core.clone());
     Self { clock, core, preset, size, domain_mode_state, include_label,
             r_bias_px, r_scale_px, cache, object_url, loading, error, img_decoding, activations, muted, last_completed_id }
     }
@@ -184,7 +218,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         // schedule a poll after debounce_ms for trailing execution
         let poll_after = self.core.borrow().debounce_ms;
         let orchestrator_ptr = std::rc::Rc::new(std::cell::RefCell::new(()));
-        self.clock.timeout(poll_after, move || { let _ = &orchestrator_ptr; /* timer acts as wake-up; actual poll happens via make_refresh loop */ });
+    self.clock.timeout(poll_after, move || { let _ = &orchestrator_ptr; /* timer acts as wake-up; poll() should be scheduled by caller */ });
     }
 
     /// Poll checks deadlines; if ready executes render.
@@ -278,39 +312,7 @@ impl<C: Clock> RenderOrchestrator<C> {
     pub fn metrics_snapshot(&self) -> OrchestratorMetrics { self.core.borrow().metrics.clone() }
 }
 
-/// Transitional helper: previous code expected a simple refresh Callback. This returns a thin adapter
-/// calling `request(RenderTrigger::ExplicitUserRequest)` then polling. Will be removed after full UI wiring.
-pub fn make_refresh(
-    preset: UseStateHandle<PfSynthPreset>, size: UseStateHandle<RenderSize>, domain_mode_state: UseStateHandle<crate::core::DomainMode>, include_label: UseStateHandle<bool>,
-    r_bias_px: UseStateHandle<f64>, r_scale_px: UseStateHandle<f64>, cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
-    object_url: UseStateHandle<Option<String>>, loading: UseStateHandle<bool>, error: UseStateHandle<Option<String>>, img_decoding: UseStateHandle<bool>,
-    activations: UseStateHandle<Vec<f32>>, muted: UseStateHandle<Vec<bool>>, _next_req_id: std::rc::Rc<std::cell::RefCell<u64>>, last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
-    _debounce_handle: std::rc::Rc<std::cell::RefCell<Option<gloo::timers::callback::Timeout>>>,
-) -> Callback<()> {
-    let clock = RealClock;
-    // local orchestrator state captured by RefCell for mutation inside callback
-    let orchestrator = std::rc::Rc::new(std::cell::RefCell::new(RenderOrchestrator::new(
-        clock, 250, 1200, preset, size, domain_mode_state, include_label, r_bias_px, r_scale_px, cache,
-        object_url, loading, error, img_decoding, activations, muted, last_completed_id
-    )));
-    let debounce_handle: std::rc::Rc<std::cell::RefCell<Option<gloo::timers::callback::Timeout>>> = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let max_wait_handle: std::rc::Rc<std::cell::RefCell<Option<gloo::timers::callback::Timeout>>> = std::rc::Rc::new(std::cell::RefCell::new(None));
-    Callback::from(move |_| {
-        let mut o = orchestrator.borrow_mut();
-        o.request(RenderTrigger::ExplicitUserRequest);
-        // Debounce: reset timer
-        if let Some(h) = debounce_handle.borrow_mut().take() { h.cancel(); }
-        let orchestrator_clone = orchestrator.clone();
-        let dh = gloo::timers::callback::Timeout::new(250, move || { orchestrator_clone.borrow_mut().poll(); });
-        debounce_handle.borrow_mut().replace(dh);
-        // Max-wait: set once per burst
-        if max_wait_handle.borrow().is_none() {
-            let orchestrator_clone2 = orchestrator.clone();
-            let mwh = gloo::timers::callback::Timeout::new(1200, move || { orchestrator_clone2.borrow_mut().poll(); });
-            max_wait_handle.borrow_mut().replace(mwh);
-        }
-    })
-}
+// Legacy refresh adapter removed (Task 12b).
 
 #[cfg(test)]
 mod core_tests {
@@ -353,5 +355,27 @@ mod core_tests {
         core2.request(0, RenderTrigger::ViewChanged, "y".into());
         // At t=550 < 500? actually > debounce, but test max-wait path as well
         assert!(core2.should_execute(600), "should execute by max-wait");
+    }
+
+    #[test]
+    fn latency_window_caps_and_averages() {
+        let mut core = OrchestratorCore::new(50, 100);
+        // Simulate 25 completed renders with ascending latencies
+        for i in 0..25u32 {
+            // Request + execute path
+            core.request(i as u64 * 10, RenderTrigger::ViewChanged, format!("h{}", i));
+            assert!(core.should_execute((i as u64 * 10) + 50));
+            let (req_id, hash, _) = core.mark_executing().unwrap();
+            core.complete(req_id, hash, Some(i));
+        }
+        assert_eq!(core.metrics.latency_window.len(), 20, "window should cap at 20");
+        // Oldest 5 should have been dropped: window should contain latencies 5..24
+        assert_eq!(core.metrics.latency_window.first().cloned(), Some(5));
+        assert_eq!(core.metrics.latency_window.last().cloned(), Some(24));
+        let avg = average_latency(&core.metrics).expect("avg should exist");
+        // Average of 5..24 = (sum 5..24) / 20
+        let expected_sum: u32 = (5..25).sum();
+        let expected_avg = expected_sum as f32 / 20.0;
+        assert!((avg - expected_avg).abs() < 1e-6, "average mismatch: got {} expected {}", avg, expected_avg);
     }
 }

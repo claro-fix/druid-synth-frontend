@@ -1,5 +1,5 @@
 # 11 — Easel header controls & status
-Status: planned
+Status: completed
 Milestone: R1 (interaction polish)
 Owner: single-agent
 Related: PLAN.md → UI Shell; IMPLEMENTATION.md → 11
@@ -15,7 +15,7 @@ Add a compact easel header bar providing quick access to common actions and a sm
 - Visual: Use component classes (`toolbar`, `btn`, etc.) and tokens.
 
 ## Deliverables
-- New component `components/easel_header.rs` wired into canvas pane.
+- New component `components/easel_runtime_header.rs` wired into canvas pane (embeds label header + controls + status).
 - Wiring to orchestrator metrics snapshot (subscriber or polling; choose simple pull every 300ms via gloo timer with cleanup).
 - Basic spinner (CSS) during in‑flight renders.
 
@@ -25,11 +25,11 @@ Add a compact easel header bar providing quick access to common actions and a sm
 - Policy control mirrors settings and persists changes.
 
 ## Tasks
-- [ ] Create component with controls; wire callbacks.
-- [ ] Add metrics polling with cleanup on unmount; avoid memory leaks.
-- [ ] Style header using existing CSS utilities.
-- [ ] Integrate into SplitLayout with accessible labels and tab order.
-- [ ] Update IMPLEMENTATION.md with decisions (poll vs subscribe) and perf note.
+- [x] Create component with controls; wire callbacks.
+- [x] Add metrics polling with cleanup on unmount; avoid memory leaks.
+- [x] Style header using existing CSS utilities.
+- [x] Integrate into SplitLayout with accessible labels and tab order.
+- [x] Update IMPLEMENTATION.md with decisions (poll vs subscribe) and perf note.
 
 ## Tests
 - [ ] Integration (wasm): simulate a render; assert status shows nonzero latency and executed count increments.
@@ -47,6 +47,9 @@ Add a compact easel header bar providing quick access to common actions and a sm
 
 ## Notes
 - Keep status minimal; detailed overlay will come in Task 12.
+
+## Outcome
+- See `task-outcomes/11-easel-header-controls-and-status.md` for a full summary, file list, gates, and follow-ups.
 
 ## Docs impact
 - README.md: Screenshot of header with captions (optional).

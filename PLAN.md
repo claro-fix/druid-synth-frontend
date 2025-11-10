@@ -839,39 +839,13 @@ Principal Engineer
 
 ---
 
-## Legacy UI Removal Plan
+## Legacy UI – Removed (see Task 12b)
 
-Goal
-Remove all legacy toolbar/layout code and assets once the new UI (Easel/Gallery/Info + SplitLayout) reaches parity (roadmap stage R3 complete) without retaining dead branches or feature flags.
+Legacy toolbar/layout, feature gate (localStorage `ui:new`), and transitional helpers are being removed in Task 12b. To avoid doc drift, the authoritative checklist and sequencing live in:
 
-What to delete
-1. Legacy toolbar container and inline action blocks in `lib.rs` (the previous monolithic flex "toolbar" div).
-2. Old Halves Debug Box component (`components/halves_debug_box.rs`) if not already deleted and its export in `components/mod.rs`.
-3. Legacy layout CSS classes specific to toolbar density (e.g., `.toolbar` if no longer used, plus contiguous inline style helpers that only made sense for the old single-row grouping).
-4. Unused spacing utility classes that were only referenced by legacy clusters (confirm no reuse before deletion).
-5. Any persistence shim keys that exist solely for legacy view state snapshots (replace with consolidated settings keys).
-6. Documentation references describing the legacy toolbar flow (e.g., old README sections referencing the flat toolbar) — update to point to PipNav + SplitLayout.
+- `tasks/12b-remove-legacy-ui.md` – scope, assets, sequence, risks, validation.
+- `task-outcomes/12b-remove-legacy-ui.md` – final summary after completion.
 
-Safe sequencing
-1. Mark legacy blocks with `// LEGACY_REMOVE_R3` comments prior to deletion (temporary instrumentation one commit before removal for clear review).
-2. Capture a final snapshot of functional parity (render, download, zoom, activations editing) using the new UI in an outcome doc.
-3. Delete code paths and run: `cargo check --examples` + `cargo test` to ensure no dangling imports.
-4. Prune CSS: remove classes; run a grep of removed selectors to confirm zero references.
-5. Remove feature flag gate (localStorage ui:new) and fallback toggle.
-6. Update `PLAN.md` and `README.md` to strike legacy references and confirm R3 completion.
-
-Verification checklist
-- Build passes without references to `toolbar` or `HalvesDebugBox`.
-- No warnings about unused modules previously powering legacy layout.
-- Visual regression: compare a controlled parameter set in old vs new before deletion (stored render hashes matching).
-- All settings (Render Trigger Policy, debounce, show_recent_in_canvas, history_k, max_history) accessible via new SettingsPanel.
-
-Post-removal cleanup
-- Consolidate imports in `lib.rs` (remove unused use-lines).
-- Re-run Clippy to catch stale allowances.
-- Ensure tests referencing legacy IDs/ARIA labels updated to new semantic roles.
-
-Rollback note
-After deletion there is no in-repo rollback path; recovery would require git history checkout. Acceptable since parity + soak established at R3.
+This PLAN intentionally avoids duplicating operational steps.
 
 

@@ -2,7 +2,5 @@ pub mod gallery;
 pub mod easel;
 pub mod info;
 
-// Re-export (optional future convenience)
-pub use gallery::GalleryPage;
-pub use easel::EaselPage;
-pub use info::InfoPage;
+// Legacy convenience re-exports removed (Task 12b).
+// Keep modules public; import types explicitly where needed.
