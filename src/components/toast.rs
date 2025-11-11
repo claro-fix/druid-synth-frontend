@@ -48,7 +48,9 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
         let toasts = toasts.clone();
         Callback::from(move |id: u64| {
             let mut v = (*toasts).clone();
-            if let Some(pos) = v.iter().position(|t| t.id == id) { v.remove(pos); }
+            if let Some(pos) = v.iter().position(|t| t.id == id) {
+                v.remove(pos);
+            }
             toasts.set(v);
         })
     };
@@ -96,10 +98,23 @@ struct ToastQueue {
     next_id: u64,
 }
 impl ToastQueue {
-    fn add(&mut self, msg: &str) -> u64 { let id = self.next_id; self.next_id += 1; self.items.push((id, msg.to_string())); id }
-    fn dismiss(&mut self, id: u64) { if let Some(pos) = self.items.iter().position(|(i,_)| *i==id) { self.items.remove(pos); } }
-    fn clear(&mut self) { self.items.clear(); }
-    fn len(&self) -> usize { self.items.len() }
+    fn add(&mut self, msg: &str) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.items.push((id, msg.to_string()));
+        id
+    }
+    fn dismiss(&mut self, id: u64) {
+        if let Some(pos) = self.items.iter().position(|(i, _)| *i == id) {
+            self.items.remove(pos);
+        }
+    }
+    fn clear(&mut self) {
+        self.items.clear();
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
 }
 
 #[cfg(test)]
