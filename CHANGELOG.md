@@ -13,6 +13,14 @@ All notable changes to this project will be documented in this file.
  - Tooling: Configured wasm test compilation (`--no-run`) and Node runner path for CI; pinned wasm-bindgen versions for schema compatibility.
  - Frontend: Added user-configurable render trigger policy (AutoOnChange / AutoDebounced / Manual / Hybrid) with persistence and UI control.
 - Frontend: Activations grid multi-selection (Click / Ctrl+Click / Shift+Click), batch operations (Activate/Deactivate/Toggle), and lightweight undo/redo history (Ctrl+Z / Ctrl+Shift+Z) with single render trigger per batch.
+ - Frontend: Viewport interaction wiring (Task 14):
+	 - Zoom bounds [0.25, 6.0].
+	 - Ctrl+wheel smoothing factor = exp(sign*0.18*min(|delta_y|, 4.0)).
+	 - Snaps [0.5, 1.0, 2.0, 3.0] via '+'/'=' forward and '-' back.
+	 - Fit toggle via '0' or double-click; leaving fit restores pre-fit zoom.
+	 - Idle rounding: after 250 ms of inactivity, snap to nearest within 3% (not in fit mode).
+	 - Precise cursor anchoring: use bounding client rect + clientX/Y; fallback center; anchor clamped to element bounds.
+	 - Tests: unit tests for smoothing/snaps/fit; feature-gated wasm tests for keys, wheel, idle rounding, and anchor stability.
 
 ## 0.2.0 - 2025-10-13
 ### Added

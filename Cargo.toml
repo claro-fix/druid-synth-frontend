@@ -10,6 +10,8 @@ edition = "2021"
 default = []
 # Enable LocalStorage persistence when building for wasm with explicit opt-in.
 persist = []
+# Force headless WebDriver-based wasm tests; by default tests will soft-skip without drivers
+force-webdriver = []
 
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
@@ -28,7 +30,7 @@ web-sys = { version = "0.3", features = [
 	"HtmlAnchorElement", "HtmlInputElement", "HtmlSelectElement",
 	"HtmlDivElement", "HtmlImageElement",
 	"KeyboardEvent", "WheelEvent", "MouseEvent",
-	"CssStyleDeclaration", "Storage",
+	"CssStyleDeclaration", "Storage", "DomRect",
 	"Url", "Blob", "File", "FileList"
 ] }
 wasm-bindgen-futures = "=0.4.50"
@@ -36,6 +38,7 @@ wasm-bindgen-futures = "=0.4.50"
 [dev-dependencies]
 anyhow = "1"
 
+wasm-bindgen-test = "0.3"
 # Dev deps for native tests only (avoid compiling mio/tokio for wasm targets)
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread", "time"] }

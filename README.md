@@ -26,6 +26,7 @@ Key modules (frontend):
 - PNG rendering sizes (512, 700, 1400, 2100, 2800, 5600) with auto-fit option.
 - Activation grid (binary or counts), per-cell edits, mute toggles, step adjustments.
 - Pan & zoom: wheel (Ctrl+scroll), drag (Space+drag or direct if mode), keyboard nudges, double-click fit.
+	- Viewport specifics: Smooth Ctrl+wheel zoom factor = exp(sign*0.18*min(|delta_y|, 4)); snaps at [0.5, 1.0, 2.0, 3.0] via '+'/'-' keys; '0' or double-click toggles fit; idle rounding to nearest snap after 250 ms when within 3%.
 - Debounced rendering (250 ms) with request id monotonic “latest wins” semantics.
 - Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
 - Toast notifications for size limit violations (non-blocking).
@@ -52,25 +53,36 @@ Production build:
 trunk build --release --features persist
 ```
 
-## New UI Preview (SplitLayout)
-Task `01-ui-scaffolding-splitlayout` introduces a next-generation shell (30% left controls / 70% right workspace; right side split 50% top canvas row / 50% bottom history) behind a runtime flag. This allows iterative development without disrupting the legacy interface.
+## SplitLayout shell (default)
+The next‑generation SplitLayout shell is now the default UI (legacy gating removed). The layout is 30% left controls and 70% right workspace; the right side is split into a Primary Canvas Row (top) and a History Strip (bottom).
 
-Enable the preview by setting the LocalStorage key and refreshing:
-```js
-localStorage.setItem('ui:new', 'true'); // open dev tools console then refresh
+Left panels (placeholders for now) with stable test hooks:
 ```
-Disable by removing the key:
-```js
-localStorage.removeItem('ui:new');
-```
-
-When enabled you will see placeholder regions:
-```
-| Controls (Gallery/Easel/Info placeholder) |  | Primary Canvas Row |
+| Controls (Gallery / Easel / Info)         |  | Primary Canvas Row |
 |-------------------------------------------|  |--------------------|
 | (scrollable)                              |  | History Strip      |
 ```
-Navigation now uses `PipNav` (Gallery / Easel / Info) rather than temporary buttons. Future tasks will populate real panels per PLAN.md. Until milestone R3 the flag stays opt-in; please report layout or mounting issues before we flip the default.
+Navigation uses `PipNav` (Gallery / Easel / Info) and panels expose data‑testids for QA.
+
+### SettingsProvider & "Show recent in canvas" (Task 13)
+The app root wraps content in a `SettingsProvider` exposing `AppSettings`. The `show_recent_in_canvas` flag (default true) drives the SplitLayout right‑pane variant:
+- `right-pane--current-only` for single canvas
+- `right-pane--with-recent` for current + recent (visual placeholder until history tasks land)
+
+Persistence is feature‑gated:
+- With `--features persist` (wasm), the flag is stored under flat key `pfse:show_recent_in_canvas` (Task 05). A one‑time migration reads and removes legacy blob `pfse:settings:ui` if present.
+- Without `persist`, changes are session‑only.
+
+Wasm tests include a browser case that toggles the flag and verifies both the class flip and, when `persist` is enabled, the flat‑key value.
+
+Interactive browser test harness (manual):
+```bash
+NO_HEADLESS=1 cargo test -p pf-synth-preset-editor \
+	--target wasm32-unknown-unknown \
+	--features force-webdriver \
+	-- --nocapture
+```
+This serves a local page; open it in your browser to run the wasm tests. Without `--features force-webdriver` the DOM/browser tests are compiled out by design.
 
 ## Design Tokens
 The app now ships a tokens file `style/design_tokens.css` that defines CSS variables under `.theme-dark` and `.theme-light` for colors, spacing, radii, and fonts. The default page sets `class="theme-dark"` on `<body>`. To preview the light theme, toggle the class at runtime (e.g., via dev tools) or adjust the HTML. `style.css` should reference variables (e.g., `var(--pfse-surface-primary)`) instead of hard-coded values going forward.

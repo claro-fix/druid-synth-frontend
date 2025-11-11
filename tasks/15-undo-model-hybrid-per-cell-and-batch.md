@@ -3,7 +3,7 @@ Status: planned
 Milestone: R1 (editing ergonomics)
 Owner: single-agent
 Related: Frontend spec → Activation Panel Undo; IMPLEMENTATION.md → Task 10 notes
-Depends on: activations grid, selection model, render orchestrator (single render per batch)
+Depends on: activations grid (SplitLayout Easel panel), selection model, render orchestrator (single render per batch)
 
 ## Purpose
 Unify the spec’s per-cell 16-depth undo with multi-select batch operations by adopting a conventional, low-surprise hybrid model and conventional shortcuts.

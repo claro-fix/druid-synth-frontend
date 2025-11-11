@@ -3,13 +3,13 @@ Status: planned
 Milestone: R1 (history & comparison)
 Owner: single-agent
 Related: PLAN.md → Primary Canvas Row & History strip; settings (history_k, show_recent_in_canvas)
-Depends on: SplitLayout (Task 13), orchestrator, snapshot/save pipeline
+Depends on: SplitLayout (Task 13), orchestrator, snapshot/save pipeline, SettingsProvider (history_k, show_recent_in_canvas)
 
 ## Purpose
 Implement the right-side experience: side-by-side Current/Previous when enabled, plus a thumbnail strip of recent snapshots with deterministic eviction and windowing.
 
 ## Scope
-- Primary Canvas Row:
+- Primary Canvas Row (SplitLayout right pane):
   - When `show_recent_in_canvas=true`: show Current and Previous side-by-side at equal size.
   - When false: show only Current; History strip shows K thumbnails; when true: show K-1 (PLAN).
 - History strip:

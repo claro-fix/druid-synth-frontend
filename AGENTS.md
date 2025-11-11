@@ -39,7 +39,8 @@ Workflow
 3. Implementation: Keep changes small and testable. Extract pure helpers early.
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
 5. Completion: Add summary under `outcomes/` describing what changed and rationale.
- 6. New UI gating: Until milestone R3, the SplitLayout shell is behind runtime flag `localStorage['ui:new']='true'`. Do not remove legacy code paths before task `31-remove-legacy-ui`.
+6. New UI gating: Until milestone R3, the SplitLayout shell is behind runtime flag `localStorage['ui:new']='true'`. Do not remove legacy code paths before task `31-remove-legacy-ui`.
+7. Settings context: `SettingsProvider` supplies UI settings (currently `show_recent_in_canvas`). Under feature `persist`, value is stored at flat key `pfse:show_recent_in_canvas` (legacy blob `pfse:settings:ui` read once for migration).
 
 Render orchestration contract
 -----------------------------
@@ -47,6 +48,15 @@ Render orchestration contract
 - Retry attempts: Up to 2 with exponential backoff (500, 1000 ms...).
 - Latest wins: Monotonic request id; stale responses ignored.
 - Image decode: Must attempt decode before swapping object URL to UI state.
+
+Viewport interaction contract (editor canvas)
+--------------------------------------------
+- Zoom bounds: [0.25, 6.0].
+- Ctrl + mouse wheel: Smooth zoom using factor = exp(sign*0.18*min(|delta_y|, 4.0)); negative delta zooms in (>1), positive zooms out (<1).
+- Snaps: Default [0.5, 1.0, 2.0, 3.0]; keyboard '+'/'=' jumps to next, '-' to previous.
+- Fit toggle: '0' or double-click toggles fit mode; leaving fit restores pre-fit zoom.
+- Idle rounding: After 250 ms of no input and when not in fit mode, if zoom is within 3% of a snap, round to that snap.
+- Test hooks: The canvas exposes data-center-x, data-center-y, data-zoom attributes for wasm tests.
 
 Pan/zoom contract
 -----------------
@@ -94,6 +104,7 @@ Checklist before finishing a task
 - [ ] Docs updated (README or AGENTS if workflow change).
 - [ ] Task file updated with remaining Next or outcome file created.
 - [ ] No leaked object URLs / memory growth hotspots.
+ - [ ] If settings touched: verify flat key persistence (`pfse:*`) and migration shim intact.
 
 Appendix: Key file map
 ----------------------

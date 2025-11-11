@@ -41,7 +41,7 @@ impl ViewConfig {
         snaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
         snaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         if snaps.is_empty() {
-            snaps = vec![0.5, 1.0, 2.0, 3.0];
+            snaps = vec![0.5, 1.0, 2.0, 3.0]; // default baseline snaps
         }
         Self { snaps, fit_mode: false, pre_fit_zoom: 1.0 }
     }
@@ -157,6 +157,14 @@ pub fn apply_zoom(
     clamp(zoomed, min_zoom, max_zoom, content_w, content_h)
 }
 
+/// Compute a smooth zoom factor from a wheel delta using exp(sign*0.18*min(|delta|,4)).
+/// Positive delta zooms out (<1.0), negative delta zooms in (>1.0).
+pub fn wheel_smoothing_factor(delta_y: f64) -> f64 {
+    let mag = delta_y.abs().min(4.0);
+    let base = (0.18 * mag).exp();
+    if delta_y < 0.0 { base } else { 1.0 / base }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,10 +193,10 @@ mod tests {
     }
 
     #[test]
-    fn clamp_limits_zoom_and_center() {
+    fn clamp_limits_zoom_and_center_new_bounds() {
         let state = ViewState::new(1500.0, -500.0, 0.001);
-        let clamped = clamp(state, 0.5, 4.0, 1000.0, 1000.0);
-        assert!(clamped.zoom >= 0.5 && clamped.zoom <= 4.0);
+        let clamped = clamp(state, 0.25, 6.0, 1000.0, 1000.0);
+        assert!(clamped.zoom >= 0.25 && clamped.zoom <= 6.0);
         // Center should be clamped within extended bounds (-500..1500 acceptable), but not beyond extremes.
         assert!(clamped.center_x >= -500.0 && clamped.center_x <= 1500.0);
         assert!(clamped.center_y >= -500.0 && clamped.center_y <= 1500.0);
@@ -220,5 +228,22 @@ mod tests {
         // Ensure zoom_at with anchor still behaves after restoration
         let s2 = zoom_at(vb, s, 750.0, 500.0, 1.1);
         assert!(s2.center_x < s.center_x);
+    }
+
+    #[test]
+    fn wheel_smoothing_samples() {
+        // Small deltas
+        let f1 = wheel_smoothing_factor(-1.0);
+        let f2 = wheel_smoothing_factor(1.0);
+        assert!(f1 > 1.0 && f2 < 1.0);
+        // Large deltas clamp at 4.0 magnitude
+        let fin = wheel_smoothing_factor(-10.0);
+        let fout = wheel_smoothing_factor(10.0);
+        // Symmetry around 1.0 (inverse relationship)
+        assert!((fin * fout - 1.0).abs() < 1e-9);
+        // Deterministic exact for magnitude 4.0
+    let expected = (0.18_f64 * 4.0_f64).exp();
+        assert!((fin - expected).abs() < 1e-12);
+        assert!((fout - 1.0/expected).abs() < 1e-12);
     }
 }

@@ -2,7 +2,7 @@
 //! Task 07 implementation scaffold; integrates with existing request code paths while keeping
 //! state transitions pure for testability. This starts as an internal module; later tasks will
 //! expose metrics UI.
-use yew::{Callback, UseStateHandle};
+use yew::UseStateHandle;
 use web_sys::{Blob, Url, HtmlImageElement};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
@@ -164,6 +164,7 @@ pub trait Clock: 'static {
     fn timeout(&self, ms: u32, f: impl FnOnce() + 'static);
 }
 
+#[allow(dead_code)] // TODO(Task: render-metrics-overlay) remove if metrics refactor eliminates direct RealClock usage
 struct RealClock;
 impl Clock for RealClock {
     fn now_ms(&self) -> u64 {
@@ -244,7 +245,7 @@ impl<C: Clock> RenderOrchestrator<C> {
 
     pub fn request(&mut self, trigger: RenderTrigger) {
         // Build effective hash now (allows skip decision if identical and idle).
-        let preset_val = (*self.preset).clone();
+    let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
@@ -287,7 +288,6 @@ impl<C: Clock> RenderOrchestrator<C> {
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-        let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();

@@ -3,7 +3,7 @@ Status: planned
 Milestone: R1 (performance & a11y)
 Owner: single-agent
 Related: Frontend spec → Performance & Accessibility
-Depends on: activations grid component, selection/focus model, filters (Task 16)
+Depends on: activations grid component in SplitLayout, selection/focus model, filters (Task 16)
 
 ## Purpose
 Achieve smooth scrolling and large-dataset responsiveness while preserving keyboard navigation and ARIA semantics.

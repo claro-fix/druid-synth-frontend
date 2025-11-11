@@ -2,7 +2,7 @@
 Status: planned
 Milestone: R1 (render orchestration)
 Owner: single-agent
-Related: PLAN.md → Settings (Render Trigger Policy); render_orchestrator.rs
+Related: PLAN.md → Settings (Render Trigger Policy); render_orchestrator.rs; metrics overlay (Task 12)
 Depends on: existing orchestrator core, debounce setting persistence
 
 ## Purpose
@@ -17,7 +17,7 @@ Implement and test the Hybrid trigger policy for a balanced, responsive UX under
   - Other(String) → treat as SettingsChanged unless overridden later.
 - Max-wait default = 2 × debounce (clamped: min 400ms, max 3000ms).
 - Integrate metrics increments: executed, skipped_hash_match, dropped_stale, last_trigger_kind.
-- Expose metrics snapshot for future overlay (Task 12 pending; here we just ensure data correctness).
+- Ensure metrics counters remain correct with existing overlay (Task 12). Context/provider migration (Task 12c) is future work; tests assert snapshot values only.
 
 ## Deliverables
 - Completed `should_trigger` Hybrid branch & supporting orchestrator logic paths.

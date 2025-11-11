@@ -55,5 +55,29 @@
   box-shadow: 0 6px 18px rgba(0,0,0,0.3);
   z-index: 20;
 }
+
+/* SplitLayout variant classes (Task 13) */
+.splitlayout-right.right-pane--current-only .splitlayout-right-bottom {
+  display: block;
+}
+.splitlayout-right.right-pane--with-recent .splitlayout-right-bottom {
+  display: block; /* Placeholder: future spacing tweaks here */
+}
+.splitlayout-variant-toggle {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+}
+.splitlayout-variant-toggle button {
+  background: #222;
+  color: #fff;
+  border: 1px solid #444;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.splitlayout-variant-toggle button:hover {
+  background: #333;
+}
 .metrics-overlay .row { display: flex; gap: var(--pfse-spacing-2); align-items: baseline; }
 .metrics-overlay .row strong { min-width: 140px; font-weight: 600; color: var(--pfse-text-muted); }

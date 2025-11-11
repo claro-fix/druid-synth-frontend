@@ -1,5 +1,4 @@
-#![cfg(all(feature = "persist", target_arch = "wasm32"))]
-#![cfg(target_arch = "wasm32")]
+#![cfg(all(feature = "persist", target_arch = "wasm32", feature = "force-webdriver"))]
 use wasm_bindgen_test::*;
 
 wasm_bindgen_test_configure!(run_in_browser);

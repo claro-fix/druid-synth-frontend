@@ -7,6 +7,7 @@ pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 mod view;
+mod settings;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -31,7 +32,8 @@ pub(crate) fn log(msg: &str) {
 
 // Tiny LRU cache for object URLs (revokes on eviction under wasm)
 type CacheKeyT = (String, u32, bool);
-pub(crate) struct LruCache {
+// Public because RenderOrchestrator::new accepts an Rc<RefCell<LruCache>>; adjust when API stabilizes.
+pub struct LruCache {
     cap: usize,
     map: HashMap<CacheKeyT, String>,
     order: VecDeque<CacheKeyT>, // front = LRU, back = MRU
@@ -74,10 +76,10 @@ impl LruCache {
             // enforce capacity with eviction
             if self.order.len() > self.cap {
                 if let Some(lru_key) = self.order.pop_front() {
-                    if let Some(url) = self.map.remove(&lru_key) {
+                    if let Some(_url) = self.map.remove(&lru_key) {
                         #[cfg(target_arch = "wasm32")]
                         {
-                            let _ = web_sys::Url::revoke_object_url(&url);
+                            let _ = web_sys::Url::revoke_object_url(&_url);
                         }
                     }
                 }
@@ -92,13 +94,17 @@ use yew::prelude::*;
 fn app() -> Html {
     // Legacy UI removed (Task 12b). Single shell mount.
     use crate::components::split_layout::SplitLayout;
-    html! { <SplitLayout /> }
+    html! { <crate::settings::SettingsProvider><SplitLayout /></crate::settings::SettingsProvider> }
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn run_app() {
     yew::Renderer::<App>::new().render();
 }
+
+// Minimal re-exports for integration tests (keeps internal module boundaries while exposing components).
+pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
+pub use crate::settings::SettingsProvider as PublicSettingsProvider;
 /* LEGACY REMNANT (commented out)
 mod api;
 mod components;

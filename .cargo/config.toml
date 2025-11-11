@@ -13,4 +13,4 @@ codegen-units = 2
 debug = 1
 
 [target.wasm32-unknown-unknown]
-runner = "wasm-bindgen-test-runner --node"
+runner = "wasm-bindgen-test-runner"

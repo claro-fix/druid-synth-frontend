@@ -3,13 +3,13 @@ Status: planned
 Milestone: R1 (editing ergonomics)
 Owner: single-agent
 Related: Frontend spec → Activation Coefficient Panel; PLAN.md resolution/mute rules
-Depends on: selection model, undo hybrid (Task 15), render orchestrator
+Depends on: selection model, undo hybrid (Task 15), render orchestrator, SplitLayout Easel panel
 
 ## Purpose
 Provide conventional filtering (value range, prime index/magnitude) and binary/counts mode switching with clear destructive transform semantics and selection coherence.
 
 ## Scope
-- Filters: `value_min`, `value_max`, `prime_min`, `prime_max` (inclusive). Apply to visibility only; hidden cells removed from selection automatically.
+- Filters: `value_min`, `value_max`, `prime_min`, `prime_max` (inclusive). Apply to visibility only; hidden cells removed from selection automatically (SplitLayout panel updates selection deterministically).
 - “Select All” applies to visible cells only.
 - Binary mode: space toggles 0↔1; counts mode: Enter edits numeric value (>=0). Shift+Click zero works in both.
 - Counts→Binary transform: non-zero→1, zero→0 (destructive); toast with Undo action.

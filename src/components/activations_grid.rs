@@ -148,7 +148,7 @@ fn derive_state(val: f32, muted: bool) -> CellState {
 }
 
 // Selection helpers kept pure for unit tests
-fn expand_selection(current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
+fn expand_selection(_current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
     let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
     (a..=b).collect()
 }
@@ -498,6 +498,7 @@ pub fn activations_grid(props: &Props) -> Html {
 }
 
 #[cfg(test)]
+#[allow(unnameable_test_items)] // TODO(Task: activations-presets-evolution) move tests to dedicated file
 mod tests {
     use super::*;
 

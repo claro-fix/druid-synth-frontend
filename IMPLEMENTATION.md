@@ -1,3 +1,12 @@
+## Task 14 interaction details
+
+- Bounds: zoom ∈ [0.25, 6.0].
+- Wheel smoothing: factor = exp(sign*0.18*min(|delta_y|, 4.0)); negative delta zooms in (>1), positive zooms out (<1).
+- Snaps: default [0.5, 1.0, 2.0, 3.0]; '+'/'=' to next, '-' to previous.
+- Fit toggle: '0' or double-click toggles fit; leaving fit restores `pre_fit_zoom`.
+- Idle rounding: after 250 ms without input, if not in fit mode and within 3% of a snap, round to that snap.
+- Precise anchoring: on Ctrl+wheel, compute anchor using `Element.getBoundingClientRect()` and `clientX/clientY`; clamp anchor to element bounds; fallback to center if geometry unavailable.
+
 # PF Synth Preset Editor — Implementation Guide
 
 This guide maps PLAN.md into concrete, sequential branches for a single developer. Each branch has:

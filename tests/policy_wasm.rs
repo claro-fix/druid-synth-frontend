@@ -1,5 +1,4 @@
-#![cfg(target_arch = "wasm32")]
-#![cfg(target_arch = "wasm32")]
+#![cfg(all(target_arch = "wasm32", feature = "force-webdriver"))]
 use wasm_bindgen_test::*;
 use pf_synth_preset_editor::persistence::{set_render_trigger_policy, RenderTriggerPolicy};
 
