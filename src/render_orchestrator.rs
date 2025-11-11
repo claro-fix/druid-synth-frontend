@@ -245,7 +245,7 @@ impl<C: Clock> RenderOrchestrator<C> {
 
     pub fn request(&mut self, trigger: RenderTrigger) {
         // Build effective hash now (allows skip decision if identical and idle).
-    let preset_val = (*self.preset).clone();
+        let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();

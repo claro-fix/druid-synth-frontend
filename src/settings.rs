@@ -14,7 +14,9 @@ pub struct AppSettings {
 }
 
 impl Default for AppSettings {
-    fn default() -> Self { Self { show_recent_in_canvas: true, version: 1 } }
+    fn default() -> Self {
+        Self { show_recent_in_canvas: true, version: 1 }
+    }
 }
 
 fn load_settings() -> AppSettings {

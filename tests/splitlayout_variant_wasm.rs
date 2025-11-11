@@ -20,10 +20,7 @@ fn splitlayout_regions_present() {
     yew::Renderer::<TestApp>::new().render();
 
     let doc = window().unwrap().document().unwrap();
-    let root = doc
-        .query_selector("[data-testid=\"splitlayout-root\"]")
-        .unwrap()
-        .expect("splitlayout-root present");
+    let root = doc.query_selector("[data-testid=\"splitlayout-root\"]").unwrap().expect("splitlayout-root present");
     assert!(root.has_attribute("data-testid"));
 
     // Default panel is Gallery; also ensure workspace regions exist
@@ -38,28 +35,19 @@ async fn splitlayout_variant_toggle_and_persist() {
     let doc = window().unwrap().document().unwrap();
 
     // Capture initial state without assuming a default; then toggle and verify flip.
-    let right = doc
-        .query_selector(".splitlayout-right")
-        .unwrap()
-        .expect("right pane present");
+    let right = doc.query_selector(".splitlayout-right").unwrap().expect("right pane present");
     let class_attr_before = right.get_attribute("class").unwrap_or_default();
     let before_with_recent = class_attr_before.contains("right-pane--with-recent");
 
     // Click the toggle button
-    let toggle = doc
-        .query_selector("[data-testid=\"toggle-recent\"]")
-        .unwrap()
-        .expect("toggle present");
+    let toggle = doc.query_selector("[data-testid=\"toggle-recent\"]").unwrap().expect("toggle present");
     let toggle_el: HtmlElement = toggle.dyn_into().unwrap();
     toggle_el.click();
 
     // Allow effects to run
     TimeoutFuture::new(10).await;
 
-    let right_after = doc
-        .query_selector(".splitlayout-right")
-        .unwrap()
-        .expect("right pane still present");
+    let right_after = doc.query_selector(".splitlayout-right").unwrap().expect("right pane still present");
     let classes_after = right_after.get_attribute("class").unwrap_or_default();
     let after_with_recent = classes_after.contains("right-pane--with-recent");
     // Ensure the variant flipped state

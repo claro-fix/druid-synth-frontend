@@ -6,8 +6,8 @@ mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
-mod view;
 mod settings;
+mod view;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;

@@ -162,7 +162,11 @@ pub fn apply_zoom(
 pub fn wheel_smoothing_factor(delta_y: f64) -> f64 {
     let mag = delta_y.abs().min(4.0);
     let base = (0.18 * mag).exp();
-    if delta_y < 0.0 { base } else { 1.0 / base }
+    if delta_y < 0.0 {
+        base
+    } else {
+        1.0 / base
+    }
 }
 
 #[cfg(test)]
@@ -242,8 +246,8 @@ mod tests {
         // Symmetry around 1.0 (inverse relationship)
         assert!((fin * fout - 1.0).abs() < 1e-9);
         // Deterministic exact for magnitude 4.0
-    let expected = (0.18_f64 * 4.0_f64).exp();
+        let expected = (0.18_f64 * 4.0_f64).exp();
         assert!((fin - expected).abs() < 1e-12);
-        assert!((fout - 1.0/expected).abs() < 1e-12);
+        assert!((fout - 1.0 / expected).abs() < 1e-12);
     }
 }

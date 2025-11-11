@@ -45,9 +45,8 @@ pub fn split_layout() -> Html {
         PageKind::Info => html! { <div class="panel" data-testid="panel-info">{"Info (placeholder)"}</div> },
     };
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
-    let variant_class = if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
-        "right-pane--with-recent"
-    } else { "right-pane--current-only" };
+    let variant_class =
+        if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) { "right-pane--with-recent" } else { "right-pane--current-only" };
     // Temporary toggle for Task 13 variant control
     let toggle_recent = {
         let app_settings = app_settings.clone();
@@ -74,7 +73,9 @@ pub fn split_layout() -> Html {
             if let Some(el) = canvas_ref.cast::<web_sys::HtmlElement>() {
                 let w = el.client_width() as f64;
                 let h = el.client_height() as f64;
-                if w > 0.0 && h > 0.0 { view_box.set(crate::view::ViewBox::new(w, h)); }
+                if w > 0.0 && h > 0.0 {
+                    view_box.set(crate::view::ViewBox::new(w, h));
+                }
             }
             || ()
         });
@@ -103,7 +104,9 @@ pub fn split_layout() -> Html {
         let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |_: ()| {
             // cancel existing
-            if let Some(t) = idle_round_timer.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = idle_round_timer.borrow_mut().take() {
+                t.cancel();
+            }
             let view_state2 = view_state.clone();
             let view_box2 = view_box_s.clone();
             let view_cfg2 = view_cfg_s.clone();
@@ -117,9 +120,7 @@ pub fn split_layout() -> Html {
                 if ((nearest - s.zoom).abs() / nearest) <= tol && !view_cfg2.fit_mode {
                     // round to nearest around center
                     let vb = *view_box2;
-                    let centered = crate::view::apply_zoom(
-                        vb, s, nearest, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0,
-                    );
+                    let centered = crate::view::apply_zoom(vb, s, nearest, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
                     view_state2.set(centered);
                     update_canvas_data_attrs2.emit(());
                 }
@@ -135,16 +136,15 @@ pub fn split_layout() -> Html {
         let schedule_idle_round = schedule_idle_round.clone();
         let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |e: WheelEvent| {
-            if !e.ctrl_key() { return; }
+            if !e.ctrl_key() {
+                return;
+            }
             e.prevent_default();
             let vb = *view_box;
             let s = *view_state;
             let factor = crate::view::wheel_smoothing_factor(e.delta_y());
             // Compute precise anchor using element bounding rect; fallback to center if unavailable.
-            let (ax, ay) = if let Some(target) = e
-                .current_target()
-                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-            {
+            let (ax, ay) = if let Some(target) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
                 let rect = target.get_bounding_client_rect();
                 let x = e.client_x() as f64 - rect.x();
                 let y = e.client_y() as f64 - rect.y();
