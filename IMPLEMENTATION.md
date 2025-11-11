@@ -15,8 +15,9 @@ Goals
 
 Data structures
 - Per-cell history: `CellHistory { undo: Vec<f32>, redo: Vec<f32> }` with CAP=16. Push on value commit (blur), increment/decrement, and clear.
-- Batch history: `BatchDiff { indices: Vec<usize>, prev_values: Vec<f32>, to_value: f32 }` pushed for Activate/Deactivate/Toggle; cap=64 (drop oldest).
-	- Toggle uses `to_value.is_nan()` sentinel; redo flips current values; undo restores `prev_values`.
+- Batch history: `BatchDiff { indices: Vec<usize>, prev_values: Vec<f32>, change: BatchChange }` with cap=64 (drop oldest).
+	- `BatchChange` enum: `Set(f32)`, `Toggle`, `Scale(f32)`, `Add(f32)`, `Clamp{min,max}`, `ToBinary`.
+	- Redo re-applies `change` via `apply_change`; undo restores `prev_values` and records redo baseline.
 
 Routing & shortcuts
 - Ctrl/Cmd+Z: If last change was Batch → batch undo; otherwise if selection size = 1 → per-cell undo; else → batch undo.
@@ -25,6 +26,9 @@ Routing & shortcuts
 
 Render orchestration
 - Batch operations emit exactly one refresh event; per-cell edits also emit a refresh but remain coalesced by debouncer.
+
+Toasts & a11y
+- Destructive `ToBinary` action shows a one-line toast with aria-live="polite" and an Undo button that triggers batch undo; dismiss button provided.
 
 Tests
 - Unit tests cover: selection helpers, batch apply/undo/redo (including toggle), mixed multi-batch sequences, per-cell history push/undo/redo and cap eviction.

@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 	 - Tests: unit tests for smoothing/snaps/fit; feature-gated wasm tests for keys, wheel, idle rounding, and anchor stability.
 
 - Frontend: Activations grid hybrid undo model (Task 15): per-cell circular history (depth 16), batch stack cap (64), shortcut routing (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y), and unit tests for history behavior and batch semantics.
+ - Frontend: Batch history refactor to enum (`Set/Toggle/Scale/Add/Clamp/ToBinary`) with pure `apply_change` helper; Counts→Binary adds a toast with Undo.
 
 ## 0.2.0 - 2025-10-13
 ### Added

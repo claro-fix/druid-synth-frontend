@@ -11,7 +11,7 @@ mod view;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
-pub use crate::components::activations_grid::{apply_batch_values, BatchOp};
+pub use crate::components::activations_grid::{apply_change, BatchChange};
 
 // Minimal utilities required by orchestrator and components
 use std::collections::{HashMap, VecDeque};

@@ -1,5 +1,5 @@
 # 15 — Undo model: hybrid per-cell + batch
-Status: in-progress (core model implemented; toasts + wasm tests pending)
+Status: in-progress (enum refactor + toast implemented; wasm tests pending)
 Milestone: R1 (editing ergonomics)
 Owner: single-agent
 Related: Frontend spec → Activation Panel Undo; IMPLEMENTATION.md → Task 10 notes
@@ -32,7 +32,7 @@ Unify the spec’s per-cell 16-depth undo with multi-select batch operations by 
 - [x] Integrate with orchestrator: still one render per batch; per-cell undo follows policy/debounce.
 - [x] Add tests: focused vs multi-select precedence; redo; history cap behavior (unit level).
 - [ ] Add wasm integration tests asserting shortcut routing and single render per batch via orchestrator metrics.
-- [ ] Add toasts for destructive transforms (Counts→Binary) with Undo action.
+- [x] Add toasts for destructive transforms (Counts→Binary) with Undo action.
 
 ## Tests
 - [x] Unit: per-cell push/pop; cap eviction; integrity when mixing with batches.
