@@ -94,7 +94,7 @@ use yew::prelude::*;
 fn app() -> Html {
     // Legacy UI removed (Task 12b). Single shell mount.
     use crate::components::split_layout::SplitLayout;
-    html! { <crate::settings::SettingsProvider><SplitLayout /></crate::settings::SettingsProvider> }
+    html! { <crate::settings::SettingsProvider><crate::components::toast::ToastHost><SplitLayout /></crate::components::toast::ToastHost></crate::settings::SettingsProvider> }
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(start)]

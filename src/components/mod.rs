@@ -6,3 +6,4 @@ pub mod pip_nav;
 pub mod render_metrics_overlay;
 pub mod render_policy_control;
 pub mod split_layout;
+pub mod toast;

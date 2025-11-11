@@ -63,26 +63,41 @@ impl CellHistory {
         self.undo.push(prev);
         self.redo.clear();
     }
-    fn can_undo(&self) -> bool { !self.undo.is_empty() }
-    fn can_redo(&self) -> bool { !self.redo.is_empty() }
+    fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
     fn undo(&mut self, current: f32) -> Option<f32> {
         if let Some(prev) = self.undo.pop() {
-            if self.redo.len() >= Self::CAP { self.redo.remove(0); }
+            if self.redo.len() >= Self::CAP {
+                self.redo.remove(0);
+            }
             self.redo.push(current);
             Some(prev)
-        } else { None }
+        } else {
+            None
+        }
     }
     fn redo(&mut self, current: f32) -> Option<f32> {
         if let Some(next) = self.redo.pop() {
-            if self.undo.len() >= Self::CAP { self.undo.remove(0); }
+            if self.undo.len() >= Self::CAP {
+                self.undo.remove(0);
+            }
             self.undo.push(current);
             Some(next)
-        } else { None }
+        } else {
+            None
+        }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum ChangeKind { Batch, PerCell(usize) }
+enum ChangeKind {
+    Batch,
+    PerCell(usize),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BatchChange {
@@ -172,10 +187,8 @@ pub fn activations_grid(props: &Props) -> Html {
     let redo_stack = use_state(|| Vec::<BatchDiff>::new());
     let last_change = use_state(|| None::<ChangeKind>);
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
-    // Minimal toast state for destructive actions
-    #[derive(Clone, PartialEq)]
-    struct Toast { message: String, action_label: Option<&'static str> }
-    let toast = use_state(|| None::<Toast>);
+    // Access global toast API (if host mounted)
+    let toast_api = use_context::<crate::components::toast::ToastApi>();
 
     // Batch operations
     let apply_batch = {
@@ -212,7 +225,9 @@ pub fn activations_grid(props: &Props) -> Html {
             // Push undo entry; clear redo
             let mut u = (*undo_stack).clone();
             u.push(BatchDiff { indices: indices.clone(), prev_values: prev, change: change.clone() });
-            if u.len() > 64 { u.remove(0); }
+            if u.len() > 64 {
+                u.remove(0);
+            }
             undo_stack.set(u);
             redo_stack.set(Vec::new());
             last_change.set(Some(ChangeKind::Batch));
@@ -362,8 +377,11 @@ pub fn activations_grid(props: &Props) -> Html {
                     match last {
                         Some(ChangeKind::Batch) => do_batch_undo.emit(()),
                         _ => {
-                            if sel_vec.len() == 1 { do_cell_undo(sel_vec[0]); }
-                            else { do_batch_undo.emit(()); }
+                            if sel_vec.len() == 1 {
+                                do_cell_undo(sel_vec[0]);
+                            } else {
+                                do_batch_undo.emit(());
+                            }
                         }
                     }
                 }
@@ -374,8 +392,11 @@ pub fn activations_grid(props: &Props) -> Html {
                     match last {
                         Some(ChangeKind::Batch) => do_batch_redo.emit(()),
                         _ => {
-                            if sel_vec.len() == 1 { do_cell_redo(sel_vec[0]); }
-                            else { do_batch_redo.emit(()); }
+                            if sel_vec.len() == 1 {
+                                do_cell_redo(sel_vec[0]);
+                            } else {
+                                do_batch_redo.emit(());
+                            }
                         }
                     }
                 }
@@ -386,8 +407,11 @@ pub fn activations_grid(props: &Props) -> Html {
                     match last {
                         Some(ChangeKind::Batch) => do_batch_redo.emit(()),
                         _ => {
-                            if sel_vec.len() == 1 { do_cell_redo(sel_vec[0]); }
-                            else { do_batch_redo.emit(()); }
+                            if sel_vec.len() == 1 {
+                                do_cell_redo(sel_vec[0]);
+                            } else {
+                                do_batch_redo.emit(());
+                            }
                         }
                     }
                 }
@@ -527,12 +551,18 @@ pub fn activations_grid(props: &Props) -> Html {
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("toggle")) }}>{"Toggle"}</button>
             <button class="btn btn--ghost" onclick={{
                 let apply_batch = apply_batch.clone();
-                let toast = toast.clone();
+                let toast_api = toast_api.clone();
+                let undo_cb_for_action = do_batch_undo.clone();
                 Callback::from(move |_| {
                     apply_batch.emit("to_binary");
-                    // show toast with Undo action
-                    toast.set(Some(Toast { message: "Converted counts to binary (original counts lost)".to_string(), action_label: Some("Undo") }));
-                    // Note: clicking Undo below will call do_batch_undo
+                    if let Some(api) = toast_api.clone() {
+                        let inner_undo = undo_cb_for_action.clone();
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: "Converted counts to binary (original counts lost)".to_string(),
+                            action_label: Some("Undo"),
+                            on_action: Some(Callback::from(move |_| inner_undo.emit(()))),
+                        });
+                    }
                 })
             }}>{"Counts→Binary"}</button>
             <span style="flex:1"></span>
@@ -554,25 +584,7 @@ pub fn activations_grid(props: &Props) -> Html {
     html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
             {toolbar}
-            {
-                if let Some(t) = &*toast {
-                    let toast_state = toast.clone();
-                    let undo_cb = do_batch_undo.clone();
-                    html!{
-                        <div role="status" aria-live="polite" class="toast" style="margin: 6px 0; padding: 8px; border: 1px solid #334; background: #112; color: #cde; display:flex; gap:8px; align-items:center;">
-                            <span>{ t.message.clone() }</span>
-                            {
-                                if let Some(label) = t.action_label {
-                                    let toast_state2 = toast_state.clone();
-                                    html!{ <button class="btn btn--ghost" onclick={Callback::from(move |_| { undo_cb.emit(()); toast_state2.set(None); })}>{ label }</button> }
-                                } else { html!{} }
-                            }
-                            <span style="flex:1"></span>
-                            <button class="btn btn--ghost" aria-label="Dismiss" onclick={{ let toast_state = toast.clone(); Callback::from(move |_| toast_state.set(None)) }}>{"×"}</button>
-                        </div>
-                    }
-                } else { html!{} }
-            }
+            { html!{} }
             <div role="grid" style={grid_css}>{ for cells }</div>
         </div>
     }
@@ -631,8 +643,12 @@ mod tests {
         // Undo 1 (Batch 3)
         if let Some(diff) = undo.pop() {
             let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { next_prev.push(vals[i]); }
-            for (k, &i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            for &i in &diff.indices {
+                next_prev.push(vals[i]);
+            }
+            for (k, &i) in diff.indices.iter().enumerate() {
+                vals[i] = diff.prev_values[k];
+            }
             redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, change: diff.change });
         }
         assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
@@ -640,8 +656,12 @@ mod tests {
         // Undo 2 (Batch 2 – toggle revert)
         if let Some(diff) = undo.pop() {
             let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { next_prev.push(vals[i]); }
-            for (k, &i) in diff.indices.iter().enumerate() { vals[i] = diff.prev_values[k]; }
+            for &i in &diff.indices {
+                next_prev.push(vals[i]);
+            }
+            for (k, &i) in diff.indices.iter().enumerate() {
+                vals[i] = diff.prev_values[k];
+            }
             redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, change: diff.change });
         }
         assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
@@ -649,7 +669,9 @@ mod tests {
         // Redo 1 (reapply Batch 2 toggle)
         if let Some(diff) = redo.pop() {
             let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { prev_now.push(vals[i]); }
+            for &i in &diff.indices {
+                prev_now.push(vals[i]);
+            }
             let _ = apply_change(&mut vals, &diff.indices, &diff.change);
             undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, change: diff.change });
         }
@@ -658,7 +680,9 @@ mod tests {
         // Redo 2 (reapply Batch 3 deactivate)
         if let Some(diff) = redo.pop() {
             let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices { prev_now.push(vals[i]); }
+            for &i in &diff.indices {
+                prev_now.push(vals[i]);
+            }
             let _ = apply_change(&mut vals, &diff.indices, &diff.change);
             undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, change: diff.change });
         }
@@ -759,7 +783,9 @@ mod tests {
     #[test]
     fn cell_history_push_and_undo_redo_cycle() {
         let mut h = CellHistory::default();
-        for i in 0..5 { h.push(i as f32); }
+        for i in 0..5 {
+            h.push(i as f32);
+        }
         assert_eq!(h.undo.len(), 5);
         // Undo returns last (4)
         let r = h.undo(99.0).unwrap();
@@ -772,7 +798,9 @@ mod tests {
     #[test]
     fn cell_history_cap_eviction() {
         let mut h = CellHistory::default();
-        for i in 0..CellHistory::CAP + 5 { h.push(i as f32); }
+        for i in 0..CellHistory::CAP + 5 {
+            h.push(i as f32);
+        }
         assert_eq!(h.undo.len(), CellHistory::CAP);
         // Oldest should be 5.0 after eviction of first 5
         assert_eq!(h.undo[0], 5.0);

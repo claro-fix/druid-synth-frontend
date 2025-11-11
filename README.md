@@ -32,6 +32,7 @@ Key modules (frontend):
 - Debounced rendering (250 ms) with request id monotonic “latest wins” semantics.
 - Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
 - Toast notifications for size limit violations (non-blocking).
+ - Toast notifications via `ToastHost` provider (aria-live=polite). Global API `ToastApi` for components to add messages with optional action buttons.
 - Optional persistence (`--features persist`) for view state & activation edits.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 

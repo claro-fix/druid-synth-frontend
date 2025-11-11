@@ -30,6 +30,10 @@ Render orchestration
 Toasts & a11y
 - Destructive `ToBinary` action shows a one-line toast with aria-live="polite" and an Undo button that triggers batch undo; dismiss button provided.
 
+Toast infrastructure
+- `components/toast.rs` defines `ToastHost` (provider + renderer), a `ToastApi` context with `add`, `dismiss`, `clear`, and `ToastRequest` to describe messages and optional action callbacks.
+- The app root wraps `SplitLayout` in `ToastHost` to expose the API globally. Components call `use_context::<ToastApi>()` to publish messages.
+
 Tests
 - Unit tests cover: selection helpers, batch apply/undo/redo (including toggle), mixed multi-batch sequences, per-cell history push/undo/redo and cap eviction.
 - Wasm tests for shortcut routing and single-render per batch are planned (gated behind feature like other DOM tests).
