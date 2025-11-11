@@ -29,7 +29,7 @@ web-sys = { version = "0.3", features = [
 	"Window", "Document", "Element", "HtmlElement",
 	"HtmlAnchorElement", "HtmlInputElement", "HtmlSelectElement",
 	"HtmlDivElement", "HtmlImageElement",
-	"KeyboardEvent", "WheelEvent", "MouseEvent",
+	"KeyboardEvent", "KeyboardEventInit", "WheelEvent", "WheelEventInit", "MouseEvent",
 	"CssStyleDeclaration", "Storage", "DomRect",
 	"Url", "Blob", "File", "FileList"
 ] }

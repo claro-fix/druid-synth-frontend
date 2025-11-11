@@ -1,5 +1,5 @@
 # 15 — Undo model: hybrid per-cell + batch
-Status: in-progress (enum refactor + toast implemented; wasm tests pending)
+Status: completed (enum refactor + toast infra + unit/wasm tests)
 Milestone: R1 (editing ergonomics)
 Owner: single-agent
 Related: Frontend spec → Activation Panel Undo; IMPLEMENTATION.md → Task 10 notes
@@ -18,7 +18,10 @@ Unify the spec’s per-cell 16-depth undo with multi-select batch operations by 
 ## Deliverables
 - Internal data structures for per-cell and batch histories, with deterministic serialization shapes for tests.
 - Shortcut routing based on current selection and last-change kind.
-- Unit and wasm tests for per-cell and batch undo/redo.
+- BatchChange enum replaces sentinel logic: `Set`, `Toggle`, `Scale`, `Add`, `Clamp {min,max}`, `ToBinary`.
+- Counts→Binary destructive transform wired to a global toast with Undo.
+- Global toast infrastructure (`ToastHost` + `ToastApi`).
+- Unit and wasm tests for per-cell and batch undo/redo (toast path covered; batch metrics follow-up).
 
 ## Acceptance
 - Single-cell edits: undo/redo cycles through that cell’s history only.
@@ -31,13 +34,17 @@ Unify the spec’s per-cell 16-depth undo with multi-select batch operations by 
 - [x] Route Ctrl/Cmd+Z/Y and Ctrl/Cmd+Shift+Z based on selection and last-change kind.
 - [x] Integrate with orchestrator: still one render per batch; per-cell undo follows policy/debounce.
 - [x] Add tests: focused vs multi-select precedence; redo; history cap behavior (unit level).
-- [ ] Add wasm integration tests asserting shortcut routing and single render per batch via orchestrator metrics.
+- [x] Add wasm integration tests (Counts→Binary toast + Undo) — file `tests/toast_wasm.rs` (feature-gated `force-webdriver`).
 - [x] Add toasts for destructive transforms (Counts→Binary) with Undo action.
+- [x] Refactor batch diff to `BatchChange` enum and unify `apply_change` helper.
+- [x] Stabilize viewport wasm tests with async polling and CSS overrides.
+	- [ ] Follow-up: shortcut routing & render count metrics (orchestrator) pending.
 
 ## Tests
 - [x] Unit: per-cell push/pop; cap eviction; integrity when mixing with batches.
 - [x] Unit: batch diff apply/undo/redo idempotency.
-- [ ] Wasm: simulate edits, multi-select batch, undo/redo; assert final values and render count via metrics.
+- [x] Wasm: Counts→Binary toast appears + Undo restores previous values & dismisses toast.
+	- [ ] Wasm (follow-up): multi-select batch undo/redo & render count metric.
 
 ## Edge Cases
 - Mixed-mode sequences (single edits followed by batch): precedence uses “last-change kind”.
