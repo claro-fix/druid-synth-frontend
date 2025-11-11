@@ -22,6 +22,8 @@ All notable changes to this project will be documented in this file.
 	 - Precise cursor anchoring: use bounding client rect + clientX/Y; fallback center; anchor clamped to element bounds.
 	 - Tests: unit tests for smoothing/snaps/fit; feature-gated wasm tests for keys, wheel, idle rounding, and anchor stability.
 
+- Frontend: Activations grid hybrid undo model (Task 15): per-cell circular history (depth 16), batch stack cap (64), shortcut routing (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y), and unit tests for history behavior and batch semantics.
+
 ## 0.2.0 - 2025-10-13
 ### Added
 - Backend: POST /api/render delegates to South North renderer; returns image/png with sizes small/medium/large and optional include_label.

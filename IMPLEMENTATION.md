@@ -7,6 +7,29 @@
 - Idle rounding: after 250 ms without input, if not in fit mode and within 3% of a snap, round to that snap.
 - Precise anchoring: on Ctrl+wheel, compute anchor using `Element.getBoundingClientRect()` and `clientX/clientY`; clamp anchor to element bounds; fallback to center if geometry unavailable.
 
+## Undo model for Activations Grid (Task 15)
+
+Goals
+- Low-surprise editing: single-cell edits undo independently; multi-select batches undo atomically.
+- Deterministic and bounded memory: circular per-cell history (16), capped batch stack (64).
+
+Data structures
+- Per-cell history: `CellHistory { undo: Vec<f32>, redo: Vec<f32> }` with CAP=16. Push on value commit (blur), increment/decrement, and clear.
+- Batch history: `BatchDiff { indices: Vec<usize>, prev_values: Vec<f32>, to_value: f32 }` pushed for Activate/Deactivate/Toggle; cap=64 (drop oldest).
+	- Toggle uses `to_value.is_nan()` sentinel; redo flips current values; undo restores `prev_values`.
+
+Routing & shortcuts
+- Ctrl/Cmd+Z: If last change was Batch → batch undo; otherwise if selection size = 1 → per-cell undo; else → batch undo.
+- Ctrl/Cmd+Shift+Z (and Ctrl/Cmd+Y): same routing for redo.
+- Toolbar Undo/Redo buttons mirror routing and enablement logic.
+
+Render orchestration
+- Batch operations emit exactly one refresh event; per-cell edits also emit a refresh but remain coalesced by debouncer.
+
+Tests
+- Unit tests cover: selection helpers, batch apply/undo/redo (including toggle), mixed multi-batch sequences, per-cell history push/undo/redo and cap eviction.
+- Wasm tests for shortcut routing and single-render per batch are planned (gated behind feature like other DOM tests).
+
 # PF Synth Preset Editor — Implementation Guide
 
 This guide maps PLAN.md into concrete, sequential branches for a single developer. Each branch has:

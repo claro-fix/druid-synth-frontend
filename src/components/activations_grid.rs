@@ -1,6 +1,6 @@
 use yew::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{KeyboardEvent};
+use web_sys::KeyboardEvent;
 use crate::primes::primes_prefix;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +162,43 @@ fn toggle_in_selection(current: &mut Vec<usize>, idx: usize) {
     }
 }
 
+// Per-cell circular history (depth 16) for single-cell edits
+#[derive(Clone, Debug, Default, PartialEq)]
+struct CellHistory {
+    undo: Vec<f32>,
+    redo: Vec<f32>,
+}
+
+impl CellHistory {
+    const CAP: usize = 16;
+    fn push(&mut self, prev: f32) {
+        if self.undo.len() >= Self::CAP {
+            self.undo.remove(0);
+        }
+        self.undo.push(prev);
+        self.redo.clear();
+    }
+    fn can_undo(&self) -> bool { !self.undo.is_empty() }
+    fn can_redo(&self) -> bool { !self.redo.is_empty() }
+    fn undo(&mut self, current: f32) -> Option<f32> {
+        if let Some(prev) = self.undo.pop() {
+            if self.redo.len() >= Self::CAP { self.redo.remove(0); }
+            self.redo.push(current);
+            Some(prev)
+        } else { None }
+    }
+    fn redo(&mut self, current: f32) -> Option<f32> {
+        if let Some(next) = self.redo.pop() {
+            if self.undo.len() >= Self::CAP { self.undo.remove(0); }
+            self.undo.push(current);
+            Some(next)
+        } else { None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum ChangeKind { Batch, PerCell(usize) }
+
 #[derive(Clone)]
 struct BatchDiff {
     indices: Vec<usize>,
@@ -224,6 +261,8 @@ pub fn activations_grid(props: &Props) -> Html {
     let last_anchor = use_state(|| None::<usize>);
     let undo_stack = use_state(|| Vec::<BatchDiff>::new());
     let redo_stack = use_state(|| Vec::<BatchDiff>::new());
+    let last_change = use_state(|| None::<ChangeKind>);
+    let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
 
     // Batch operations
     let apply_batch = {
@@ -233,6 +272,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let undo_stack = undo_stack.clone();
         let redo_stack = redo_stack.clone();
         let refresh = props.on_change.clone();
+        let last_change = last_change.clone();
         Callback::from(move |op: &str| {
             let indices = (*sel).clone();
             if indices.is_empty() {
@@ -258,20 +298,24 @@ pub fn activations_grid(props: &Props) -> Html {
             // Push undo entry; clear redo
             let mut u = (*undo_stack).clone();
             u.push(BatchDiff { indices: indices.clone(), prev_values: prev, to_value });
+            if u.len() > 64 { u.remove(0); }
             undo_stack.set(u);
             redo_stack.set(Vec::new());
+            last_change.set(Some(ChangeKind::Batch));
             // Single refresh
             refresh.emit(());
         })
     };
 
-    let do_undo: Callback<MouseEvent> = {
+    // Batch undo/redo callbacks (internal)
+    let do_batch_undo: Callback<()> = {
         let a_state = props.activations.clone();
         let edit_state = props.activations_edit.clone();
         let undo_stack = undo_stack.clone();
         let redo_stack = redo_stack.clone();
         let refresh = props.on_change.clone();
-        Callback::from(move |_e: MouseEvent| {
+        let last_change = last_change.clone();
+        Callback::from(move |_: ()| {
             let mut u = (*undo_stack).clone();
             if let Some(diff) = u.pop() {
                 let mut a = (*a_state).clone();
@@ -292,18 +336,20 @@ pub fn activations_grid(props: &Props) -> Html {
                 r.push(BatchDiff { indices: diff.indices, prev_values: next_prev, to_value: diff.to_value });
                 redo_stack.set(r);
                 undo_stack.set(u);
+                last_change.set(Some(ChangeKind::Batch));
                 refresh.emit(());
             }
         })
     };
 
-    let do_redo: Callback<MouseEvent> = {
+    let do_batch_redo: Callback<()> = {
         let a_state = props.activations.clone();
         let edit_state = props.activations_edit.clone();
         let undo_stack = undo_stack.clone();
         let redo_stack = redo_stack.clone();
         let refresh = props.on_change.clone();
-        Callback::from(move |_e: MouseEvent| {
+        let last_change = last_change.clone();
+        Callback::from(move |_: ()| {
             let mut r = (*redo_stack).clone();
             if let Some(diff) = r.pop() {
                 let mut a = (*a_state).clone();
@@ -335,16 +381,71 @@ pub fn activations_grid(props: &Props) -> Html {
                 u.push(BatchDiff { indices: diff.indices, prev_values: prev_now, to_value: diff.to_value });
                 undo_stack.set(u);
                 redo_stack.set(r);
+                last_change.set(Some(ChangeKind::Batch));
                 refresh.emit(());
             }
         })
     };
 
-    // Keyboard shortcuts on grid container
+    // Per-cell undo/redo helpers
+    let do_cell_undo = {
+        let a_state = props.activations.clone();
+        let edit_state = props.activations_edit.clone();
+        let histories = cell_histories.clone();
+        let refresh = props.on_change.clone();
+        let last_change = last_change.clone();
+        move |i: usize| {
+            let mut hist = (*histories).clone();
+            if i < hist.len() {
+                let mut a = (*a_state).clone();
+                if let Some(prev) = hist[i].undo(a[i]) {
+                    a[i] = prev;
+                    a_state.set(a.clone());
+                    let mut s = (*edit_state).clone();
+                    s[i] = format!("{:.3}", a[i]);
+                    edit_state.set(s);
+                    crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                    histories.set(hist);
+                    last_change.set(Some(ChangeKind::PerCell(i)));
+                    refresh.emit(());
+                }
+            }
+        }
+    };
+    let do_cell_redo = {
+        let a_state = props.activations.clone();
+        let edit_state = props.activations_edit.clone();
+        let histories = cell_histories.clone();
+        let refresh = props.on_change.clone();
+        let last_change = last_change.clone();
+        move |i: usize| {
+            let mut hist = (*histories).clone();
+            if i < hist.len() {
+                let mut a = (*a_state).clone();
+                if let Some(next) = hist[i].redo(a[i]) {
+                    a[i] = next;
+                    a_state.set(a.clone());
+                    let mut s = (*edit_state).clone();
+                    s[i] = format!("{:.3}", a[i]);
+                    edit_state.set(s);
+                    crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                    histories.set(hist);
+                    last_change.set(Some(ChangeKind::PerCell(i)));
+                    refresh.emit(());
+                }
+            }
+        }
+    };
+
+    // Keyboard shortcuts on grid container (routing per last-change and selection size)
     let on_keydown = {
         let apply_batch = apply_batch.clone();
-        let do_undo = do_undo.clone();
-        let do_redo = do_redo.clone();
+        let do_batch_undo = do_batch_undo.clone();
+        let do_batch_redo = do_batch_redo.clone();
+        let last_change = last_change.clone();
+        let sel = selection.clone();
+        let do_cell_undo = do_cell_undo.clone();
+        let do_cell_redo = do_cell_redo.clone();
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -352,11 +453,39 @@ pub fn activations_grid(props: &Props) -> Html {
             match (ctrl, shift, key.as_str()) {
                 (true, false, "z") | (true, false, "Z") => {
                     e.prevent_default();
-                    do_undo.emit(web_sys::MouseEvent::new("click").unwrap());
+                    let sel_vec = (*sel).clone();
+                    let last = (*last_change).clone();
+                    match last {
+                        Some(ChangeKind::Batch) => do_batch_undo.emit(()),
+                        _ => {
+                            if sel_vec.len() == 1 { do_cell_undo(sel_vec[0]); }
+                            else { do_batch_undo.emit(()); }
+                        }
+                    }
                 }
                 (true, true, "z") | (true, true, "Z") => {
                     e.prevent_default();
-                    do_redo.emit(web_sys::MouseEvent::new("click").unwrap());
+                    let sel_vec = (*sel).clone();
+                    let last = (*last_change).clone();
+                    match last {
+                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
+                        _ => {
+                            if sel_vec.len() == 1 { do_cell_redo(sel_vec[0]); }
+                            else { do_batch_redo.emit(()); }
+                        }
+                    }
+                }
+                (true, false, "y") | (true, false, "Y") => {
+                    e.prevent_default();
+                    let sel_vec = (*sel).clone();
+                    let last = (*last_change).clone();
+                    match last {
+                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
+                        _ => {
+                            if sel_vec.len() == 1 { do_cell_redo(sel_vec[0]); }
+                            else { do_batch_redo.emit(()); }
+                        }
+                    }
                 }
                 (false, false, "+") | (false, false, "=") => {
                     e.prevent_default();
@@ -427,11 +556,13 @@ pub fn activations_grid(props: &Props) -> Html {
                             let mut s = (*edit_state).clone(); s[i] = input.value(); edit_state.set(s);
                         })
                     }} onblur={{
-                        let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
+                        let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
                             if let Ok(v) = (*edit_state)[i].parse::<f32>() {
                                 if v.is_finite() && v >= 0.0 {
-                                    let mut a = (*a_state).clone(); a[i] = v; a_state.set(a.clone());
+                                    let mut a = (*a_state).clone(); let prev = a[i]; a[i] = v; a_state.set(a.clone());
                                     crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                    let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
+                                    last_change.set(Some(ChangeKind::PerCell(i)));
                                     refresh.emit(());
                                 }
                             }
@@ -439,18 +570,25 @@ pub fn activations_grid(props: &Props) -> Html {
                     }} style="flex:1; min-width:0;" />
                     <div style="display:flex; flex-direction:column; gap:4px;">
                         <button aria-label={format!("Increase {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
-                                let mut a = (*a_state).clone(); a[i] = (a[i] + 1.0).max(0.0); a_state.set(a.clone());
+                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
+                                let mut a = (*a_state).clone();
+                                let prev = a[i];
+                                a[i] = (a[i] + 1.0).max(0.0);
+                                a_state.set(a.clone());
                                 let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(i)));
                                 refresh.emit(());
                             })
                         }}>{"+"}</button>
                         <button aria-label={format!("Decrease {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_e: MouseEvent| {
-                                let mut a = (*a_state).clone(); a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
+                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
+                                let mut a = (*a_state).clone(); let prev = a[i]; a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
                                 let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(i)));
                                 refresh.emit(());
                             })
                         }}>{"-"}</button>
@@ -464,11 +602,11 @@ pub fn activations_grid(props: &Props) -> Html {
                             })
                         }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>
                         <button aria-label={format!("Clear {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
-                                let mut a = (*a_state).clone(); a[i] = 0.0; a_state.set(a.clone());
-                                if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                                    let _ = storage.set_item("pfse:activations", &serde_json::to_string(&a).unwrap_or_default());
-                                }
+                            let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
+                                let mut a = (*a_state).clone(); let prev = a[i]; a[i] = 0.0; a_state.set(a.clone());
+                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(i)));
                                 refresh.emit(());
                             })
                         }}>{"Clear"}</button>
@@ -484,8 +622,18 @@ pub fn activations_grid(props: &Props) -> Html {
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("deactivate")) }}>{"Deactivate"}</button>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("toggle")) }}>{"Toggle"}</button>
             <span style="flex:1"></span>
-            <button class="btn" onclick={do_undo.clone()} disabled={(*undo_stack).is_empty()}>{"Undo"}</button>
-            <button class="btn" onclick={do_redo.clone()} disabled={(*redo_stack).is_empty()}>{"Redo"}</button>
+            <button class="btn" onclick={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_undo = do_batch_undo.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| {
+                match (*last_change).clone() {
+                    Some(ChangeKind::Batch) => do_batch_undo.emit(()),
+                    _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } else { do_batch_undo.emit(()); } }
+                }
+            }) }} disabled={(*undo_stack).is_empty() && !{ let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_undo() } else { false }}}>{"Undo"}</button>
+            <button class="btn" onclick={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_redo = do_batch_redo.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| {
+                match (*last_change).clone() {
+                    Some(ChangeKind::Batch) => do_batch_redo.emit(()),
+                    _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } else { do_batch_redo.emit(()); } }
+                }
+            }) }} disabled={(*redo_stack).is_empty() && !{ let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_redo() } else { false }}}>{"Redo"}</button>
         </div>
     };
 
@@ -597,5 +745,27 @@ mod tests {
         }
         assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
         assert_eq!(next_prev, vec![1.0, 0.0]);
+    }
+
+    #[test]
+    fn cell_history_push_and_undo_redo_cycle() {
+        let mut h = CellHistory::default();
+        for i in 0..5 { h.push(i as f32); }
+        assert_eq!(h.undo.len(), 5);
+        // Undo returns last (4)
+        let r = h.undo(99.0).unwrap();
+        assert_eq!(r, 4.0);
+        // Redo restores 99.0 replaced with previous undo
+        let redo_val = h.redo(0.0).unwrap();
+        assert_eq!(redo_val, 99.0);
+    }
+
+    #[test]
+    fn cell_history_cap_eviction() {
+        let mut h = CellHistory::default();
+        for i in 0..CellHistory::CAP + 5 { h.push(i as f32); }
+        assert_eq!(h.undo.len(), CellHistory::CAP);
+        // Oldest should be 5.0 after eviction of first 5
+        assert_eq!(h.undo[0], 5.0);
     }
 }

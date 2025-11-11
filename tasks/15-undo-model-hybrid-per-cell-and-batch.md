@@ -1,5 +1,5 @@
 # 15 — Undo model: hybrid per-cell + batch
-Status: planned
+Status: in-progress (core model implemented; toasts + wasm tests pending)
 Milestone: R1 (editing ergonomics)
 Owner: single-agent
 Related: Frontend spec → Activation Panel Undo; IMPLEMENTATION.md → Task 10 notes
@@ -27,14 +27,16 @@ Unify the spec’s per-cell 16-depth undo with multi-select batch operations by 
 - No history corruption when filters change or virtualization hides cells.
 
 ## Tasks
-- [ ] Implement per-cell circular history (16) and batch stack (64) with clear types.
-- [ ] Route Ctrl/Cmd+Z/Y and Ctrl/Cmd+Shift+Z based on selection and last-change kind.
-- [ ] Integrate with orchestrator: still one render per batch; per-cell undo follows policy/debounce.
-- [ ] Add tests: focused vs multi-select precedence; redo; history cap behavior.
+- [x] Implement per-cell circular history (16) and batch stack (64) with clear types.
+- [x] Route Ctrl/Cmd+Z/Y and Ctrl/Cmd+Shift+Z based on selection and last-change kind.
+- [x] Integrate with orchestrator: still one render per batch; per-cell undo follows policy/debounce.
+- [x] Add tests: focused vs multi-select precedence; redo; history cap behavior (unit level).
+- [ ] Add wasm integration tests asserting shortcut routing and single render per batch via orchestrator metrics.
+- [ ] Add toasts for destructive transforms (Counts→Binary) with Undo action.
 
 ## Tests
-- [ ] Unit: per-cell push/pop; cap eviction; integrity when mixing with batches.
-- [ ] Unit: batch diff apply/undo/redo idempotency.
+- [x] Unit: per-cell push/pop; cap eviction; integrity when mixing with batches.
+- [x] Unit: batch diff apply/undo/redo idempotency.
 - [ ] Wasm: simulate edits, multi-select batch, undo/redo; assert final values and render count via metrics.
 
 ## Edge Cases

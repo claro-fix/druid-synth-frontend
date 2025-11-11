@@ -25,6 +25,8 @@ Key modules (frontend):
 - Preset CRUD (list/load/save/delete/rename) with deterministic SHA-256 identity (canonical JSON hash).
 - PNG rendering sizes (512, 700, 1400, 2100, 2800, 5600) with auto-fit option.
 - Activation grid (binary or counts), per-cell edits, mute toggles, step adjustments.
+- Activation grid (binary or counts), per-cell edits, mute toggles, step adjustments.
+- Hybrid undo model: per-cell circular history (depth 16) and batch history (depth 64) with shortcut routing (Ctrl/Cmd+Z / Ctrl+Shift+Z / Ctrl+Y) prioritizing last change kind.
 - Pan & zoom: wheel (Ctrl+scroll), drag (Space+drag or direct if mode), keyboard nudges, double-click fit.
 	- Viewport specifics: Smooth Ctrl+wheel zoom factor = exp(sign*0.18*min(|delta_y|, 4)); snaps at [0.5, 1.0, 2.0, 3.0] via '+'/'-' keys; '0' or double-click toggles fit; idle rounding to nearest snap after 250 ms when within 3%.
 - Debounced rendering (250 ms) with request id monotonic “latest wins” semantics.
