@@ -112,7 +112,10 @@ pub enum BatchChange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActivationMode { Binary, Counts }
+pub enum ActivationMode {
+    Binary,
+    Counts,
+}
 
 #[derive(Clone)]
 struct BatchDiff {
@@ -205,9 +208,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let activations = (*props.activations).clone();
         let f = (*filters_state).clone();
         // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
-        use_memo((activations, primes.clone(), f), move |(acts, prs, fref)| {
-            compute_visible_indices(&acts[..], &prs[..], fref)
-        })
+        use_memo((activations, primes.clone(), f), move |(acts, prs, fref)| compute_visible_indices(&acts[..], &prs[..], fref))
     };
 
     // Clamp focused_pos when visible set shrinks.
@@ -216,7 +217,11 @@ pub fn activations_grid(props: &Props) -> Html {
         let visible_indices = visible_indices.clone();
         use_effect_with((*visible_indices).clone(), move |vis: &Vec<usize>| {
             let mut pos = *focused_pos;
-            if vis.is_empty() { pos = 0; } else if pos >= vis.len() { pos = vis.len()-1; }
+            if vis.is_empty() {
+                pos = 0;
+            } else if pos >= vis.len() {
+                pos = vis.len() - 1;
+            }
             focused_pos.set(pos);
             || ()
         });
@@ -273,7 +278,9 @@ pub fn activations_grid(props: &Props) -> Html {
         let scroll_ref = scroll_ref.clone();
         let viewport_h = viewport_h.clone();
         Callback::from(move |pos: usize| {
-            if pos >= visible_indices.len() { return; }
+            if pos >= visible_indices.len() {
+                return;
+            }
             // Center the target row when virtualized.
             if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
                 let row = pos / 6;
@@ -344,12 +351,11 @@ pub fn activations_grid(props: &Props) -> Html {
                 _ => return,
             };
             // For destructive ToBinary, skip muted cells (do not modify their underlying values)
-            let effective_indices: Vec<usize> = if matches!(change, BatchChange::ToBinary) {
-                indices.iter().copied().filter(|&i| !muted[i]).collect()
-            } else {
-                indices.clone()
-            };
-            if effective_indices.is_empty() { return; }
+            let effective_indices: Vec<usize> =
+                if matches!(change, BatchChange::ToBinary) { indices.iter().copied().filter(|&i| !muted[i]).collect() } else { indices.clone() };
+            if effective_indices.is_empty() {
+                return;
+            }
             let prev = apply_change(&mut a, &effective_indices, &change);
             // Update states
             a_state.set(a.clone());
@@ -508,7 +514,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let focused_pos = focused_pos.clone();
         let visible_indices = visible_indices.clone();
         let scroll_into_view = scroll_into_view.clone();
-    // no direct use yet; reserved for future render avoidance logic in mode switch
+        // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -567,7 +573,8 @@ pub fn activations_grid(props: &Props) -> Html {
                     e.prevent_default();
                     apply_batch.emit("deactivate");
                 }
-                (false, false, " ") => { // space bar
+                (false, false, " ") => {
+                    // space bar
                     if *activation_mode == ActivationMode::Binary {
                         e.prevent_default();
                         // Toggle selected cells (binary semantics)
@@ -609,7 +616,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 }
                 (false, false, "End") => {
                     if !visible_indices.is_empty() {
-                        let last = visible_indices.len()-1;
+                        let last = visible_indices.len() - 1;
                         focused_pos.set(last);
                         scroll_into_view.emit(last);
                     }
@@ -664,7 +671,9 @@ pub fn activations_grid(props: &Props) -> Html {
         if is_selected {
             classes.push("cell--selected".to_string());
         }
-        if is_focused { classes.push("cell--focused".to_string()); }
+        if is_focused {
+            classes.push("cell--focused".to_string());
+        }
         // Compute row & col for ARIA indices
         let pos_in_visible = (*visible_indices).iter().position(|&v| v == i).unwrap_or(0);
         let row_index = pos_in_visible / columns; // zero-based internal
@@ -884,9 +893,9 @@ pub fn activations_grid(props: &Props) -> Html {
     // Spacer-based virtualization: top spacer, visible grid, bottom spacer
     let top_spacer_h = (row_start as f64 * EST_ROW_HEIGHT_PX).max(0.0);
     let bottom_spacer_h = ((total_rows_all.saturating_sub(row_end)) as f64 * EST_ROW_HEIGHT_PX).max(0.0);
-    let visible_grid = html!{ <div role="rowgroup" style={grid_css}>{ for cells.clone() }</div> };
+    let visible_grid = html! { <div role="rowgroup" style={grid_css}>{ for cells.clone() }</div> };
     let cells_fragment = if virtualization_active {
-        html!{
+        html! {
             <>
                 <div style={format!("height:{}px;", top_spacer_h)} />
                 {visible_grid}
@@ -894,7 +903,7 @@ pub fn activations_grid(props: &Props) -> Html {
             </>
         }
     } else {
-        html!{ <div role="rowgroup" style={grid_css}>{ for cells }</div> }
+        html! { <div role="rowgroup" style={grid_css}>{ for cells }</div> }
     };
 
     html! {
@@ -904,7 +913,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 {cells_fragment}
             </div>
             <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
-            { if virtualization_active { 
+            { if virtualization_active {
                 let viewport_h_val = *viewport_h; // copy the f64 value before potential moves
                 let stride_calc = page_stride(viewport_h_val, EST_ROW_HEIGHT_PX);
                 html!{

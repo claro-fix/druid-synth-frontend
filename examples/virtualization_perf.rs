@@ -38,7 +38,9 @@ fn perf_harness() -> Html {
                     let start_alloc = Instant::now();
                     let mut a = vec![0.0f32; sz];
                     // deterministic pattern
-                    for (i,v) in a.iter_mut().enumerate() { *v = ((i % 5) as f32) * 0.5; }
+                    for (i, v) in a.iter_mut().enumerate() {
+                        *v = ((i % 5) as f32) * 0.5;
+                    }
                     let edit = a.iter().map(|v| format!("{:.3}", v)).collect::<Vec<_>>();
                     let m = vec![false; sz];
                     let alloc_ms = start_alloc.elapsed().as_millis();
@@ -51,7 +53,13 @@ fn perf_harness() -> Html {
                     // allow next tick for render
                     gloo::timers::future::TimeoutFuture::new(30).await;
                     let mut l = (*logs).clone();
-                    l.push(format!("size={} alloc_ms={} apply_ms={} (virtualized={})", sz, alloc_ms, apply_ms, if sz > pf_synth_preset_editor::virtualization::VIRTUALIZE_THRESHOLD { "yes" } else { "no" }));
+                    l.push(format!(
+                        "size={} alloc_ms={} apply_ms={} (virtualized={})",
+                        sz,
+                        alloc_ms,
+                        apply_ms,
+                        if sz > pf_synth_preset_editor::virtualization::VIRTUALIZE_THRESHOLD { "yes" } else { "no" }
+                    ));
                     logs.set(l);
                 }
             });

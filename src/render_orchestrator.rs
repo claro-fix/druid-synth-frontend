@@ -386,8 +386,6 @@ impl<C: Clock> RenderOrchestrator<C> {
     }
 }
 
-
-
 #[cfg(test)]
 mod core_tests {
     use super::*;

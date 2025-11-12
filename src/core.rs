@@ -462,7 +462,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn payload_shape() {
         let p = base_preset();
@@ -482,8 +481,6 @@ mod tests {
         assert_eq!(next_delay_ms(4), 8000);
         assert_eq!(next_delay_ms(5), 8000);
     }
-
-
 
     #[test]
     fn payload_includes_v_values_and_preserves_sign() {
@@ -513,7 +510,6 @@ mod tests {
         assert!((p.get("r_bias_px").unwrap().as_f64().unwrap() - explicit_bias).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
     }
-
 
     #[test]
     fn domain_mode_to_window_mapping() {
@@ -545,7 +541,6 @@ mod tests {
         let e = apply_mute(&v, &m);
         assert_eq!(e, vec![0.0, 0.0, 3.5, 0.0]);
     }
-
 
     #[test]
     fn hash_changes_with_window_and_params() {

@@ -2,13 +2,13 @@ mod api;
 mod components;
 mod core;
 mod events;
+pub mod filters;
 mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 mod settings;
 mod view;
-pub mod filters;
 pub mod virtualization; // Task 17 virtualization helpers
 
 // Public test-friendly helpers (kept for existing tests)
