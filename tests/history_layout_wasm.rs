@@ -62,10 +62,15 @@ async fn thumbnail_preview_selection_updates_current() {
     pf_synth_preset_editor::run_app();
     let doc = window().unwrap().document().unwrap();
     // Switch to Easel
-    if let Some(nav) = doc.query_selector("[data-testid=pip-nav]").ok().flatten() { click(&nav); }
+    if let Some(nav) = doc.query_selector("[data-testid=pip-nav]").ok().flatten() {
+        click(&nav);
+    }
     let save_btn = wait("button[aria-label='Save snapshot']", 200, 25).await.expect("save present");
     // Create 4 snapshots
-    for _ in 0..4 { click(&save_btn); gloo::timers::future::TimeoutFuture::new(25).await; }
+    for _ in 0..4 {
+        click(&save_btn);
+        gloo::timers::future::TimeoutFuture::new(25).await;
+    }
     // Enable recent canvas to show two-up layout
     let toggle = wait("button[data-testid=toggle-recent]", 200, 25).await.expect("toggle present");
     click(&toggle);
@@ -88,6 +93,46 @@ async fn thumbnail_preview_selection_updates_current() {
     let aria_label = current_canvas.get_attribute("aria-label").unwrap_or_default();
     assert!(aria_label.contains(&label_text), "current canvas aria-label should include selected hash prefix ({label_text}) vs {aria_label}");
     assert!(!target_id.is_empty(), "snapshot id attribute should be present");
+}
+
+#[wasm_bindgen_test(async)]
+async fn previous_thumbnail_has_tooltip_and_restores() {
+    if !webdriver_present() {
+        return;
+    }
+    pf_synth_preset_editor::run_app();
+    let doc = window().unwrap().document().unwrap();
+    if let Some(nav) = doc.query_selector("[data-testid=pip-nav]").ok().flatten() {
+        click(&nav);
+    }
+    // Create 3+ snapshots
+    let save_btn = wait("button[aria-label='Save snapshot']", 200, 25).await.expect("save present");
+    for _ in 0..3 {
+        click(&save_btn);
+        gloo::timers::future::TimeoutFuture::new(20).await;
+    }
+    // Enable two-up layout
+    let toggle = wait("button[data-testid=toggle-recent]", 200, 25).await.expect("toggle present");
+    click(&toggle);
+    gloo::timers::future::TimeoutFuture::new(40).await;
+    // Find the element marked as previous
+    let thumbs = doc.query_selector_all(".history-thumb").unwrap();
+    let mut found = None;
+    for i in 0..thumbs.length() {
+        let el = thumbs.item(i).unwrap();
+        if el.get_attribute("data-is-previous").unwrap_or_default() == "true" {
+            found = Some(el);
+            break;
+        }
+    }
+    let prev = found.expect("previous thumbnail present");
+    let title = prev.get_attribute("title").unwrap_or_default();
+    assert!(title.contains("Restore to Easel"), "Previous thumbnail should have tooltip");
+    // Click to restore (no panic)
+    click(&prev);
+    // Try saving again to ensure UI remains interactive
+    gloo::timers::future::TimeoutFuture::new(30).await;
+    click(&save_btn);
 }
 
 #[wasm_bindgen_test(async)]

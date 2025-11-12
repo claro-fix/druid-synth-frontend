@@ -36,6 +36,45 @@ pub(crate) fn log(msg: &str) {
     }
 }
 
+// Global URL retention registry (wasm-only) used to prevent premature revocation.
+// Snapshots retain their image URLs until evicted from the K-sized buffer.
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static RETAINED_URLS: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
+
+#[allow(unused_variables)]
+pub(crate) fn retain_url(url: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        RETAINED_URLS.with(|s| {
+            s.borrow_mut().insert(url.to_string());
+        });
+    }
+}
+
+#[allow(unused_variables)]
+pub(crate) fn release_url(url: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        RETAINED_URLS.with(|s| {
+            s.borrow_mut().remove(url);
+        });
+    }
+}
+
+#[allow(unused_variables)]
+pub(crate) fn is_url_retained(url: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        return RETAINED_URLS.with(|s| s.borrow().contains(url));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
 // Tiny LRU cache for object URLs (revokes on eviction under wasm)
 type CacheKeyT = (String, u32, bool);
 // Public because RenderOrchestrator::new accepts an Rc<RefCell<LruCache>>; adjust when API stabilizes.
@@ -66,10 +105,9 @@ impl LruCache {
             // replace and move to MRU; revoke old URL if supported
             #[cfg(target_arch = "wasm32")]
             {
-                // TODO(hotfix): If a URL is still retained by SnapshotBuffer, skip revoke here.
-                // For now we keep revoke to avoid leaks; SnapshotBuffer holds its own retained copy
-                // of the URL string and will manage lifecycle deterministically on eviction.
-                let _ = web_sys::Url::revoke_object_url(old);
+                if !crate::is_url_retained(old) {
+                    let _ = web_sys::Url::revoke_object_url(old);
+                }
             }
             *old = v;
             if let Some(pos) = self.order.iter().position(|x| x == &k) {
@@ -88,8 +126,9 @@ impl LruCache {
                     if let Some(_url) = self.map.remove(&lru_key) {
                         #[cfg(target_arch = "wasm32")]
                         {
-                            // See note above about SnapshotBuffer retention. This is a conservative revoke.
-                            let _ = web_sys::Url::revoke_object_url(&_url);
+                            if !crate::is_url_retained(&_url) {
+                                let _ = web_sys::Url::revoke_object_url(&_url);
+                            }
                         }
                     }
                 }

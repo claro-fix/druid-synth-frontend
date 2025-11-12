@@ -1,4 +1,4 @@
-use pf_synth_shared::{canonical_hash_hex, PfSynthPreset, Activation};
+use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
 use serde::{Serialize, Deserialize};
 use sha2::{Digest, Sha256};
 

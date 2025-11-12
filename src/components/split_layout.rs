@@ -69,20 +69,21 @@ pub fn split_layout() -> Html {
 
     // Selection-aware preview: when a thumbnail is selected, preview that entry as current
     // and show its immediate older neighbor as previous (if any).
-    let items_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer)
-        .as_slice()
-        .into_iter()
-        .cloned()
-        .collect();
-    let selected_entry: Option<crate::snapshots::SnapshotEntry> = (*selected_id)
-        .and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
+    let items_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer).as_slice().into_iter().cloned().collect();
+    let selected_entry: Option<crate::snapshots::SnapshotEntry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
     let selected_prev: Option<crate::snapshots::SnapshotEntry> = if let Some(sel) = selected_entry.as_ref() {
         if let Some(pos) = items_vec.iter().position(|e| e.id == sel.id) {
-            if pos >= 1 { Some(items_vec[pos - 1].clone()) } else { None }
+            if pos >= 1 {
+                Some(items_vec[pos - 1].clone())
+            } else {
+                None
+            }
         } else {
             None
         }
-    } else { None };
+    } else {
+        None
+    };
     let preview_current = selected_entry.clone().or(current_snapshot.clone());
     let preview_previous = selected_prev.or(previous_snapshot.clone());
 
@@ -198,7 +199,7 @@ pub fn split_layout() -> Html {
     };
 
     // Wheel handler (Ctrl+wheel smoothing)
-    let onwheel = {
+    let _onwheel = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let schedule_idle_round = schedule_idle_round.clone();
@@ -228,7 +229,7 @@ pub fn split_layout() -> Html {
     };
 
     // Key handler: + / - for snaps, 0 toggles fit
-    let onkeydown = {
+    let _onkeydown = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let view_cfg = view_cfg.clone();
@@ -282,7 +283,7 @@ pub fn split_layout() -> Html {
     };
 
     // Double-click toggles fit
-    let ondblclick = {
+    let _ondblclick = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let view_cfg = view_cfg.clone();

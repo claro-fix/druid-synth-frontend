@@ -34,7 +34,7 @@ fn load_settings() -> AppSettings {
     }
 }
 
-fn save_settings(s: &AppSettings) {
+fn save_settings(_s: &AppSettings) {
     // Only persist when the feature is enabled; write the authoritative flat key.
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {

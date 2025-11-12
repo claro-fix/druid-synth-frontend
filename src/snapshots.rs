@@ -28,7 +28,7 @@ pub struct SnapshotBuffer {
 impl SnapshotBuffer {
     pub fn with_capacity(cap: usize) -> Self {
         let cap = cap.max(2).min(64); // clamp for sanity
-    Self { cap, items: VecDeque::with_capacity(cap), next_id: 1, urls: Default::default() }
+        Self { cap, items: VecDeque::with_capacity(cap), next_id: 1, urls: Default::default() }
     }
     pub fn capacity(&self) -> usize {
         self.cap
@@ -58,14 +58,16 @@ impl SnapshotBuffer {
         // retain URL by id
         if !entry.url.is_empty() {
             self.urls.insert(entry.id, entry.url.clone());
+            crate::retain_url(&entry.url);
         }
         self.items.push_back(entry);
         while self.items.len() > self.cap {
             if let Some(evicted) = self.items.pop_front() {
-                if let Some(url) = self.urls.remove(&evicted.id) {
+                if let Some(_url) = self.urls.remove(&evicted.id) {
+                    crate::release_url(&_url);
                     #[cfg(target_arch = "wasm32")]
                     {
-                        let _ = web_sys::Url::revoke_object_url(&url);
+                        let _ = web_sys::Url::revoke_object_url(&_url);
                     }
                 }
             }
@@ -125,12 +127,12 @@ mod tests {
         // After pushing 4 into cap=3, oldest (id=1) should be evicted
         assert_eq!(buf.len(), 3);
         let ids: Vec<u32> = buf.as_slice().iter().map(|e| e.id).collect();
-        assert_eq!(ids, vec![2,3,4]);
+        assert_eq!(ids, vec![2, 3, 4]);
         // We cannot read private urls map; indirectly ensure retained URLs correspond to remaining items
         // by pushing another and ensuring eviction proceeds without panic and order advances.
         let e = SnapshotEntry { id: 0, hash: "h5".into(), url: "blob:fake-5".into(), params: dummy_params() };
         buf.push_new(e);
         let ids2: Vec<u32> = buf.as_slice().iter().map(|e| e.id).collect();
-        assert_eq!(ids2, vec![3,4,5]);
+        assert_eq!(ids2, vec![3, 4, 5]);
     }
 }
