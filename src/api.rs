@@ -1,6 +1,7 @@
 use gloo::net::http::Request;
 use pf_synth_shared::PfSynthPreset;
 
+#[cfg(feature = "legacy-presets")]
 use crate::core::{render_request_payload, RenderSize};
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -14,6 +15,8 @@ pub struct PresetIndexList {
     pub entries: Vec<PresetIndexEntry>,
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn list_presets() -> Result<PresetIndexList, String> {
     let resp = Request::get("/api/presets").send().await.map_err(|e| e.to_string())?;
     if !resp.ok() {
@@ -22,6 +25,8 @@ pub async fn list_presets() -> Result<PresetIndexList, String> {
     resp.json::<PresetIndexList>().await.map_err(|e| e.to_string())
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn get_preset(hash: &str) -> Result<PfSynthPreset, String> {
     let resp = Request::get(&format!("/api/presets/{}", hash)).send().await.map_err(|e| e.to_string())?;
     if !resp.ok() {
@@ -42,6 +47,8 @@ pub struct PostPresetResp {
     pub name: String,
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn post_preset(preset: &PfSynthPreset, name: &str) -> Result<PostPresetResp, String> {
     let body = PostPresetBody { preset, name };
     let resp = Request::post("/api/presets")
@@ -56,6 +63,8 @@ pub async fn post_preset(preset: &PfSynthPreset, name: &str) -> Result<PostPrese
     resp.json::<PostPresetResp>().await.map_err(|e| e.to_string())
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn delete_preset(hash: &str) -> Result<(), String> {
     let resp = Request::delete(&format!("/api/presets/{}", hash)).send().await.map_err(|e| e.to_string())?;
     if !resp.ok() {
@@ -65,11 +74,15 @@ pub async fn delete_preset(hash: &str) -> Result<(), String> {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 struct RenameBody<'a> {
     from: &'a str,
     to: &'a str,
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn rename_preset(from: &str, to: &str, fail_on_conflict: bool) -> Result<(), String> {
     let url = if fail_on_conflict { "/api/presets/rename?fail_on_conflict=1" } else { "/api/presets/rename" };
     let body = RenameBody { from, to };
@@ -85,6 +98,8 @@ pub async fn rename_preset(from: &str, to: &str, fail_on_conflict: bool) -> Resu
     Ok(())
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn render_png(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> Result<Vec<u8>, String> {
     let payload = render_request_payload(preset, size, include_label, v_values);
     let resp = Request::post("/api/render")
@@ -144,6 +159,8 @@ pub async fn render_png_params(payload: serde_json::Value) -> Result<Vec<u8>, St
     resp.binary().await.map_err(|e| format!("binary: {:?}", e))
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn export_sdif(hash: &str) -> Result<Vec<u8>, String> {
     let resp = Request::get(&format!("/api/presets/{}/sdif", hash)).send().await.map_err(|e| e.to_string())?;
     if !resp.ok() {
@@ -152,6 +169,8 @@ pub async fn export_sdif(hash: &str) -> Result<Vec<u8>, String> {
     resp.binary().await.map_err(|e| format!("binary: {:?}", e))
 }
 
+#[cfg(feature = "legacy-presets")]
+#[allow(dead_code)] // TODO(remove-legacy-presets)
 pub async fn import_sdif(bytes: Vec<u8>) -> Result<PfSynthPreset, String> {
     let resp =
         Request::post("/api/presets/import/sdif").header("Content-Type", "application/octet-stream").body(bytes).send().await.map_err(|e| e.to_string())?;

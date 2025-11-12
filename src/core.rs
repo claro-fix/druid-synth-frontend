@@ -229,7 +229,7 @@ impl StructuralSkeleton {
     /// - Values at exactly 1.0 are considered out-of-unit and would wrap to 0.0.
     pub fn unit_validator(&self) -> bool {
         fn in_unit(x: f64) -> bool {
-            x >= 0.0 && x < 1.0
+            (0.0..1.0).contains(&x)
         }
         in_unit(self.y_alpha) && in_unit(self.y_beta) && in_unit(self.e_alpha) && in_unit(self.e_beta)
     }
@@ -453,6 +453,7 @@ pub fn v_values_hash_hex(v: &[f32]) -> String {
 /// Inputs included: preset structural hash, exact f32 V bit patterns (order preserved),
 /// size_px, include_label flag, theta_min, theta_max, r_bias_px, r_scale_px.
 /// This collapses prior dual-hash schemes into one deterministic key.
+#[allow(clippy::too_many_arguments)] // TODO(refactor-hash-builder): group window + radius into struct
 pub fn request_params_hash_hex(
     preset: &PfSynthPreset,
     size: RenderSize,

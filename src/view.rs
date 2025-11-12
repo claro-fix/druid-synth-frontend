@@ -140,6 +140,7 @@ pub fn prev_snap(snaps: &[f32], zoom: f64) -> f64 {
 }
 
 /// Apply a target zoom around a screen anchor, returning a clamped state.
+#[allow(clippy::too_many_arguments)] // group content size + bounds later
 pub fn apply_zoom(
     view: ViewBox,
     state: ViewState,

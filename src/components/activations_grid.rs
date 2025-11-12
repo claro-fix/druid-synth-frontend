@@ -9,7 +9,8 @@ pub enum CellState {
     Inactive,
     Active,
     Muted,
-    SoloCandidate, // purely visual; not persisted
+    #[allow(dead_code)] // purely visual; not persisted; allowed to suppress warning without feature gate
+    SoloCandidate,
 }
 
 impl CellState {
@@ -34,7 +35,7 @@ fn derive_state(val: f32, muted: bool) -> CellState {
 }
 
 // Selection helpers kept pure for unit tests
-fn expand_selection(_current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
+fn expand_selection(_current: &[usize], anchor: usize, to: usize) -> Vec<usize> {
     let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
     (a..=b).collect()
 }
@@ -512,7 +513,7 @@ pub fn activations_grid(props: &Props) -> Html {
                         let ctrl = e.ctrl_key() || e.meta_key();
                         let shift = e.shift_key();
                         if shift {
-                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, cell_index) } else { vec![cell_index] };
+                            let new_sel = if let Some(a) = *anchor { expand_selection(&sel, a, cell_index) } else { vec![cell_index] };
                             sel.set(new_sel);
                         } else if ctrl {
                             let mut v = (*sel).clone();

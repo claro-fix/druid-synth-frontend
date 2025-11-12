@@ -6,8 +6,8 @@ use crate::api::render_png_params;
 pub fn halves_debug_box() -> Html {
     let sd = SD;
     let loading = use_state(|| false);
-    let expected_imgs = use_state(|| Vec::<(String, String)>::new()); // (label, static asset URL)
-    let actual_imgs = use_state(|| Vec::<(String, String)>::new());
+    let expected_imgs = use_state(Vec::<(String, String)>::new); // (label, static asset URL)
+    let actual_imgs = use_state(Vec::<(String, String)>::new);
     let error = use_state(|| Option::<String>::None);
     let generate: Callback<web_sys::MouseEvent> = {
         let loading_handle = loading.clone();

@@ -136,7 +136,7 @@ pub struct OrchestratorMetrics {
 
 // Temporary global access to metrics for lightweight UI polling (to be replaced with context in a later task).
 thread_local! {
-    static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = std::cell::RefCell::new(None);
+    static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = const { std::cell::RefCell::new(None) };
 }
 
 pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
@@ -198,6 +198,7 @@ pub struct RenderOrchestrator<C: Clock> {
 }
 
 impl<C: Clock> RenderOrchestrator<C> {
+    #[allow(clippy::too_many_arguments)] // TODO(refactor-orchestrator-new): bundle related state handles
     pub fn new(
         clock: C,
         debounce_ms: u32,
