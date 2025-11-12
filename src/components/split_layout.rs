@@ -63,9 +63,28 @@ pub fn split_layout() -> Html {
     let buffer = use_state(|| SnapshotBuffer::with_capacity(history_k));
     let selected_id = use_state(|| None::<u32>);
 
-    // Derive current and previous
+    // Derive current and previous (newest/previous)
     let current_snapshot = (*buffer).newest().cloned();
     let previous_snapshot = (*buffer).previous().cloned();
+
+    // Selection-aware preview: when a thumbnail is selected, preview that entry as current
+    // and show its immediate older neighbor as previous (if any).
+    let items_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer)
+        .as_slice()
+        .into_iter()
+        .cloned()
+        .collect();
+    let selected_entry: Option<crate::snapshots::SnapshotEntry> = (*selected_id)
+        .and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
+    let selected_prev: Option<crate::snapshots::SnapshotEntry> = if let Some(sel) = selected_entry.as_ref() {
+        if let Some(pos) = items_vec.iter().position(|e| e.id == sel.id) {
+            if pos >= 1 { Some(items_vec[pos - 1].clone()) } else { None }
+        } else {
+            None
+        }
+    } else { None };
+    let preview_current = selected_entry.clone().or(current_snapshot.clone());
+    let preview_previous = selected_prev.or(previous_snapshot.clone());
 
     // Snapshot creation (Save) – uses current preset parameters and a synthetic hash placeholder; URL captured from the most recent render object URL.
     let on_snapshot = {
@@ -215,11 +234,17 @@ pub fn split_layout() -> Html {
         let view_cfg = view_cfg.clone();
         let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         let schedule_idle_round = schedule_idle_round.clone();
+        let selected_id_clear = selected_id.clone();
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let mut cfg = (*view_cfg).clone();
             let mut s = *view_state;
             match key.as_str() {
+                "Escape" => {
+                    selected_id_clear.set(None);
+                    update_canvas_data_attrs.emit(());
+                    return;
+                }
                 "+" | "=" => {
                     let target = crate::view::next_snap(&cfg.snaps, s.zoom);
                     let vb = *view_box;
@@ -299,7 +324,7 @@ pub fn split_layout() -> Html {
                             <button type="button" class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
                         </div>
                     } } else { html!{} } }
-                    <PrimaryCanvasRow current={current_snapshot.clone()} previous={previous_snapshot.clone()} show_recent={recent_enabled} />
+                    <PrimaryCanvasRow current={preview_current.clone()} previous={preview_previous.clone()} show_recent={recent_enabled} />
                 </div>
                 <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
                     <HistoryStrip
@@ -311,6 +336,7 @@ pub fn split_layout() -> Html {
                             let selected_id = selected_id.clone();
                             Callback::from(move |id: u32| selected_id.set(Some(id)))
                         }}
+                        on_restore_previous={Some(on_restore_previous.clone())}
                     />
                 </div>
                 <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">

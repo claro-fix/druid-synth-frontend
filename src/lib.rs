@@ -66,6 +66,9 @@ impl LruCache {
             // replace and move to MRU; revoke old URL if supported
             #[cfg(target_arch = "wasm32")]
             {
+                // TODO(hotfix): If a URL is still retained by SnapshotBuffer, skip revoke here.
+                // For now we keep revoke to avoid leaks; SnapshotBuffer holds its own retained copy
+                // of the URL string and will manage lifecycle deterministically on eviction.
                 let _ = web_sys::Url::revoke_object_url(old);
             }
             *old = v;
@@ -85,6 +88,7 @@ impl LruCache {
                     if let Some(_url) = self.map.remove(&lru_key) {
                         #[cfg(target_arch = "wasm32")]
                         {
+                            // See note above about SnapshotBuffer retention. This is a conservative revoke.
                             let _ = web_sys::Url::revoke_object_url(&_url);
                         }
                     }

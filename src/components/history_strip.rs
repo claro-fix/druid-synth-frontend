@@ -8,6 +8,8 @@ pub struct HistoryStripProps {
     pub previous_id: Option<u32>,
     pub selected_id: Option<u32>,
     pub on_select: Callback<u32>,
+    #[prop_or_default]
+    pub on_restore_previous: Option<Callback<()>>,
 }
 
 #[function_component(HistoryStrip)]
@@ -29,8 +31,18 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
                 let label = format!("Snapshot {} {}", e.id, short);
                 let on_click = {
                     let on_select = props.on_select.clone();
+                    let on_restore = props.on_restore_previous.clone();
                     let id = e.id;
-                    Callback::from(move |_| on_select.emit(id))
+                    let is_previous = props.show_recent && props.previous_id == Some(e.id);
+                    Callback::from(move |_| {
+                        if is_previous {
+                            if let Some(cb) = on_restore.as_ref() {
+                                cb.emit(());
+                                return;
+                            }
+                        }
+                        on_select.emit(id)
+                    })
                 };
                 html! {
                     <button type="button"

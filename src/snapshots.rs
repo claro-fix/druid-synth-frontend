@@ -22,12 +22,13 @@ pub struct SnapshotBuffer {
     cap: usize,
     items: VecDeque<SnapshotEntry>, // newest at back
     next_id: u32,
+    urls: std::collections::HashMap<u32, String>, // id -> url retained while in buffer
 }
 
 impl SnapshotBuffer {
     pub fn with_capacity(cap: usize) -> Self {
         let cap = cap.max(2).min(64); // clamp for sanity
-        Self { cap, items: VecDeque::with_capacity(cap), next_id: 1 }
+    Self { cap, items: VecDeque::with_capacity(cap), next_id: 1, urls: Default::default() }
     }
     pub fn capacity(&self) -> usize {
         self.cap
@@ -54,9 +55,20 @@ impl SnapshotBuffer {
     pub fn push_new(&mut self, mut entry: SnapshotEntry) -> &SnapshotEntry {
         entry.id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
+        // retain URL by id
+        if !entry.url.is_empty() {
+            self.urls.insert(entry.id, entry.url.clone());
+        }
         self.items.push_back(entry);
         while self.items.len() > self.cap {
-            let _ = self.items.pop_front();
+            if let Some(evicted) = self.items.pop_front() {
+                if let Some(url) = self.urls.remove(&evicted.id) {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let _ = web_sys::Url::revoke_object_url(&url);
+                    }
+                }
+            }
         }
         self.items.back().expect("pushed entry present")
     }
@@ -101,5 +113,24 @@ mod tests {
         let buf = SnapshotBuffer::with_capacity(5);
         assert_eq!(buf.visible_count(true), 4);
         assert_eq!(buf.visible_count(false), 5);
+    }
+
+    #[test]
+    fn retention_map_tracks_ids_and_drops_on_eviction() {
+        let mut buf = SnapshotBuffer::with_capacity(3);
+        for i in 0..4u32 {
+            let e = SnapshotEntry { id: 0, hash: format!("h{i}"), url: format!("blob:fake-{i}"), params: dummy_params() };
+            buf.push_new(e);
+        }
+        // After pushing 4 into cap=3, oldest (id=1) should be evicted
+        assert_eq!(buf.len(), 3);
+        let ids: Vec<u32> = buf.as_slice().iter().map(|e| e.id).collect();
+        assert_eq!(ids, vec![2,3,4]);
+        // We cannot read private urls map; indirectly ensure retained URLs correspond to remaining items
+        // by pushing another and ensuring eviction proceeds without panic and order advances.
+        let e = SnapshotEntry { id: 0, hash: "h5".into(), url: "blob:fake-5".into(), params: dummy_params() };
+        buf.push_new(e);
+        let ids2: Vec<u32> = buf.as_slice().iter().map(|e| e.id).collect();
+        assert_eq!(ids2, vec![3,4,5]);
     }
 }

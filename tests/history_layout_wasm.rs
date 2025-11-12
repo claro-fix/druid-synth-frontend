@@ -55,6 +55,42 @@ async fn toggle_layout_and_snapshot_counts() {
 }
 
 #[wasm_bindgen_test(async)]
+async fn thumbnail_preview_selection_updates_current() {
+    if !webdriver_present() {
+        return;
+    }
+    pf_synth_preset_editor::run_app();
+    let doc = window().unwrap().document().unwrap();
+    // Switch to Easel
+    if let Some(nav) = doc.query_selector("[data-testid=pip-nav]").ok().flatten() { click(&nav); }
+    let save_btn = wait("button[aria-label='Save snapshot']", 200, 25).await.expect("save present");
+    // Create 4 snapshots
+    for _ in 0..4 { click(&save_btn); gloo::timers::future::TimeoutFuture::new(25).await; }
+    // Enable recent canvas to show two-up layout
+    let toggle = wait("button[data-testid=toggle-recent]", 200, 25).await.expect("toggle present");
+    click(&toggle);
+    gloo::timers::future::TimeoutFuture::new(40).await;
+    // Collect thumbnails
+    let thumbs = doc.query_selector_all(".history-thumb").unwrap();
+    assert!(thumbs.length() >= 3, "expected at least 3 thumbnails for preview test");
+    // Choose a middle (non-newest) thumbnail: index 1 if length >=2 (DOM reversed newest-first)
+    let target_index = if thumbs.length() >= 2 { 1 } else { 0 };
+    let target = thumbs.item(target_index).unwrap();
+    let target_id = target.get_attribute("data-snapshot-id").unwrap_or_default();
+    click(&target);
+    gloo::timers::future::TimeoutFuture::new(40).await;
+    // Verify selected class applied
+    let class_list = target.class_list();
+    assert!(class_list.contains("history-thumb--selected"), "clicked thumbnail should be selected");
+    // Verify current canvas aria-label contains the hash prefix shown on the button inner text
+    let label_text = target.text_content().unwrap_or_default();
+    let current_canvas = wait(".primary-canvas-row.two-up .canvas-slot.current", 200, 25).await.expect("current canvas present");
+    let aria_label = current_canvas.get_attribute("aria-label").unwrap_or_default();
+    assert!(aria_label.contains(&label_text), "current canvas aria-label should include selected hash prefix ({label_text}) vs {aria_label}");
+    assert!(!target_id.is_empty(), "snapshot id attribute should be present");
+}
+
+#[wasm_bindgen_test(async)]
 async fn restore_previous_applies_parameters() {
     if !webdriver_present() {
         return;
