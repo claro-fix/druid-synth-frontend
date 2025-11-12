@@ -3,6 +3,8 @@
 Date: 2025-11-12
 Branch Context: hotfix-history-preview-restore-retention-tests (latest work), various completed task branches merged.
 
+Related docs: see `AGENTS.md` and `TASK_OPENING_CLOSING_WORKFLOW.md` for contributor workflow.
+
 ## 1. High-Level State
 The PF Synth Preset Editor has transitioned from a legacy UI to a deterministic, componentized SplitLayout shell. Core pillars now established:
 - **Layout & Navigation**: SplitLayout (30/70 left/right with top/bottom workspace division) and PipNav tabs (Gallery, Easel, Info) provide stable mounting points for feature growth.

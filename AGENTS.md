@@ -5,6 +5,11 @@ Purpose
 -------
 Front-door operational guide for automated contributors (LLMs/agents) working on the PF Synth Preset Editor. Defines scope, invariants, workflows, quality gates, and roadmap branch naming.
 
+Related docs
+- `TASK_OPENING_CLOSING_WORKFLOW.md` — step-by-step task opening/closing process (strategy approval, agentic execution, commit/merge).
+- `LLM_CONTEXT.md` — one-file onboarding brief (APIs, data shapes, flows).
+- `USER_STORIES.md` — user-facing acceptance criteria and E2E flows.
+
 Scope
 -----
 In-scope:
@@ -34,12 +39,12 @@ Quality gates
 
 Workflow
 --------
-1. Branch naming: One branch per active task. Name = kebab-case descriptor (e.g., `animation-timeline-foundation`).
-2. Task file: Add Markdown file under `tasks/` matching branch name; list Next steps.
+1. Branch naming: One branch per active task. Name MUST match a file in `tasks/` minus the `.md` extension (e.g., branch `23-keyboard-shortcuts-and-region-nav` ↔ `tasks/23-keyboard-shortcuts-and-region-nav.md`).
+2. Task file: A Markdown file under `tasks/` is required and must list “Next” steps. If missing, create it from `tasks/TASK_TEMPLATE.md` before coding.
 3. Implementation: Keep changes small and testable. Extract pure helpers early.
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
-5. Completion: Add summary under `outcomes/` describing what changed and rationale.
-6. New UI gating: Until milestone R3, the SplitLayout shell is behind runtime flag `localStorage['ui:new']='true'`. Do not remove legacy code paths before task `31-remove-legacy-ui`.
+5. Completion: Add summary under `task-outcomes/` describing what changed and rationale (filename must match branch name).
+6. SplitLayout shell: The SplitLayout shell is now the default UI (legacy gating removed). Do not reintroduce the old runtime flag.
 7. Settings context: `SettingsProvider` supplies UI settings (currently `show_recent_in_canvas`). Under feature `persist`, value is stored at flat key `pfse:show_recent_in_canvas` (legacy blob `pfse:settings:ui` read once for migration).
 
 Render orchestration contract
@@ -81,6 +86,7 @@ Near-term branches:
 5. `export-batch-renders` – Batch snapshot PNG export with manifest.
 6. `view-state-history` – Undo/redo for viewport and size changes.
 7. `render-metrics-overlay` – On-canvas metrics overlay (latency, zoom, size).
+	- Note: dev-only; must be compile-time gated (e.g., `dev_overlay`) and excluded from release builds.
 8. `preset-diff-and-merge` – Compare two presets; selective merge UI.
 9. `animation-preview-player` – Frame scrubber using cached renders.
 10. `south-north-bridge` – Hook into south_north for animated path sequences.
@@ -94,17 +100,23 @@ Agent hints
 -----------
 - Read: `README.md`, `pf_synth_preset_editor_spec.md`, frontend spec, `USER_STORIES.md`.
 - Prefer: pure functions, small modules, deterministic outputs.
-- Validate: Build + tests before proposing completion.
+- Validate: Build + tests before proposing completion. Follow the Task Opening & Closing Workflow.
 - Avoid: Adding persistence side effects when feature off; large unreviewed refactors touching multiple crates simultaneously.
+
+See also: `TASK_OPENING_CLOSING_WORKFLOW.md` for the step-by-step task opening/closing process (strategy approval, agentic execution, commit/merge policy).
 
 Checklist before finishing a task
 ---------------------------------
 - [ ] Build passes (no new warnings unless justified).
 - [ ] Tests pass / new tests added for new logic.
 - [ ] Docs updated (README or AGENTS if workflow change).
-- [ ] Task file updated with remaining Next or outcome file created.
+- [ ] Task file updated with remaining Next or outcome file created under `task-outcomes/`.
 - [ ] No leaked object URLs / memory growth hotspots.
  - [ ] If settings touched: verify flat key persistence (`pfse:*`) and migration shim intact.
+
+Dev-only features
+-----------------
+- Must be compile-time gated (Cargo features default OFF) and excluded from release builds when specified. For example, the render metrics overlay uses feature `dev_overlay` guarded with a compile-time error in release builds.
 
 Appendix: Key file map
 ----------------------

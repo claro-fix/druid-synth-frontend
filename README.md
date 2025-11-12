@@ -93,6 +93,11 @@ Enable persistence:
 trunk serve --features persist --open
 ```
 
+## Contributing (LLM/operators)
+- Start with `AGENTS.md` for scope, invariants, and quality gates.
+- Follow `TASK_OPENING_CLOSING_WORKFLOW.md` to open a task (strategy approval), work agentically, and close with an outcome file.
+- Skim `LLM_CONTEXT.md` for a compact API and flow reference.
+
 Production build:
 ```bash
 trunk build --release --features persist

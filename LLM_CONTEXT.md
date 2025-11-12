@@ -3,6 +3,10 @@
 Purpose
 - A single-file briefing for an LLM to onboard quickly without cross-referencing multiple docs.
 
+Related docs
+- `AGENTS.md` — operational scope and invariants.
+- `TASK_OPENING_CLOSING_WORKFLOW.md` — task intake/close governance.
+
 Scope
 - System: Single-user editor with Rust backend (Axum) and Yew frontend. Filesystem persistence.
 - Data: Preset identity = SHA-256 of canonical structural JSON (sorted keys, arrays in order, f32 raw-bits hex; UTF-8; no whitespace). Exclude user metadata from hash.
@@ -37,9 +41,12 @@ Data types (shared model)
 - Pair: { alpha: f32, beta: f32 }
 - PfSynthPreset: { label?: String, activation: Activation, evolution: Pair, yarn: Pair, resolution: NonZeroU32, expected_l_len: usize, version: u32 }
 
-Start coding sequence
+Start coding sequence (use with `TASK_OPENING_CLOSING_WORKFLOW.md`)
 1) Create shared crate for types + hashing (with tests).
 2) Backend Axum skeleton + config + CORS.
 3) Index storage + presets API (with tests).
 4) Render API (stub → integrate renderer) with binary PNG responses.
 5) Yew app shell; list/load; preview with debounce; then grid + sliders; save/reset/delete; render large.
+
+Dev-only features
+- Any developer/diagnostic UI (e.g., render metrics overlay) must be compile-time gated behind a Cargo feature (default OFF) and, when specified by tasks, guarded with a release compile-time error to prevent accidental shipping.

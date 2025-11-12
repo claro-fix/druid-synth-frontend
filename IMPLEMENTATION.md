@@ -1,3 +1,8 @@
+Related docs
+- `PLAN.md` — product and engineering plan.
+- `AGENTS.md` — scope, invariants, and quality gates.
+- `TASK_OPENING_CLOSING_WORKFLOW.md` — task intake/close workflow (strategy approval).
+
 ## Metrics notes for Hybrid (Task 18)
 
 The overlay consumes a snapshot from the orchestrator core. With Hybrid enabled:

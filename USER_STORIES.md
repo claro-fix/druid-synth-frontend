@@ -1,5 +1,7 @@
 # PF Synth Preset Editor — User Stories and E2E Flows
 
+For implementation notes and contributor workflow, see `AGENTS.md` and `LLM_CONTEXT.md`.
+
 ## Personas
 - Editor: internal user designing PF synth presets; single-user environment.
 
