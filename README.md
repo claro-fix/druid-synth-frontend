@@ -34,6 +34,9 @@ Key modules (frontend):
 - Optional persistence (`--features persist`) for view state & activation edits.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
+### Settings: Audio Cues (Task 22)
+Optional WebAudio cues can play short tones on render start/complete/error/manual events when enabled. Toggle with Alt+A (polite toast confirms). The provider `NotificationBoundary` reads settings from `SettingsProvider`; audio is wasm-only and respects browser autoplay policies. Defaults: disabled; decay ≈ e^{-5 t}.
+
 ### Accessibility (Task 19/21)
 The activation grid and related UI now expose richer ARIA semantics:
 - Grid container: `role="grid"`, `aria-rowcount` of visible cells, `aria-busy` reflects in-flight render state.

@@ -12,6 +12,8 @@ mod snapshots;
 mod view;
 pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer
 mod status_strings;
+pub mod audio_cues;
+mod a11y_audio_help;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -19,6 +21,8 @@ pub use crate::components::activations_grid::{apply_change, BatchChange};
 // Re-export ActivationsGrid component for wasm integration tests (virtualization behaviors).
 // Limited to test stability; keep internal until UI API solidifies.
 pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
+// Public re-exports for tests and limited external usage
+pub use crate::settings::AppSettings as PublicAppSettings;
 
 // Minimal utilities required by orchestrator and components
 use std::collections::{HashMap, VecDeque};
@@ -147,9 +151,11 @@ fn app() -> Html {
     html! {
         <crate::settings::SettingsProvider>
             <crate::components::toast::ToastHost>
-                // Live region announcer for render start/finish (aria-live polite)
-                <crate::components::status_announcer::StatusAnnouncer />
-                <SplitLayout />
+                <crate::components::notification_boundary::NotificationBoundary>
+                    // Live region announcer for render start/finish (aria-live polite)
+                    <crate::components::status_announcer::StatusAnnouncer />
+                    <SplitLayout />
+                </crate::components::notification_boundary::NotificationBoundary>
             </crate::components::toast::ToastHost>
         </crate::settings::SettingsProvider>
     }
@@ -163,6 +169,8 @@ pub fn run_app() {
 // Minimal re-exports for integration tests (keeps internal module boundaries while exposing components).
 pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
 pub use crate::settings::SettingsProvider as PublicSettingsProvider;
+pub use crate::components::toast::ToastHost as PublicToastHost;
+pub use crate::components::notification_boundary::NotificationBoundary as PublicNotificationBoundary;
 /* LEGACY REMNANT (commented out)
 mod api;
 mod components;

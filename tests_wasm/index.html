@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Wasm Tests</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
+<body>
+  <h1>pf-synth-preset-editor — WASM tests</h1>
+  <pre id="out"></pre>
+  <script type="module">
+    // This lightweight runner expects `cargo test --target wasm32-unknown-unknown` to have produced artifacts
+    // and `wasm-bindgen-test` JS glue to be available under `target/wasm32-unknown-unknown/debug/deps/`.
+    // It will load the first `*_wasm.js` it finds and run the tests in-browser.
+    async function main() {
+      const base = '/target/wasm32-unknown-unknown/debug/deps/';
+      // rudimentary scan: request an index manifest if served; else, require the user to open the deps URL directly.
+      const hint = document.getElementById('out');
+      hint.textContent = `Open ${base} in the server to click the *_wasm.js for the test crate.`;
+    }
+    main();
+  </script>
+</body>
+<!-- Note: Serving: use a simple static file server from the repo root and open this file. -->
+</html>

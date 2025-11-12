@@ -157,6 +157,9 @@ pub mod keys {
     pub const EXPORT_FILENAME_PATTERN: &str = "export_filename_pattern"; // string
     pub const EXPORT_DPI: &str = "export_dpi"; // number
     pub const AUDIO_CUES_ENABLED: &str = "audio_cues_enabled"; // bool
+    pub const NOTIFY_DURATION_DECAY: &str = "notify_duration_decay"; // f32
+    pub const NOTIFY_F0_NORM: &str = "notify_f0_norm"; // f32 in [0,1]
+    pub const NOTIFY_DYN_RANGE: &str = "notify_dyn_range"; // f32 in [0,1]
 }
 
 // Migration runner: if stored version < CURRENT_VERSION, back up existing keys then set new version.
@@ -189,6 +192,9 @@ pub fn run_migrations() {
                 keys::EXPORT_FILENAME_PATTERN,
                 keys::EXPORT_DPI,
                 keys::AUDIO_CUES_ENABLED,
+                keys::NOTIFY_DURATION_DECAY,
+                keys::NOTIFY_F0_NORM,
+                keys::NOTIFY_DYN_RANGE,
             ];
             for k in to_backup.iter() {
                 if let Ok(Some(val)) = store.get_item(&key(k)) {
@@ -233,6 +239,9 @@ pub fn purge_backups_if_ready() {
                     keys::EXPORT_FILENAME_PATTERN,
                     keys::EXPORT_DPI,
                     keys::AUDIO_CUES_ENABLED,
+                    keys::NOTIFY_DURATION_DECAY,
+                    keys::NOTIFY_F0_NORM,
+                    keys::NOTIFY_DYN_RANGE,
                 ];
                 for n in names.iter() {
                     let bk = backup_key(old, n);

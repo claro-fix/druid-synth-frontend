@@ -12,6 +12,8 @@ default = []
 persist = []
 # Force headless WebDriver-based wasm tests; by default tests will soft-skip without drivers
 force-webdriver = []
+# Expose test-only helpers for wasm integration tests
+test-api = []
 
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
@@ -31,7 +33,11 @@ web-sys = { version = "0.3", features = [
 	"HtmlDivElement", "HtmlImageElement",
 	"KeyboardEvent", "KeyboardEventInit", "WheelEvent", "WheelEventInit", "MouseEvent",
 	"CssStyleDeclaration", "Storage", "DomRect",
-	"Url", "Blob", "File", "FileList"
+	"Url", "Blob", "File", "FileList",
+	# Audio
+	"AudioContext", "OscillatorNode", "GainNode", "AudioNode", "AudioParam", "AudioDestinationNode", "BaseAudioContext", "PeriodicWave", "PeriodicWaveOptions",
+	# Speech synthesis (a11y)
+	"SpeechSynthesis", "SpeechSynthesisUtterance"
 ] }
 wasm-bindgen-futures = "=0.4.50"
 

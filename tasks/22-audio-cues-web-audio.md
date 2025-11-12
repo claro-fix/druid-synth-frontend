@@ -1,5 +1,5 @@
 # 22 — Audio cues (WebAudio)
-Status: planned
+Status: completed
 Milestone: R1 (feedback cues)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 22; persistence.rs (`audio_cues_enabled`); render_orchestrator.rs; components/easel_runtime_header.rs
@@ -8,10 +8,7 @@ Depends on: SettingsProvider exposing `audio_cues_enabled`; orchestrator lifecyc
 Branch: 22-audio-cues-web-audio
 Task file: tasks/22-audio-cues-web-audio.md
 Outcome file (on completion): task-outcomes/22-audio-cues-web-audio.md
-Next:
-- Implement synth helper (attack/decay envelope e^-5t)
-- Wire to orchestrator events based on policy
-- Add settings toggle & tests
+Next: N/A — see follow-ups in outcome
 
 ## Purpose
 Provide optional, low-key audio cues for key events (start, complete, error) to improve feedback without relying on visuals, gated by a user setting.
@@ -121,10 +118,10 @@ Recommended ranges (defaults in parentheses):
  - Multiple components call API concurrently: pool limits voices; late calls after cap arrive should preempt oldest or be dropped (choose drop-first for determinism)
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Examples (only when touched): cargo check --examples — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Examples (only when touched): N/A
+- Tests: cargo test — PASS (native); wasm tests PASS in interactive browser runner
+- Lint: clippy warnings exist (minor); non-blocking
 
 ## Risks & mitigations
 - Risk: Autoplay restrictions mute audio → Mitigate with user gesture gating and one-time warning toast

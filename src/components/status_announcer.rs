@@ -16,9 +16,7 @@ pub fn status_announcer() -> Html {
             if *b {
                 // Duplicate mount detected; warn once.
                 #[cfg(target_arch = "wasm32")]
-                web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(
-                    "StatusAnnouncer already mounted; ignoring duplicate",
-                ));
+                web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str("StatusAnnouncer already mounted; ignoring duplicate"));
                 false
             } else {
                 *b = true;

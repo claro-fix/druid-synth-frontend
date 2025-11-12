@@ -10,3 +10,4 @@ pub mod render_policy_control;
 pub mod split_layout;
 pub mod toast;
 pub mod status_announcer;
+pub mod notification_boundary;

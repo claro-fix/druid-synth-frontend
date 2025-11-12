@@ -153,6 +153,9 @@ pub struct OrchestratorMetrics {
     pub last_trigger_kind: Option<String>,
     pub in_flight: bool,
     pub latency_window: Vec<u32>,
+    // Audio cues/Error reporting integration (Task 22):
+    pub last_error_count: u64,
+    pub last_error_message: Option<String>,
 }
 
 // Temporary global access to metrics for lightweight UI polling (to be replaced with context in a later task).
@@ -420,6 +423,11 @@ impl<C: Clock> RenderOrchestrator<C> {
                     let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
                     let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
                     core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency));
+                    // Clear last error on success
+                    {
+                        let mut core = core_rc.borrow_mut();
+                        core.metrics.last_error_message = None;
+                    }
                     if stale {
                         loading.set(false);
                         return;
@@ -444,6 +452,12 @@ impl<C: Clock> RenderOrchestrator<C> {
                     *last_completed_id.borrow_mut() = req_id;
                 }
                 Err(e) => {
+                    // Record error into metrics for observers (e.g., audio cues)
+                    {
+                        let mut core = core_rc.borrow_mut();
+                        core.metrics.last_error_count = core.metrics.last_error_count.saturating_add(1);
+                        core.metrics.last_error_message = Some(format!("{}", e));
+                    }
                     error.set(Some(format!("request error: {}", e)));
                 }
             }
