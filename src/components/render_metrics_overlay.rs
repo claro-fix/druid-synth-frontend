@@ -34,7 +34,7 @@ pub fn render_metrics_overlay(props: &RenderMetricsOverlayProps) -> Html {
     }
 
     // Poll metrics regularly
-    let metrics = use_state(|| crate::render_orchestrator::OrchestratorMetrics::default());
+    let metrics = use_state(crate::render_orchestrator::OrchestratorMetrics::default);
     {
         let metrics = metrics.clone();
         use_effect_with((), move |_| {
@@ -51,7 +51,7 @@ pub fn render_metrics_overlay(props: &RenderMetricsOverlayProps) -> Html {
         return html! {};
     }
 
-    let avg_lat = crate::render_orchestrator::average_latency(&*metrics);
+    let avg_lat = crate::render_orchestrator::average_latency(&metrics);
     let policy = crate::persistence::get_render_trigger_policy();
     let policy_name = format!("{:?}", policy);
 

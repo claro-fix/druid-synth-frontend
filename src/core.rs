@@ -422,6 +422,21 @@ pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
     out
 }
 
+/// Convenience: build legacy render payload applying the mute mask first.
+/// Backend is mute-agnostic; contract clarified so muted activations are zeroed client-side.
+/// This leaves `render_request_payload` unchanged for callers that already pre-process values.
+#[allow(dead_code)] // TODO(Task: integrate legacy preset render path) remove when wired into api::render_png callers
+pub fn render_request_payload_with_mute(
+    preset: &PfSynthPreset,
+    size: RenderSize,
+    include_label: bool,
+    v_values: &[f32],
+    muted: &[bool],
+) -> serde_json::Value {
+    let effective = apply_mute(v_values, muted);
+    render_request_payload(preset, size, include_label, Some(&effective))
+}
+
 /// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
 pub fn preset_with_binary_activation(p: &PfSynthPreset, presence: Vec<bool>) -> PfSynthPreset {
     let mut clone = p.clone();
@@ -655,6 +670,22 @@ mod tests {
         let m = vec![false, true, false, true];
         let e = apply_mute(&v, &m);
         assert_eq!(e, vec![0.0, 0.0, 3.5, 0.0]);
+    }
+
+    #[test]
+    fn render_request_payload_with_mute_applies_mask() {
+        let p = base_preset();
+        let v = vec![0.0_f32, -1.25, 3.5, 2.0];
+        let m = vec![false, true, false, true];
+        let payload = render_request_payload_with_mute(&p, RenderSize::Px512, false, &v, &m);
+        let obj = payload.as_object().unwrap();
+        let arr = obj.get("v_values").unwrap().as_array().unwrap();
+        // Muted indices become 0.0
+        assert_eq!(arr.len(), 4);
+        assert_eq!(arr[0].as_f64().unwrap(), 0.0);
+        assert_eq!(arr[1].as_f64().unwrap(), 0.0, "muted second index must be zeroed");
+        assert!(arr[2].as_f64().unwrap() > 3.0);
+        assert_eq!(arr[3].as_f64().unwrap(), 0.0, "muted last index must be zeroed");
     }
 
     #[test]

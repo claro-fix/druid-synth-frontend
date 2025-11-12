@@ -61,7 +61,7 @@ pub fn split_layout() -> Html {
     let canvas_ref = use_node_ref();
     let view_box = use_state(|| crate::view::ViewBox::new(1000.0, 1000.0));
     let view_state = use_state(|| crate::view::ViewState::new(500.0, 500.0, 1.0));
-    let view_cfg = use_state(|| crate::view::ViewConfig::from_persistence());
+    let view_cfg = use_state(crate::view::ViewConfig::from_persistence);
     // Content size is currently fixed in examples; handlers use constants until wired to actual content bounds.
     let idle_round_timer = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
 
@@ -188,7 +188,7 @@ pub fn split_layout() -> Html {
                 "0" => {
                     if cfg.fit_mode {
                         cfg.fit_mode = false;
-                        let target = cfg.pre_fit_zoom.max(MIN_ZOOM).min(MAX_ZOOM);
+                        let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                         let vb = *view_box;
                         s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
                     } else {
@@ -196,7 +196,7 @@ pub fn split_layout() -> Html {
                         cfg.pre_fit_zoom = s.zoom;
                         let vb = *view_box;
                         let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
-                        s.zoom = fit_s.zoom.max(MIN_ZOOM).min(MAX_ZOOM);
+                        s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                     }
                     view_cfg.set(cfg);
                     view_state.set(s);
@@ -218,7 +218,7 @@ pub fn split_layout() -> Html {
             let mut s = *view_state;
             if cfg.fit_mode {
                 cfg.fit_mode = false;
-                let target = cfg.pre_fit_zoom.max(MIN_ZOOM).min(MAX_ZOOM);
+                let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                 let vb = *view_box;
                 s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
             } else {
@@ -226,7 +226,7 @@ pub fn split_layout() -> Html {
                 cfg.pre_fit_zoom = s.zoom;
                 let vb = *view_box;
                 let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
-                s.zoom = fit_s.zoom.max(MIN_ZOOM).min(MAX_ZOOM);
+                s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
             }
             view_cfg.set(cfg);
             view_state.set(s);

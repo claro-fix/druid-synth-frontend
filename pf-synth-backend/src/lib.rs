@@ -623,7 +623,7 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
     )
     .await;
 
-    let (png_bytes, dbg_tmin, dbg_tmax) = match result {
+    let (png_bytes, _dbg_tmin, _dbg_tmax) = match result {
         Err(_elapsed) => return Err(ApiError::Timeout),
         Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
     };

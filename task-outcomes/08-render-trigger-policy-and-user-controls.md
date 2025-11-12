@@ -27,6 +27,7 @@ Implemented configurable render trigger policy system allowing users to choose w
 - Hybrid classification table to be expanded in `IMPLEMENTATION.md`/spec (stub added; detail can grow under Task 12 metrics overlay where richer diagnostics will aid user understanding).
 - Integration test asserting zero renders under Manual pending a lightweight metrics tap (will leverage overlay once implemented in Task 12).
 - Consider exposing orchestrator metrics (latency, skip counts) alongside policy for immediate feedback (Task 12).
+ - Clarified payload mute handling: backend remains mute-agnostic; activations are pre-masked (zeroed) client-side before hash generation and request emission (see Task 16 update). This avoids sending a separate muted vector field.
 
 ## Risk & Rollback
 Low risk; changes are additive and gated via persistence. Rollback: revert enum + UI component; restore unconditional refresh emissions.

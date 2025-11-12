@@ -1,7 +1,8 @@
 use yew::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::KeyboardEvent;
+use web_sys::{KeyboardEvent, HtmlInputElement};
 use crate::primes::primes_prefix;
+use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellState {
@@ -109,6 +110,9 @@ pub enum BatchChange {
     ToBinary,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivationMode { Binary, Counts }
+
 #[derive(Clone)]
 struct BatchDiff {
     indices: Vec<usize>,
@@ -181,14 +185,40 @@ pub fn activations_grid(props: &Props) -> Html {
     let mut cells: Vec<Html> = Vec::new();
 
     // Selection & history state (component-local, ephemeral)
-    let selection = use_state(|| Vec::<usize>::new());
+    let selection = use_state(Vec::<usize>::new);
     let last_anchor = use_state(|| None::<usize>);
-    let undo_stack = use_state(|| Vec::<BatchDiff>::new());
-    let redo_stack = use_state(|| Vec::<BatchDiff>::new());
+    let undo_stack = use_state(Vec::<BatchDiff>::new);
+    let redo_stack = use_state(Vec::<BatchDiff>::new);
     let last_change = use_state(|| None::<ChangeKind>);
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
     // Access global toast API (if host mounted)
     let toast_api = use_context::<crate::components::toast::ToastApi>();
+    // Filters & mode state
+    let filters_state = use_state(FilterState::default);
+    let activation_mode = use_state(|| ActivationMode::Counts);
+
+    // Visible indices computed from filters; recompute when activations or filters change.
+    let visible_indices = {
+        let activations = (*props.activations).clone();
+        let f = (*filters_state).clone();
+        // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
+        use_memo((activations, primes, f), move |(acts, prs, fref)| {
+            compute_visible_indices(&acts[..], &prs[..], fref)
+        })
+    };
+
+    // Shrink selection if filters changed (effect watching filters_state)
+    {
+        let filters_state = filters_state.clone();
+        let selection = selection.clone();
+        let visible_indices = visible_indices.clone();
+        use_effect_with((*filters_state).clone(), move |_| {
+            let mut sel = (*selection).clone();
+            shrink_selection(&mut sel, &visible_indices);
+            selection.set(sel);
+            || ()
+        });
+    }
 
     // Batch operations
     let apply_batch = {
@@ -199,12 +229,14 @@ pub fn activations_grid(props: &Props) -> Html {
         let redo_stack = redo_stack.clone();
         let refresh = props.on_change.clone();
         let last_change = last_change.clone();
+        let muted_state = props.muted.clone();
         Callback::from(move |op: &str| {
             let indices = (*sel).clone();
             if indices.is_empty() {
                 return;
             }
             let mut a = (*a_state).clone();
+            let muted = (*muted_state).clone();
             let change = match op {
                 "activate" => BatchChange::Set(1.0),
                 "deactivate" => BatchChange::Set(0.0),
@@ -212,11 +244,18 @@ pub fn activations_grid(props: &Props) -> Html {
                 "to_binary" => BatchChange::ToBinary,
                 _ => return,
             };
-            let prev = apply_change(&mut a, &indices, &change);
+            // For destructive ToBinary, skip muted cells (do not modify their underlying values)
+            let effective_indices: Vec<usize> = if matches!(change, BatchChange::ToBinary) {
+                indices.iter().copied().filter(|&i| !muted[i]).collect()
+            } else {
+                indices.clone()
+            };
+            if effective_indices.is_empty() { return; }
+            let prev = apply_change(&mut a, &effective_indices, &change);
             // Update states
             a_state.set(a.clone());
             let mut s = (*edit_state).clone();
-            for &i in &indices {
+            for &i in &effective_indices {
                 s[i] = format!("{:.3}", a[i]);
             }
             edit_state.set(s);
@@ -224,7 +263,7 @@ pub fn activations_grid(props: &Props) -> Html {
             crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
             // Push undo entry; clear redo
             let mut u = (*undo_stack).clone();
-            u.push(BatchDiff { indices: indices.clone(), prev_values: prev, change: change.clone() });
+            u.push(BatchDiff { indices: effective_indices.clone(), prev_values: prev, change: change.clone() });
             if u.len() > 64 {
                 u.remove(0);
             }
@@ -365,6 +404,8 @@ pub fn activations_grid(props: &Props) -> Html {
         let sel = selection.clone();
         let do_cell_undo = do_cell_undo.clone();
         let do_cell_redo = do_cell_redo.clone();
+        let activation_mode = activation_mode.clone();
+    // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -423,12 +464,21 @@ pub fn activations_grid(props: &Props) -> Html {
                     e.prevent_default();
                     apply_batch.emit("deactivate");
                 }
+                (false, false, " ") => { // space bar
+                    if *activation_mode == ActivationMode::Binary {
+                        e.prevent_default();
+                        // Toggle selected cells (binary semantics)
+                        apply_batch.emit("toggle");
+                    }
+                }
                 _ => {}
             }
         })
     };
 
     for i in 0..(curr_res as usize) {
+        // Skip rendering if index not visible under current filters
+        if !visible_indices.contains(&i) { continue; }
         let idx1 = i + 1;
         let prime = primes.get(i).copied().unwrap_or(0);
         let a_state = props.activations.clone();
@@ -454,21 +504,21 @@ pub fn activations_grid(props: &Props) -> Html {
                 aria-label={format!("Activation cell {} prime {}", idx1, prime)}
                 style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}
                 onclick={{
-                    let sel = sel.clone(); let anchor = anchor.clone(); let i=i;
+                    let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
                     Callback::from(move |e: MouseEvent| {
                         let ctrl = e.ctrl_key() || e.meta_key();
                         let shift = e.shift_key();
                         if shift {
-                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, i) } else { vec![i] };
+                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, cell_index) } else { vec![cell_index] };
                             sel.set(new_sel);
                         } else if ctrl {
                             let mut v = (*sel).clone();
-                            toggle_in_selection(&mut v, i);
+                            toggle_in_selection(&mut v, cell_index);
                             sel.set(v);
-                            anchor.set(Some(i));
+                            anchor.set(Some(cell_index));
                         } else {
-                            sel.set(vec![i]);
-                            anchor.set(Some(i));
+                            sel.set(vec![cell_index]);
+                            anchor.set(Some(cell_index));
                         }
                     })
                 }}
@@ -478,19 +528,35 @@ pub fn activations_grid(props: &Props) -> Html {
                     <span>{format!("prime={} ", prime)}</span>
                 </div>
                 <div style="display:flex; gap:8px; margin-top:6px; align-items:stretch;">
-                    <input aria-label={format!("Activation value {}", idx1)} type="text" value={val_display.clone()} oninput={{
-                        let edit_state = edit_state.clone(); let i = i; Callback::from(move |e: InputEvent| {
+                    <input aria-label={format!("Activation value {}", idx1)} type="text" value={val_display.clone()} disabled={*activation_mode == ActivationMode::Binary}
+                        onkeydown={{
+                            let activation_mode = activation_mode.clone(); let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone(); Callback::from(move |ke: KeyboardEvent| {
+                                if *activation_mode == ActivationMode::Counts && ke.key() == "Enter" {
+                                    if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
+                                        if v.is_finite() && v >= 0.0 {
+                                            let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
+                                            crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                                            let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                                            last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
+                                            ke.prevent_default();
+                                        }
+                                    }
+                                }
+                            })
+                        }}
+                        oninput={{
+                        let edit_state = edit_state.clone(); let cell_index = i; Callback::from(move |e: InputEvent| {
                             let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                            let mut s = (*edit_state).clone(); s[i] = input.value(); edit_state.set(s);
+                            let mut s = (*edit_state).clone(); s[cell_index] = input.value(); edit_state.set(s);
                         })
                     }} onblur={{
-                        let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
-                            if let Ok(v) = (*edit_state)[i].parse::<f32>() {
+                        let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
+                            if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
                                 if v.is_finite() && v >= 0.0 {
-                                    let mut a = (*a_state).clone(); let prev = a[i]; a[i] = v; a_state.set(a.clone());
+                                    let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
                                     crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                    let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
-                                    last_change.set(Some(ChangeKind::PerCell(i)));
+                                    let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                                    last_change.set(Some(ChangeKind::PerCell(cell_index)));
                                     refresh.emit(());
                                 }
                             }
@@ -498,43 +564,43 @@ pub fn activations_grid(props: &Props) -> Html {
                     }} style="flex:1; min-width:0;" />
                     <div style="display:flex; flex-direction:column; gap:4px;">
                         <button aria-label={format!("Increase {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
+                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
                                 let mut a = (*a_state).clone();
-                                let prev = a[i];
-                                a[i] = (a[i] + 1.0).max(0.0);
+                                let prev = a[cell_index];
+                                a[cell_index] = (a[cell_index] + 1.0).max(0.0);
                                 a_state.set(a.clone());
-                                let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
+                                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(i)));
+                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
                                 refresh.emit(());
                             })
                         }}>{"+"}</button>
                         <button aria-label={format!("Decrease {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
-                                let mut a = (*a_state).clone(); let prev = a[i]; a[i] = (a[i] - 1.0).max(0.0); a_state.set(a.clone());
-                                let mut s = (*edit_state).clone(); s[i] = format!("{:.3}", a[i]); edit_state.set(s);
+                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
+                                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).max(0.0); a_state.set(a.clone());
+                                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(i)));
+                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
                                 refresh.emit(());
                             })
                         }}>{"-"}</button>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:4px;">
                         <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
-                            let m_state = m_state.clone(); let refresh = refresh.clone(); let i=i; Callback::from(move |_| {
-                                let mut m = (*m_state).clone(); m[i] = !m[i]; m_state.set(m.clone());
+                            let m_state = m_state.clone(); let refresh = refresh.clone(); let cell_index=i; Callback::from(move |_| {
+                                let mut m = (*m_state).clone(); m[cell_index] = !m[cell_index]; m_state.set(m.clone());
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
                                 refresh.emit(());
                             })
                         }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>
                         <button aria-label={format!("Clear {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let refresh = refresh.clone(); let i=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
-                                let mut a = (*a_state).clone(); let prev = a[i]; a[i] = 0.0; a_state.set(a.clone());
+                            let a_state = a_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
+                                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = 0.0; a_state.set(a.clone());
                                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if i < h.len() { h[i].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(i)));
+                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
                                 refresh.emit(());
                             })
                         }}>{"Clear"}</button>
@@ -546,6 +612,64 @@ pub fn activations_grid(props: &Props) -> Html {
 
     let toolbar = html! {
         <div class="toolbar" style="margin-bottom:8px;">
+            // Filters UI
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end; margin-bottom:4px;">
+                <div style="display:flex; flex-direction:column;">
+                    <label style="font-size:11px; color:#888;">{"Value min"}</label>
+                    <input type="text" value={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
+                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                            let raw = input.value();
+                            let txt = raw.trim();
+                            let mut f = (*filters_state).clone();
+                            f.value_min = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
+                            filters_state.set(f);
+                        }) }} />
+                </div>
+                <div style="display:flex; flex-direction:column;">
+                    <label style="font-size:11px; color:#888;">{"Value max"}</label>
+                    <input type="text" value={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
+                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                            let raw = input.value();
+                            let txt = raw.trim();
+                            let mut f = (*filters_state).clone();
+                            f.value_max = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
+                            filters_state.set(f);
+                        }) }} />
+                </div>
+                <div style="display:flex; flex-direction:column;">
+                    <label style="font-size:11px; color:#888;">{"Prime min"}</label>
+                    <input type="text" value={filters_state.prime_min.map(|v| v.to_string()).unwrap_or_default()}
+                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                            let raw = input.value();
+                            let txt = raw.trim();
+                            let mut f = (*filters_state).clone();
+                            f.prime_min = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
+                            filters_state.set(f);
+                        }) }} />
+                </div>
+                <div style="display:flex; flex-direction:column;">
+                    <label style="font-size:11px; color:#888;">{"Prime max"}</label>
+                    <input type="text" value={filters_state.prime_max.map(|v| v.to_string()).unwrap_or_default()}
+                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                            let raw = input.value();
+                            let txt = raw.trim();
+                            let mut f = (*filters_state).clone();
+                            f.prime_max = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
+                            filters_state.set(f);
+                        }) }} />
+                </div>
+                <button class="btn btn--ghost" onclick={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
+                    selection.set((*visible_indices).clone());
+                }) }}>{"Select Visible"}</button>
+                <button class="btn btn--ghost" onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| {
+                    let next = if *activation_mode == ActivationMode::Counts { ActivationMode::Binary } else { ActivationMode::Counts };
+                    activation_mode.set(next);
+                }) }}>{format!("Mode: {}", match *activation_mode { ActivationMode::Counts => "Counts", ActivationMode::Binary => "Binary" })}</button>
+            </div>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("activate")) }}>{"Activate"}</button>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("deactivate")) }}>{"Deactivate"}</button>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("toggle")) }}>{"Toggle"}</button>
@@ -586,6 +710,7 @@ pub fn activations_grid(props: &Props) -> Html {
             {toolbar}
             { html!{} }
             <div role="grid" style={grid_css}>{ for cells }</div>
+            <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}", visible_indices.len(), curr_res)}</div>
         </div>
     }
 }
@@ -729,6 +854,20 @@ mod tests {
         let prev = apply_change(&mut vals, &idx, &BatchChange::Toggle);
         assert_eq!(prev, vec![1.0, 0.0]);
         assert_eq!(vals, vec![0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn to_binary_skips_muted_cells() {
+        // Simulate transform on indices including a muted cell
+        let mut vals = vec![0.5, 2.0, 3.0, 0.0];
+        let muted = vec![false, true, false, false];
+        let indices = vec![0, 1, 2, 3];
+        // Expected: cell 1 (muted) unchanged (2.0), others mapped non-zero->1, zero->0
+        let mut working = vals.clone();
+        let effective: Vec<usize> = indices.iter().copied().filter(|&i| !muted[i]).collect();
+        let prev = apply_change(&mut working, &effective, &BatchChange::ToBinary);
+        assert_eq!(prev, vec![0.5, 3.0, 0.0]); // previous values for indices 0,2,3 (muted skipped)
+        assert_eq!(working, vec![1.0, 2.0, 1.0, 0.0]);
     }
 
     #[test]

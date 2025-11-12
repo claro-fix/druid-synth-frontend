@@ -96,13 +96,9 @@ These are linked after `design_tokens.css` in `index.html`. Feel free to extend 
 
 
 ## Render orchestration details
-- Debounce: A single Timeout (250 ms) resets on new edits.
-- MaxWait: Hard cap at 1200 ms to flush long bursts.
-- Latest-wins: Monotonic `req_id`; stale responses ignored if `< last_completed_id`.
-- Retry: Up to 2 exponential backoff attempts (500, 1000 ms...).
-- Cache key: `(hash, size_px, include_label)` derived from structural preset + options.
-- Metrics snapshot: `{ total_requests, executed, dropped_stale, skipped_hash_match, last_latency_ms, last_trigger_kind, in_flight }`.
-- Flicker avoidance: Image decoded off-screen before swap; loading flag exposed for future spinner.
+
+### Mute handling
+The backend does not model mute state. The editor zeroes muted activations client-side before computing render hashes and sending payloads. No separate `muted` array is transmitted; this keeps the request shape stable and deterministic.
 
 ## View & interaction math
 All viewport calculations funnel through `ViewBox`, `VState`, and `clamp_helper` for consistency. Wheel zoom preserves cursor world position; double-click toggles fit. Centers/zoom normalized and clamped to avoid drift and NaNs.

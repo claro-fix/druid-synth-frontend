@@ -30,7 +30,7 @@ pub struct ToastHostProps {
 
 #[function_component(ToastHost)]
 pub fn toast_host(props: &ToastHostProps) -> Html {
-    let toasts = use_state(|| Vec::<ToastShown>::new());
+    let toasts = use_state(Vec::<ToastShown>::new);
     let next_id = use_state(|| 1_u64);
 
     let add = {

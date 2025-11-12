@@ -8,6 +8,7 @@ mod primes;
 pub mod render_orchestrator;
 mod settings;
 mod view;
+pub mod filters;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;

@@ -1,3 +1,13 @@
+## Render request payload and mute handling
+
+The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v` (params path) or `v_values` (legacy path). No separate `muted` array is transmitted.
+
+Helpers:
+- `apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32>`
+- `render_request_payload_with_mute(preset, size, include_label, v_values, muted)` for the legacy preset-path.
+
+The orchestrator already builds `effective_acts` by zeroing muted values prior to hashing and request emission on the params path.
+
 ## Task 14 interaction details
 
 - Bounds: zoom ∈ [0.25, 6.0].

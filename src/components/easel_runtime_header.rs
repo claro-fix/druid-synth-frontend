@@ -9,7 +9,7 @@ pub struct EaselRuntimeHeaderProps {
 #[function_component(EaselRuntimeHeader)]
 pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
     // Metrics polling (every ~300ms)
-    let metrics = use_state(|| crate::render_orchestrator::OrchestratorMetrics::default());
+    let metrics = use_state(crate::render_orchestrator::OrchestratorMetrics::default);
     {
         let metrics = metrics.clone();
         use_effect_with((), move |_| {
