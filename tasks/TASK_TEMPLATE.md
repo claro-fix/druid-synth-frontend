@@ -60,7 +60,7 @@ One concise paragraph describing the problem and intended outcome.
 
 ## Quality gates (to be filled before merge)
 - Build: cargo check — PASS/FAIL
-- Examples (if touched): cargo check --examples — PASS/FAIL
+- Examples (only when touched): cargo check --examples — PASS/FAIL
 - Tests: cargo test — PASS/FAIL
 - Lint: clippy new warnings? yes/no (justify allows)
 
