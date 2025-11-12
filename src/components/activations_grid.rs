@@ -718,8 +718,12 @@ pub fn activations_grid(props: &Props) -> Html {
             let mut mx = f32::NEG_INFINITY;
             for v in &a {
                 if v.is_finite() {
-                    if *v < mn { mn = *v; }
-                    if *v > mx { mx = *v; }
+                    if *v < mn {
+                        mn = *v;
+                    }
+                    if *v > mx {
+                        mx = *v;
+                    }
                 }
             }
             if mn == f32::INFINITY || mx == f32::NEG_INFINITY {

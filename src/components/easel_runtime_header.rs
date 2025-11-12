@@ -4,6 +4,8 @@ use yew::prelude::*;
 pub struct EaselRuntimeHeaderProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    #[prop_or_default]
+    pub on_snapshot: Callback<()>, // Trigger snapshot creation (Task 20)
 }
 
 #[function_component(EaselRuntimeHeader)]
@@ -27,6 +29,11 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
         Callback::from(move |_| cb.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest))
     };
 
+    let on_save_snapshot = {
+        let snap_cb = props.on_snapshot.clone();
+        Callback::from(move |_| snap_cb.emit(()))
+    };
+
     let policy = crate::persistence::get_render_trigger_policy();
     let render_disabled = matches!(policy, crate::persistence::RenderTriggerPolicy::AutoOnChange | crate::persistence::RenderTriggerPolicy::AutoDebounced);
 
@@ -35,6 +42,7 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
             <crate::components::easel_header::EaselHeader preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
             <span style="flex:1"></span>
             <crate::components::render_policy_control::RenderPolicyControl />
+            <button class="btn" onclick={on_save_snapshot.clone()} aria-label="Save snapshot">{"Save"}</button>
             <button class="btn" onclick={on_render_now} disabled={render_disabled} aria-label="Render now">{ if metrics.in_flight { "Rendering…" } else { "Render" } }</button>
             <div class="metrics" role="status" aria-live="polite" title="orchestrator metrics">
                 { format!("req={}, exec={}, stale={}, skip={}", metrics.total_requests, metrics.executed, metrics.dropped_stale, metrics.skipped_hash_match) }

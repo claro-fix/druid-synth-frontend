@@ -7,12 +7,13 @@ use crate::persistence;
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize, Debug)]
 pub struct AppSettings {
     pub show_recent_in_canvas: bool,
+    pub history_k: usize,
     pub version: u8,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { show_recent_in_canvas: true, version: 1 }
+        Self { show_recent_in_canvas: true, history_k: 8, version: 1 }
     }
 }
 
@@ -21,7 +22,9 @@ fn load_settings() -> AppSettings {
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
         let value = persistence::get_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, AppSettings::default().show_recent_in_canvas);
-        return AppSettings { show_recent_in_canvas: value, version: 1 };
+        let hk = persistence::get_u32(persistence::keys::HISTORY_K, AppSettings::default().history_k as u32) as usize;
+        let hk = hk.clamp(2, 64);
+        return AppSettings { show_recent_in_canvas: value, history_k: hk, version: 1 };
     }
 
     // Fallback (no persistence feature): do not touch storage; keep deterministic defaults.
@@ -31,11 +34,12 @@ fn load_settings() -> AppSettings {
     }
 }
 
-fn save_settings(_s: &AppSettings) {
+fn save_settings(s: &AppSettings) {
     // Only persist when the feature is enabled; write the authoritative flat key.
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
         persistence::set_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, s.show_recent_in_canvas);
+        persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
     }
 }
 
@@ -43,6 +47,7 @@ fn save_settings(_s: &AppSettings) {
 pub struct AppSettingsContext {
     pub settings: AppSettings,
     pub set_show_recent_in_canvas: Callback<bool>,
+    pub set_history_k: Callback<usize>,
 }
 
 #[derive(Properties, PartialEq)]
@@ -70,7 +75,15 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
             state.set(next);
         })
     };
-    let ctx = AppSettingsContext { settings: (*state).clone(), set_show_recent_in_canvas: set_recent };
+    let set_history_k = {
+        let state = state.clone();
+        Callback::from(move |k: usize| {
+            let mut next = (*state).clone();
+            next.history_k = k.clamp(2, 64);
+            state.set(next);
+        })
+    };
+    let ctx = AppSettingsContext { settings: (*state).clone(), set_show_recent_in_canvas: set_recent, set_history_k };
     html! { <ContextProvider<AppSettingsContext> context={ctx}>{ for props.children.iter() }</ContextProvider<AppSettingsContext>> }
 }
 

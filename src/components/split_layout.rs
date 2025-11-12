@@ -1,5 +1,8 @@
 use yew::prelude::*;
 use crate::components::pip_nav::PipNav;
+use crate::components::primary_canvas_row::PrimaryCanvasRow;
+use crate::components::history_strip::HistoryStrip;
+use crate::snapshots::{SnapshotBuffer, SnapshotEntry, SnapshotParams};
 use crate::components::easel_runtime_header::EaselRuntimeHeader;
 use web_sys::{WheelEvent, KeyboardEvent, MouseEvent};
 use wasm_bindgen::JsCast;
@@ -54,6 +57,55 @@ pub fn split_layout() -> Html {
         })
     };
     let recent_enabled = app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false);
+    let history_k = app_settings.as_ref().map(|c| c.settings.history_k).unwrap_or(8).clamp(2, 64);
+
+    // Snapshot buffer and selection state
+    let buffer = use_state(|| SnapshotBuffer::with_capacity(history_k));
+    let selected_id = use_state(|| None::<u32>);
+
+    // Derive current and previous
+    let current_snapshot = (*buffer).newest().cloned();
+    let previous_snapshot = (*buffer).previous().cloned();
+
+    // Snapshot creation (Save) – uses current preset parameters and a synthetic hash placeholder; URL captured from the most recent render object URL.
+    let on_snapshot = {
+        let buffer = buffer.clone();
+        let preset = preset.clone();
+        Callback::from(move |_: ()| {
+            let p = (*preset).clone();
+            // Structural hash placeholder: hash of serialized preset (first 16 chars)
+            let raw = serde_json::to_string(&p).unwrap_or_default();
+            use sha2::{Sha256, Digest};
+            let mut h = Sha256::new();
+            h.update(raw.as_bytes());
+            let digest = format!("{:x}", h.finalize());
+            let short = &digest[..digest.len().min(32)];
+            let params =
+                SnapshotParams { activation: p.activation.clone(), evolution: p.evolution, yarn: p.yarn, resolution: p.resolution, label: p.label.clone() };
+            let url = crate::render_orchestrator::global_last_object_url().unwrap_or_else(|| String::from("about:blank"));
+            let entry = SnapshotEntry { id: 0, hash: short.to_string(), url, params };
+            let mut b = (*buffer).clone();
+            b.push_new(entry);
+            buffer.set(b);
+        })
+    };
+
+    // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
+    let on_restore_previous = {
+        let previous_snapshot = previous_snapshot.clone();
+        let preset = preset.clone();
+        Callback::from(move |_| {
+            if let Some(prev) = previous_snapshot.as_ref() {
+                let mut curr = (*preset).clone();
+                curr.activation = prev.params.activation.clone();
+                curr.evolution = prev.params.evolution;
+                curr.yarn = prev.params.yarn;
+                curr.resolution = prev.params.resolution;
+                curr.label = prev.params.label.clone();
+                preset.set(curr);
+            }
+        })
+    };
     // View state for the primary canvas pane
     let canvas_ref = use_node_ref();
     let view_box = use_state(|| crate::view::ViewBox::new(1000.0, 1000.0));
@@ -241,22 +293,26 @@ pub fn split_layout() -> Html {
             </div>
             <div class={classes!("splitlayout-right", variant_class)} style="position: relative;" role="main" aria-label="Workspace Area">
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
-                    { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader preset={preset.clone()} render_trigger={render_trigger.clone()} /> } } else { html!{"Primary Canvas Row (placeholder)"} } }
-                    <div
-                        ref={canvas_ref.clone()}
-                        data-testid="workspace-canvas"
-                        tabindex={"0"}
-                        role="region"
-                        aria-label="Canvas"
-                        style="height: 400px; background: #0d0f12; border: 1px solid #222; margin-top: 8px; outline: none;"
-                        onwheel={onwheel}
-                        onkeydown={onkeydown}
-                        ondblclick={ondblclick}
-                    >
-                        {" "}
-                    </div>
+                    { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader preset={preset.clone()} render_trigger={render_trigger.clone()} on_snapshot={on_snapshot.clone()} /> } } else { html!{"Primary Canvas Row"} } }
+                    { if matches!(*page, PageKind::Easel) { html!{
+                        <div class="previous-restore" style="margin:6px 0;">
+                            <button type="button" class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
+                        </div>
+                    } } else { html!{} } }
+                    <PrimaryCanvasRow current={current_snapshot.clone()} previous={previous_snapshot.clone()} show_recent={recent_enabled} />
                 </div>
-                <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">{"History Strip (placeholder)"}</div>
+                <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
+                    <HistoryStrip
+                        entries={(*buffer).as_slice().into_iter().cloned().collect::<Vec<SnapshotEntry>>()}
+                        show_recent={recent_enabled}
+                        previous_id={previous_snapshot.as_ref().map(|e| e.id)}
+                        selected_id={*selected_id}
+                        on_select={{
+                            let selected_id = selected_id.clone();
+                            Callback::from(move |id: u32| selected_id.set(Some(id)))
+                        }}
+                    />
+                </div>
                 <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">
                     <button type="button" onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{
                         if recent_enabled {"Disable Recent Canvas"} else {"Enable Recent Canvas"}

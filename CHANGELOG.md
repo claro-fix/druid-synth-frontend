@@ -3,6 +3,7 @@
 - Task 17: Grid virtualization (spacer-based) with focus persistence, PageUp/PageDown stride navigation, Ctrl+A visible-only selection, Esc clear, ARIA row/col indices, and perf harness example (`virtualization_perf.rs`).
 - Task 18: Hybrid render trigger policy refinement (SettingsChanged + ViewChanged debounced with max-wait flush; immediate ExplicitUserRequest path; max-wait clamp recompute; tests for Hybrid scenarios).
 - Task 19 (in progress): Accessibility enhancements – richer ARIA semantics (checkbox/spinbutton roles, dynamic valuemin/max/now/text), live regions for render + navigation announcements, keyboard announcements (Home/End/PageUp/PageDown/Ctrl+Home/Ctrl+End), and initial wasm accessibility tests.
+- Task 20: Snapshot comparison (Current/Previous canvases) and History Strip with ring buffer (capacity `history_k`), Save & Restore Previous actions, K vs K-1 visibility logic, wasm layout tests. Persisted `history_k` setting (flat key) and replaced placeholder snapshot URLs with real last render object URL (falls back to about:blank when none rendered yet).
 ### Changed
 - README & IMPLEMENTATION updated with virtualization design and tuning notes.
 - IMPLEMENTATION: Added Hybrid policy table & metrics interpretation blurb.

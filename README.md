@@ -43,6 +43,16 @@ The activation grid and related UI now expose richer ARIA semantics:
 - Focus persistence: Virtualization retains focused cell across window shifts and scroll adjustments.
 Tests (`tests/accessibility_wasm.rs`) assert presence of key ARIA attributes and live region updates in a browser/WebDriver context.
 
+### Current / Previous & History Strip (Task 20)
+The right pane now supports snapshot comparison and recent history:
+- Saving creates a snapshot (structural hash of preset serialized) stored in a ring buffer of capacity `history_k` (default 8; clamped [2,64]). When the `persist` feature is enabled the `history_k` value is stored under flat key `pfse:history_k` and restored on reload (deterministic clamp applied).
+- When `show_recent_in_canvas=true` the Primary Canvas Row renders both Current and Previous side-by-side; the History Strip shows `K-1` thumbnails (excluding the Previous).
+- When `show_recent_in_canvas=false`, only Current is shown and the History Strip shows full `K` thumbnails.
+- Restore Previous (Easel mode): applies parameters from the previous snapshot without creating a new one (non-destructive). A new snapshot is only added on explicit Save.
+- Determinism: No timestamps; snapshot ids are monotonic counters per session, hash from serialized preset (sha256 hex prefix). Oldest evicted first. Snapshot image URLs now reference the latest successful render object URL (decode-complete) rather than a placeholder; falls back to `about:blank` if no render has occurred.
+- Accessibility: thumbnails use `role="button"` and `aria-selected`; canvases use `role="img"` with descriptive labels.
+Wasm tests (`tests/history_layout_wasm.rs`) cover layout toggle and basic restore semantics.
+
 ### Virtualization (Task 17)
 For large activation counts the grid switches to a spacer-based virtualization strategy to preserve smooth scrolling and bounded DOM size.
 

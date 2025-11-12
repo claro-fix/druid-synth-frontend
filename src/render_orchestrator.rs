@@ -63,8 +63,12 @@ impl OrchestratorCore {
     /// allow it to elapse naturally (do not bring it forward). This preserves monotonicity and avoids sudden flushes.
     pub fn recompute_max_wait(&mut self, now: u64) {
         let mut new_mw = self.debounce_ms.saturating_mul(2);
-        if new_mw < 400 { new_mw = 400; }
-        if new_mw > 3000 { new_mw = 3000; }
+        if new_mw < 400 {
+            new_mw = 400;
+        }
+        if new_mw > 3000 {
+            new_mw = 3000;
+        }
         self.max_wait_ms = new_mw;
         // If a burst is active and there's no max-wait deadline, seed one.
         if self.pending_hash.is_some() && self.max_wait_deadline.is_none() {
@@ -154,6 +158,7 @@ pub struct OrchestratorMetrics {
 // Temporary global access to metrics for lightweight UI polling (to be replaced with context in a later task).
 thread_local! {
     static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = std::cell::RefCell::new(None);
+    static LAST_OBJECT_URL: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
 }
 
 pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
@@ -164,6 +169,18 @@ pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<Orchestrato
 
 pub fn global_metrics_snapshot() -> Option<OrchestratorMetrics> {
     CORE_PTR.with(|c| c.borrow().as_ref().map(|rc| rc.borrow().metrics.clone()))
+}
+
+/// Record the most recently set object URL for snapshots/UI consumers.
+pub fn set_global_last_object_url(url: Option<String>) {
+    LAST_OBJECT_URL.with(|c| {
+        *c.borrow_mut() = url;
+    });
+}
+
+/// Get the most recent render object URL (if any). Consumers should treat this as a hint.
+pub fn global_last_object_url() -> Option<String> {
+    LAST_OBJECT_URL.with(|c| c.borrow().clone())
 }
 
 /// Average latency over the rolling window, if any samples exist.
@@ -371,7 +388,8 @@ impl<C: Clock> RenderOrchestrator<C> {
                 let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
                 core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency));
                 if !stale {
-                    object_url.set(Some(url));
+                    object_url.set(Some(url.clone()));
+                    crate::render_orchestrator::set_global_last_object_url(Some(url));
                     *last_completed_id.borrow_mut() = req_id;
                 }
                 loading.set(false);
@@ -419,7 +437,8 @@ impl<C: Clock> RenderOrchestrator<C> {
                         let image = HtmlImageElement::new().unwrap();
                         image.set_src(&url);
                         let _ = JsFuture::from(image.decode()).await;
-                        object_url2.set(Some(url));
+                        object_url2.set(Some(url.clone()));
+                        crate::render_orchestrator::set_global_last_object_url(Some(url));
                         img_decoding2.set(false);
                     });
                     *last_completed_id.borrow_mut() = req_id;
@@ -533,7 +552,7 @@ mod core_tests {
     #[test]
     fn hybrid_continuous_settings_changes_forces_max_wait() {
         let mut core = OrchestratorCore::new(120, 400); // debounce 120, max-wait 400
-        // Emit settings changes every 50ms preventing idle until after max-wait
+                                                        // Emit settings changes every 50ms preventing idle until after max-wait
         for t in (0..380).step_by(50) {
             core.request(t, RenderTrigger::SettingsChanged, format!("s{}", t));
         }
