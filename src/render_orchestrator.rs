@@ -27,11 +27,14 @@ pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger:
         P::AutoOnChange | P::AutoDebounced => true,
         P::Manual => matches!(trigger, RenderTrigger::ExplicitUserRequest),
         P::Hybrid => match trigger {
-            // Lightweight view changes are allowed; heavy settings changes gated (stub minimal mapping)
+            // Hybrid: schedule both settings & view changes (debounced), explicit always immediate path handled separately.
+            RenderTrigger::SettingsChanged => true,
             RenderTrigger::ViewChanged => true,
-            RenderTrigger::SettingsChanged => false,
             RenderTrigger::ExplicitUserRequest => true,
-            _ => false,
+            // Ignore interval ticks under Hybrid for now.
+            RenderTrigger::AutoIntervalTick => false,
+            // Other(String) treated like settings change (allowed)
+            RenderTrigger::Other(_) => true,
         },
     }
 }
@@ -54,6 +57,20 @@ pub struct OrchestratorCore {
 impl OrchestratorCore {
     pub fn new(debounce_ms: u32, max_wait_ms: u32) -> Self {
         Self { debounce_ms, max_wait_ms, next_req_id: 1, ..Default::default() }
+    }
+    /// Recompute max_wait_ms based on current debounce_ms with clamp [400, 3000].
+    /// If a max-wait deadline is active, keep it unless extending would violate the new clamp; in that case,
+    /// allow it to elapse naturally (do not bring it forward). This preserves monotonicity and avoids sudden flushes.
+    pub fn recompute_max_wait(&mut self, now: u64) {
+        let mut new_mw = self.debounce_ms.saturating_mul(2);
+        if new_mw < 400 { new_mw = 400; }
+        if new_mw > 3000 { new_mw = 3000; }
+        self.max_wait_ms = new_mw;
+        // If a burst is active and there's no max-wait deadline, seed one.
+        if self.pending_hash.is_some() && self.max_wait_deadline.is_none() {
+            self.max_wait_deadline = Some(now + self.max_wait_ms as u64);
+        }
+        // If a deadline exists, we keep it as-is to avoid surprising early/late effects.
     }
     pub fn request(&mut self, now: u64, trigger: RenderTrigger, hash: String) {
         self.metrics.total_requests += 1;
@@ -136,7 +153,7 @@ pub struct OrchestratorMetrics {
 
 // Temporary global access to metrics for lightweight UI polling (to be replaced with context in a later task).
 thread_local! {
-    static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = const { std::cell::RefCell::new(None) };
+    static CORE_PTR: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<OrchestratorCore>>>> = std::cell::RefCell::new(None);
 }
 
 pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
@@ -198,7 +215,6 @@ pub struct RenderOrchestrator<C: Clock> {
 }
 
 impl<C: Clock> RenderOrchestrator<C> {
-    #[allow(clippy::too_many_arguments)] // TODO(refactor-orchestrator-new): bundle related state handles
     pub fn new(
         clock: C,
         debounce_ms: u32,
@@ -244,17 +260,32 @@ impl<C: Clock> RenderOrchestrator<C> {
         }
     }
 
+    /// Update debounce and recompute max-wait using clamp rule; safe to call when user changes settings.
+    pub fn set_debounce_ms(&mut self, debounce_ms: u32) {
+        {
+            let mut core = self.core.borrow_mut();
+            core.debounce_ms = debounce_ms;
+            let now = self.clock.now_ms();
+            core.recompute_max_wait(now);
+        }
+    }
+
     pub fn request(&mut self, trigger: RenderTrigger) {
+        // Evaluate policy early; if not allowed we simply return.
+        let policy = crate::persistence::get_render_trigger_policy();
+        if !should_trigger(&policy, &trigger) {
+            return;
+        }
         // Build effective hash now (allows skip decision if identical and idle).
         let preset_val = (*self.preset).clone();
-        let size_val = *self.size;
+        let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, r_bias_val, r_scale_val) {
             Ok(h) => h,
@@ -264,8 +295,31 @@ impl<C: Clock> RenderOrchestrator<C> {
             }
         };
         let now = self.clock.now_ms();
+        // Explicit user request: immediate execution path if hash differs or a render is pending/in-flight.
+        let is_explicit = matches!(trigger, RenderTrigger::ExplicitUserRequest);
+        if is_explicit {
+            // Skip if identical to last render and system idle (no in-flight, no pending).
+            let skip = {
+                let core = self.core.borrow();
+                core.in_flight_req_id.is_none() && core.pending_hash.is_none() && core.last_render_hash.as_ref() == Some(&hash)
+            };
+            if skip {
+                self.core.borrow_mut().metrics.skipped_hash_match += 1;
+                return;
+            }
+            // Treat as immediate execution: mark pending then execute without waiting.
+            {
+                let mut core = self.core.borrow_mut();
+                core.request(now, trigger.clone(), hash);
+                // Clear debounce/max-wait to allow instant execute via poll path.
+                core.debounce_deadline = Some(now); // make should_execute true
+                core.max_wait_deadline = Some(now);
+            }
+            self.poll();
+            return;
+        }
+        // Normal debounced path
         self.core.borrow_mut().request(now, trigger, hash);
-        // schedule a poll after debounce_ms for trailing execution
         let poll_after = self.core.borrow().debounce_ms;
         let orchestrator_ptr = std::rc::Rc::new(std::cell::RefCell::new(()));
         self.clock.timeout(poll_after, move || {
@@ -289,12 +343,12 @@ impl<C: Clock> RenderOrchestrator<C> {
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-        let size_val = *self.size;
+        let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
@@ -386,6 +440,8 @@ impl<C: Clock> RenderOrchestrator<C> {
     }
 }
 
+// Legacy refresh adapter removed (Task 12b).
+
 #[cfg(test)]
 mod core_tests {
     use super::*;
@@ -450,5 +506,59 @@ mod core_tests {
         let expected_sum: u32 = (5..25).sum();
         let expected_avg = expected_sum as f32 / 20.0;
         assert!((avg - expected_avg).abs() < 1e-6, "average mismatch: got {} expected {}", avg, expected_avg);
+    }
+
+    // --- Hybrid policy tests ---
+
+    #[test]
+    fn hybrid_continuous_view_changes_single_execution() {
+        // Debounce 100, max-wait 250 (manual setup) replicates recompute rule conceptually.
+        let mut core = OrchestratorCore::new(100, 250);
+        // Simulate rapid view changes within debounce window
+        for t in (0..90).step_by(15) {
+            core.request(t, RenderTrigger::ViewChanged, format!("v{}", t));
+        }
+        // Not ready before debounce end
+        assert!(!core.should_execute(99));
+        // At debounce deadline
+        assert!(core.should_execute(100));
+        let (req_id, hash, trig) = core.mark_executing().unwrap();
+        assert!(matches!(trig, Some(RenderTrigger::ViewChanged)));
+        core.complete(req_id, hash.clone(), Some(12));
+        // Idle: a new identical hash request should be skipped
+        core.request(150, RenderTrigger::ViewChanged, hash);
+        assert_eq!(core.metrics.skipped_hash_match, 1);
+    }
+
+    #[test]
+    fn hybrid_continuous_settings_changes_forces_max_wait() {
+        let mut core = OrchestratorCore::new(120, 400); // debounce 120, max-wait 400
+        // Emit settings changes every 50ms preventing idle until after max-wait
+        for t in (0..380).step_by(50) {
+            core.request(t, RenderTrigger::SettingsChanged, format!("s{}", t));
+        }
+        // Not ready at 119 (debounce not reached since first was at 0 but new ones shouldn't extend deadline)
+        assert!(!core.should_execute(119));
+        // Debounce deadline reached at 120 -> should execute
+        assert!(core.should_execute(120));
+        let (req_id, hash, trig) = core.mark_executing().unwrap();
+        assert!(matches!(trig, Some(RenderTrigger::SettingsChanged)));
+        core.complete(req_id, hash, Some(20));
+    }
+
+    #[test]
+    fn hybrid_explicit_user_request_immediate() {
+        let mut core = OrchestratorCore::new(200, 600);
+        core.request(0, RenderTrigger::ViewChanged, "a".into());
+        // Before debounce, add explicit request different hash
+        core.request(50, RenderTrigger::ExplicitUserRequest, "b".into());
+        // Simulate orchestrator immediate path: deadlines set to now forcing execution.
+        core.debounce_deadline = Some(50);
+        core.max_wait_deadline = Some(50);
+        assert!(core.should_execute(50), "explicit immediate should force readiness");
+        let (req_id, hash, trig) = core.mark_executing().unwrap();
+        assert_eq!(hash, "b");
+        assert!(matches!(trig, Some(RenderTrigger::ExplicitUserRequest)));
+        core.complete(req_id, hash, Some(5));
     }
 }

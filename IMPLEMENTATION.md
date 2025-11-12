@@ -1,3 +1,13 @@
+## Metrics notes for Hybrid (Task 18)
+
+The overlay consumes a snapshot from the orchestrator core. With Hybrid enabled:
+- executed: increments when a render actually runs (debounced, forced by max-wait, or immediate explicit).
+- dropped_stale: counts stale completions that arrived after a newer pending/executing request existed.
+- skipped_hash_match: increments when a request with identical hash is skipped while idle (no in-flight, no pending).
+- last_trigger_kind: the most recent trigger that kicked off an execution (e.g., "ViewChanged", "SettingsChanged", "ExplicitUserRequest").
+
+Deferred: richer counters to distinguish debounced vs forced vs immediate are out-of-scope here; the current counters remain accurate and sufficient for verifying Hybrid semantics.
+
 ## Render request payload and mute handling
 
 The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v` (params path) or `v_values` (legacy path). No separate `muted` array is transmitted.

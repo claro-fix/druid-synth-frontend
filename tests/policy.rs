@@ -24,5 +24,5 @@ fn should_trigger_matrix() {
     assert!(!should_trigger(&manual, &RenderTrigger::ViewChanged));
     assert!(should_trigger(&manual, &RenderTrigger::ExplicitUserRequest));
     assert!(should_trigger(&hybrid, &RenderTrigger::ViewChanged));
-    assert!(!should_trigger(&hybrid, &RenderTrigger::SettingsChanged));
+    assert!(should_trigger(&hybrid, &RenderTrigger::SettingsChanged));
 }
