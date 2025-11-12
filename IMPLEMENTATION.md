@@ -1,11 +1,12 @@
 ## Render request payload and mute handling
 
-The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v`. No separate `muted` array is transmitted.
+The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v` (params path) or `v_values` (legacy path). No separate `muted` array is transmitted.
 
 Helpers:
 - `apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32>`
+- `render_request_payload_with_mute(preset, size, include_label, v_values, muted)` for the legacy preset-path.
 
-The orchestrator already builds `effective_acts` by zeroing muted values prior to hashing and request emission.
+The orchestrator already builds `effective_acts` by zeroing muted values prior to hashing and request emission on the params path.
 
 ## Task 14 interaction details
 
@@ -47,6 +48,32 @@ Tests
 - Unit tests cover: selection helpers, batch apply/undo/redo (including toggle), mixed multi-batch sequences, per-cell history push/undo/redo and cap eviction.
 - Wasm tests for shortcut routing and single-render per batch are planned (gated behind feature like other DOM tests).
 
+## Virtualization design notes (Task 17)
+
+Goals
+- Keep scroll smooth for large activation counts while preserving deterministic DOM and accessible navigation.
+
+Approach
+- Pure window math in `src/virtualization.rs`: `compute_row_window`, `window_indices`, `page_stride`, `total_rows`.
+- Spacer-based rendering: compute `(row_start,row_end)` and mount only that slice; add top/bottom spacers sized as `row_start * EST_ROW_HEIGHT_PX` and `(total_rows - row_end) * EST_ROW_HEIGHT_PX` to preserve scroll extent.
+- Independent focus index (`focused_pos`) survives window recalc; if focused underlying index isn’t in the window subset, we scroll to center it.
+
+Keyboard & selection
+- Arrow/Home/End/PageUp/PageDown wired against `focused_pos` with `page_stride(viewport_h, EST_ROW_HEIGHT_PX)`.
+- Ctrl+A selects only visible indices; Esc clears selection.
+
+Accessibility
+- Container `role="grid"`; cells `role="button|spinbutton"`; 1-based `aria-rowindex`/`aria-colindex`; improved `aria-label` strings.
+
+Tuning levers
+- `VIRTUALIZE_THRESHOLD` (>800): activation threshold for virtualization.
+- `EST_ROW_HEIGHT_PX` (150.0): row height heuristic; consider dynamic measurement on mount.
+- `OVERSCAN_ROWS` (2): trade pop-in vs. DOM size.
+
+Validation
+- Unit tests cover core math; integration wasm tests cover focus persistence and selection semantics (execution deferred until WebDriver is present).
+- Example `examples/virtualization_perf.rs` logs timings for sizes `[200, 800, 1600, 3200]`.
+
 # PF Synth Preset Editor — Implementation Guide
 
 This guide maps PLAN.md into concrete, sequential branches for a single developer. Each branch has:
@@ -59,7 +86,7 @@ This guide maps PLAN.md into concrete, sequential branches for a single develope
 Conventions
 - One branch per section below. Create matching `tasks/<branch>.md` with Next steps; add `outcomes/<branch>.md` on merge.
 - Keep the new UI behind a runtime flag until R3: localStorage key `ui:new=true`.
-- Prefer additive changes.
+- Prefer additive changes; delete legacy only in the removal branch.
 
 Status snapshot (in repo)
 - Completed and recorded outcomes (moved under `task-outcomes/`):
@@ -86,7 +113,7 @@ Forward strategy (to realign order)
 Scope & files
 - Add `SplitLayout` and empty shells for Gallery/Easel/Info under `src/`.
 - Add runtime flag gate in `src/lib.rs` to mount new shell.
-- Minimal routes/state wires; no behavior change to existing behavior.
+- Minimal routes/state wires; no behavior change to legacy.
 
 TODOs
 - `src/components/split_layout.rs`: 30/70 left/right; right split 50/50 (placeholder divs).
@@ -94,7 +121,7 @@ TODOs
 - `src/lib.rs`: read `ui:new` from localStorage; conditional render.
 
 Acceptance
-- New shell mounts behind the flag; existing UI still works.
+- New shell mounts behind the flag; legacy still works.
 
 Tests
 - Smoke: mount new shell with flag; no panics.
@@ -224,10 +251,10 @@ Tests
 Dependencies
 - 05
 Rollback
-- Disable debounce path, keep existing triggers.
+- Disable debounce path, keep legacy triggers.
 
 Implementation Notes (updated):
-- Replaced prior `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
+- Replaced legacy `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
 - Added hashing + debounce + max-wait scaffolding; latency metrics now recorded via callback (completed).
 - Transitional `make_refresh` adapts to orchestrator; future tasks will route specific trigger kinds instead of always `ExplicitUserRequest`.
 
@@ -462,63 +489,43 @@ TODOs
 Acceptance
 - Patterns produce expected strings.
 
-Tests
 - Unit: resolver cases from PLAN.
 
-Dependencies
 - 05
 Rollback
-- Hide preview.
 
 ---
-
 ## 18-export-dpi-setting-and-phys
 Scope & files
-- `pfse:export_dpi` and PNG pHYs tagging; inline inches hint.
 
-TODOs
 - Setting UI; encoder path; fallback toast if unsupported.
-
 Acceptance
 - in → ~300 DPI metadata by default.
 
-Tests
 - Integration: inspect metadata when supported.
 
-Dependencies
 - 17
 Rollback
-- Disable DPI tagging; keep naming only.
 
 ---
-
 ## 19-a11y-focus-order-and-region-jumps
 Scope & files
-- Focus order Foc1; region jump keys (Alt+1..4) LTR.
 
-TODOs
 - Landmarks and tabindex ordering; key handlers.
-
 Acceptance
 - Keyboard navigation reaches all regions quickly.
 
-Tests
 - Integration: focus sequence.
 
-Dependencies
 - 01, 02
 Rollback
 - Remove handlers.
-
 ---
 
 ## 20-a11y-thumbnails-tab-and-target-sizes
-Scope & files
 - All thumbnails tabbable; 44×44 targets; 12 px spacing.
 
-TODOs
 - CSS and tabindex for thumbs.
-
 Acceptance
 - Tabbing traverses all thumbs; targets meet size.
 
@@ -533,24 +540,12 @@ Rollback
 ---
 
 ## 21-aria-live-and-toasts
-Scope & files
-- aria-live=polite for toasts & status.
-
-TODOs
 - Toast component live region; render start/finish announcements.
-
-Acceptance
-- Screen readers announce without interrupting typing.
 
 Tests
 - Integration: role/aria-live assertions.
-
-Dependencies
-- 02
 Rollback
 - Remove live attributes.
-
----
 
 ## 22-audio-cues-web-audio
 Scope & files
@@ -714,7 +709,7 @@ Rollback
 
 ## 30-switch-default-new-ui
 Scope & files
-- Default to new UI; keep hidden fallback toggle for soak.
+- Default to new UI; keep hidden legacy toggle for soak.
 
 TODOs
 - Flip flag default; add hidden override.
@@ -732,15 +727,15 @@ Rollback
 
 ---
 
-## 31-remove-ui-fallback
+## 31-remove-legacy-ui
 Scope & files
-- Delete obsolete toolbar, HalvesDebugBox, old selectors, gate; docs update.
+- Delete legacy toolbar, HalvesDebugBox, old selectors, gate; docs update.
 
 TODOs
 - Remove code; grep cleanup; update README/PLAN outcomes.
 
 Acceptance
-- No obsolete refs; build/tests green.
+- No legacy refs; build/tests green.
 
 Tests
 - Build/test only.

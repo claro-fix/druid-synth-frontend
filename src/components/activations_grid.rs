@@ -3,14 +3,14 @@ use wasm_bindgen::JsCast;
 use web_sys::{KeyboardEvent, HtmlInputElement};
 use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
+use crate::virtualization::{VIRTUALIZE_THRESHOLD, EST_ROW_HEIGHT_PX, OVERSCAN_ROWS, compute_row_window, window_indices, page_stride, total_rows};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellState {
     Inactive,
     Active,
     Muted,
-    #[allow(dead_code)] // purely visual; not persisted; allowed to suppress warning without feature gate
-    SoloCandidate,
+    SoloCandidate, // purely visual; not persisted
 }
 
 impl CellState {
@@ -35,7 +35,7 @@ fn derive_state(val: f32, muted: bool) -> CellState {
 }
 
 // Selection helpers kept pure for unit tests
-fn expand_selection(_current: &[usize], anchor: usize, to: usize) -> Vec<usize> {
+fn expand_selection(_current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
     let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
     (a..=b).collect()
 }
@@ -112,10 +112,7 @@ pub enum BatchChange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActivationMode {
-    Binary,
-    Counts,
-}
+pub enum ActivationMode { Binary, Counts }
 
 #[derive(Clone)]
 struct BatchDiff {
@@ -189,10 +186,12 @@ pub fn activations_grid(props: &Props) -> Html {
     let mut cells: Vec<Html> = Vec::new();
 
     // Selection & history state (component-local, ephemeral)
-    let selection = use_state(Vec::<usize>::new);
+    let selection = use_state(|| Vec::<usize>::new());
+    // Focus is independent of selection for accessibility & navigation (Task 17).
+    let focused_pos = use_state(|| 0usize); // index into visible_indices, not underlying prime index.
     let last_anchor = use_state(|| None::<usize>);
-    let undo_stack = use_state(Vec::<BatchDiff>::new);
-    let redo_stack = use_state(Vec::<BatchDiff>::new);
+    let undo_stack = use_state(|| Vec::<BatchDiff>::new());
+    let redo_stack = use_state(|| Vec::<BatchDiff>::new());
     let last_change = use_state(|| None::<ChangeKind>);
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
     // Access global toast API (if host mounted)
@@ -206,8 +205,106 @@ pub fn activations_grid(props: &Props) -> Html {
         let activations = (*props.activations).clone();
         let f = (*filters_state).clone();
         // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
-        use_memo((activations, primes, f), move |(acts, prs, fref)| compute_visible_indices(&acts[..], &prs[..], fref))
+        use_memo((activations, primes.clone(), f), move |(acts, prs, fref)| {
+            compute_visible_indices(&acts[..], &prs[..], fref)
+        })
     };
+
+    // Clamp focused_pos when visible set shrinks.
+    {
+        let focused_pos = focused_pos.clone();
+        let visible_indices = visible_indices.clone();
+        use_effect_with((*visible_indices).clone(), move |vis: &Vec<usize>| {
+            let mut pos = *focused_pos;
+            if vis.is_empty() { pos = 0; } else if pos >= vis.len() { pos = vis.len()-1; }
+            focused_pos.set(pos);
+            || ()
+        });
+    }
+
+    // Scroll & viewport tracking for virtualization.
+    let scroll_ref = use_node_ref();
+    let scroll_top = use_state(|| 0.0f64);
+    let viewport_h = use_state(|| 0.0f64);
+    {
+        // Initialize viewport height on mount.
+        let viewport_h = viewport_h.clone();
+        let scroll_ref = scroll_ref.clone();
+        use_effect(move || {
+            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
+                viewport_h.set(el.client_height() as f64);
+            }
+            || ()
+        });
+    }
+
+    let onscroll = {
+        let scroll_ref = scroll_ref.clone();
+        let scroll_top = scroll_top.clone();
+        Callback::from(move |_| {
+            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
+                scroll_top.set(el.scroll_top() as f64);
+            }
+        })
+    };
+
+    // Compute virtualization window indices (subset) when threshold exceeded.
+    // Compute row window and subset (memoized for stability)
+    let row_window_and_subset = {
+        let st = *scroll_top;
+        let vh = *viewport_h;
+        let vis = (*visible_indices).clone();
+        use_memo((st, vh, vis.clone()), move |(st2, vh2, vis_local)| {
+            if vis_local.len() <= VIRTUALIZE_THRESHOLD {
+                let total = total_rows(vis_local.len(), 6);
+                ((0usize, total), vis_local.clone())
+            } else {
+                let (row_start, row_end) = compute_row_window(vis_local.len(), 6, *st2, *vh2, EST_ROW_HEIGHT_PX, OVERSCAN_ROWS);
+                let subset = window_indices(vis_local, 6, row_start, row_end);
+                ((row_start, row_end), subset)
+            }
+        })
+    };
+    let ((row_start, row_end), window_subset) = ((*row_window_and_subset).0, (*row_window_and_subset).1.clone());
+
+    // Helper to scroll a focused cell into view when virtualization active.
+    let scroll_into_view = {
+        let visible_indices = visible_indices.clone();
+        let scroll_ref = scroll_ref.clone();
+        let viewport_h = viewport_h.clone();
+        Callback::from(move |pos: usize| {
+            if pos >= visible_indices.len() { return; }
+            // Center the target row when virtualized.
+            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
+                let row = pos / 6;
+                let target = row as f64 * EST_ROW_HEIGHT_PX - ((*viewport_h) - EST_ROW_HEIGHT_PX) / 2.0;
+                let total_h = (total_rows(visible_indices.len(), 6) as f64 * EST_ROW_HEIGHT_PX).max(0.0);
+                let max_scroll = (total_h - *viewport_h).max(0.0);
+                let clamped = target.max(0.0).min(max_scroll);
+                el.set_scroll_top(clamped as i32);
+            }
+        })
+    };
+
+    // Effect: ensure focused cell visible after focus change when virtualization active.
+    {
+        let focused_pos = focused_pos.clone();
+        let scroll_into_view = scroll_into_view.clone();
+        let window_subset = window_subset.clone();
+        let visible_indices = visible_indices.clone();
+        use_effect_with((*focused_pos).clone(), move |fp| {
+            if visible_indices.len() > VIRTUALIZE_THRESHOLD {
+                // If focused underlying index not in current window subset, scroll to it.
+                let underlying = visible_indices.get(*fp).copied();
+                if let Some(u) = underlying {
+                    if !window_subset.contains(&u) {
+                        scroll_into_view.emit(*fp);
+                    }
+                }
+            }
+            || ()
+        });
+    }
 
     // Shrink selection if filters changed (effect watching filters_state)
     {
@@ -247,11 +344,12 @@ pub fn activations_grid(props: &Props) -> Html {
                 _ => return,
             };
             // For destructive ToBinary, skip muted cells (do not modify their underlying values)
-            let effective_indices: Vec<usize> =
-                if matches!(change, BatchChange::ToBinary) { indices.iter().copied().filter(|&i| !muted[i]).collect() } else { indices.clone() };
-            if effective_indices.is_empty() {
-                return;
-            }
+            let effective_indices: Vec<usize> = if matches!(change, BatchChange::ToBinary) {
+                indices.iter().copied().filter(|&i| !muted[i]).collect()
+            } else {
+                indices.clone()
+            };
+            if effective_indices.is_empty() { return; }
             let prev = apply_change(&mut a, &effective_indices, &change);
             // Update states
             a_state.set(a.clone());
@@ -397,6 +495,7 @@ pub fn activations_grid(props: &Props) -> Html {
     };
 
     // Keyboard shortcuts on grid container (routing per last-change and selection size)
+    let viewport_h_val_for_keys = *viewport_h; // copy before move into closure
     let on_keydown = {
         let apply_batch = apply_batch.clone();
         let do_batch_undo = do_batch_undo.clone();
@@ -406,7 +505,10 @@ pub fn activations_grid(props: &Props) -> Html {
         let do_cell_undo = do_cell_undo.clone();
         let do_cell_redo = do_cell_redo.clone();
         let activation_mode = activation_mode.clone();
-        // no direct use yet; reserved for future render avoidance logic in mode switch
+        let focused_pos = focused_pos.clone();
+        let visible_indices = visible_indices.clone();
+        let scroll_into_view = scroll_into_view.clone();
+    // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -465,25 +567,85 @@ pub fn activations_grid(props: &Props) -> Html {
                     e.prevent_default();
                     apply_batch.emit("deactivate");
                 }
-                (false, false, " ") => {
-                    // space bar
+                (false, false, " ") => { // space bar
                     if *activation_mode == ActivationMode::Binary {
                         e.prevent_default();
                         // Toggle selected cells (binary semantics)
                         apply_batch.emit("toggle");
                     }
                 }
+                // Navigation keys (Task 17)
+                (false, false, "ArrowRight") => {
+                    if *focused_pos + 1 < visible_indices.len() {
+                        focused_pos.set(*focused_pos + 1);
+                        scroll_into_view.emit(*focused_pos + 1);
+                    }
+                }
+                (false, false, "ArrowLeft") => {
+                    if *focused_pos >= 1 {
+                        focused_pos.set(*focused_pos - 1);
+                        scroll_into_view.emit(*focused_pos - 1);
+                    }
+                }
+                (false, false, "ArrowDown") => {
+                    let cols = 6usize;
+                    let new_pos = *focused_pos + cols;
+                    if new_pos < visible_indices.len() {
+                        focused_pos.set(new_pos);
+                        scroll_into_view.emit(new_pos);
+                    }
+                }
+                (false, false, "ArrowUp") => {
+                    let cols = 6usize;
+                    if *focused_pos >= cols {
+                        let new_pos = *focused_pos - cols;
+                        focused_pos.set(new_pos);
+                        scroll_into_view.emit(new_pos);
+                    }
+                }
+                (false, false, "Home") => {
+                    focused_pos.set(0);
+                    scroll_into_view.emit(0);
+                }
+                (false, false, "End") => {
+                    if !visible_indices.is_empty() {
+                        let last = visible_indices.len()-1;
+                        focused_pos.set(last);
+                        scroll_into_view.emit(last);
+                    }
+                }
+                (false, false, "PageDown") => {
+                    let stride = page_stride(viewport_h_val_for_keys, EST_ROW_HEIGHT_PX) * 6; // rows * columns
+                    let new_pos = (*focused_pos + stride).min(visible_indices.len().saturating_sub(1));
+                    focused_pos.set(new_pos);
+                    scroll_into_view.emit(new_pos);
+                }
+                (false, false, "PageUp") => {
+                    let stride = page_stride(viewport_h_val_for_keys, EST_ROW_HEIGHT_PX) * 6;
+                    let new_pos = if *focused_pos >= stride { *focused_pos - stride } else { 0 };
+                    focused_pos.set(new_pos);
+                    scroll_into_view.emit(new_pos);
+                }
+                (false, false, "Escape") => {
+                    sel.set(Vec::new());
+                }
+                (true, false, "a") | (true, false, "A") => {
+                    // Ctrl+A selects only visible
+                    sel.set((*visible_indices).clone());
+                    e.prevent_default();
+                }
                 _ => {}
             }
         })
     };
 
-    for i in 0..(curr_res as usize) {
-        // Skip rendering if index not visible under current filters
-        if !visible_indices.contains(&i) {
-            continue;
-        }
-        let idx1 = i + 1;
+    // Decide which indices to render (virtualized subset or all visible)
+    let render_indices: Vec<usize> = window_subset.clone();
+    let virtualization_active = (*visible_indices).len() > VIRTUALIZE_THRESHOLD;
+    let columns = 6usize;
+    let total_rows_all = total_rows((*visible_indices).len(), columns);
+    for i in render_indices.iter().copied() {
+        let idx1 = i + 1; // underlying absolute position +1
         let prime = primes.get(i).copied().unwrap_or(0);
         let a_state = props.activations.clone();
         let m_state = props.muted.clone();
@@ -495,17 +657,27 @@ pub fn activations_grid(props: &Props) -> Html {
         let val_display = (*edit_state)[i].clone();
         let cell_style = if is_muted { "opacity:0.6;" } else { "" };
         let is_selected = sel.iter().any(|&k| k == i);
+        let is_focused = *focused_pos < (*visible_indices).len() && (*visible_indices)[*focused_pos] == i;
         let mut classes = vec!["cell".to_string()];
         let state = derive_state((*a_state)[i], is_muted);
         classes.push(state.css_class().to_string());
         if is_selected {
             classes.push("cell--selected".to_string());
         }
+        if is_focused { classes.push("cell--focused".to_string()); }
+        // Compute row & col for ARIA indices
+        let pos_in_visible = (*visible_indices).iter().position(|&v| v == i).unwrap_or(0);
+        let row_index = pos_in_visible / columns; // zero-based internal
+        let col_index = pos_in_visible % columns;
+        let aria_rowindex = (row_index + 1).to_string(); // 1-based for ARIA
+        let aria_colindex = (col_index + 1).to_string();
         cells.push(html!{
-            <div role="gridcell"
+            <div id={format!("cell-{}", i)} role={match *activation_mode { ActivationMode::Binary => "button", ActivationMode::Counts => "spinbutton" }}
                 class={classes.join(" ")}
-                tabindex={"0"}
-                aria-label={format!("Activation cell {} prime {}", idx1, prime)}
+                tabindex={if is_focused { "0" } else { "-1" }}
+                aria-label={format!("Prime {} index {} value {}", prime, idx1, val_display)}
+                aria-rowindex={aria_rowindex}
+                aria-colindex={aria_colindex}
                 style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}
                 onclick={{
                     let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
@@ -513,7 +685,7 @@ pub fn activations_grid(props: &Props) -> Html {
                         let ctrl = e.ctrl_key() || e.meta_key();
                         let shift = e.shift_key();
                         if shift {
-                            let new_sel = if let Some(a) = *anchor { expand_selection(&sel, a, cell_index) } else { vec![cell_index] };
+                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, cell_index) } else { vec![cell_index] };
                             sel.set(new_sel);
                         } else if ctrl {
                             let mut v = (*sel).clone();
@@ -709,12 +881,38 @@ pub fn activations_grid(props: &Props) -> Html {
         </div>
     };
 
+    // Spacer-based virtualization: top spacer, visible grid, bottom spacer
+    let top_spacer_h = (row_start as f64 * EST_ROW_HEIGHT_PX).max(0.0);
+    let bottom_spacer_h = ((total_rows_all.saturating_sub(row_end)) as f64 * EST_ROW_HEIGHT_PX).max(0.0);
+    let visible_grid = html!{ <div role="rowgroup" style={grid_css}>{ for cells.clone() }</div> };
+    let cells_fragment = if virtualization_active {
+        html!{
+            <>
+                <div style={format!("height:{}px;", top_spacer_h)} />
+                {visible_grid}
+                <div style={format!("height:{}px;", bottom_spacer_h)} />
+            </>
+        }
+    } else {
+        html!{ <div role="rowgroup" style={grid_css}>{ for cells }</div> }
+    };
+
     html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
             {toolbar}
-            { html!{} }
-            <div role="grid" style={grid_css}>{ for cells }</div>
-            <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}", visible_indices.len(), curr_res)}</div>
+            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} style={"max-height:600px; overflow:auto; scroll-behavior:smooth;"}>
+                {cells_fragment}
+            </div>
+            <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
+            { if virtualization_active { 
+                let viewport_h_val = *viewport_h; // copy the f64 value before potential moves
+                let stride_calc = page_stride(viewport_h_val, EST_ROW_HEIGHT_PX);
+                html!{
+                    <div style="margin-top:4px; font-size:10px; color:#555;">
+                        {format!("Rows: start={} end={} total={} | window={} | overscan={} | stride={} | focus_row={}", row_start, row_end, total_rows_all, row_end.saturating_sub(row_start), OVERSCAN_ROWS, stride_calc, (*focused_pos)/columns)}
+                    </div>
+                }
+            } else { html!{} } }
         </div>
     }
 }

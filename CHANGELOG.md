@@ -1,3 +1,10 @@
+## Unreleased
+### Added
+- Task 17: Grid virtualization (spacer-based) with focus persistence, PageUp/PageDown stride navigation, Ctrl+A visible-only selection, Esc clear, ARIA row/col indices, and perf harness example (`virtualization_perf.rs`).
+### Changed
+- README & IMPLEMENTATION updated with virtualization design and tuning notes.
+### Deferred
+- Browser perf measurements & constant tuning pending WebDriver/OS upgrade; wasm virtualization tests compile but not executed in current environment.
 # Changelog
 
 All notable changes to this project will be documented in this file.

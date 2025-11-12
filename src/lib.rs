@@ -2,17 +2,21 @@ mod api;
 mod components;
 mod core;
 mod events;
-pub mod filters;
 mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 mod settings;
 mod view;
+pub mod filters;
+pub mod virtualization; // Task 17 virtualization helpers
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
 pub use crate::components::activations_grid::{apply_change, BatchChange};
+// Re-export ActivationsGrid component for wasm integration tests (virtualization behaviors).
+// Limited to test stability; keep internal until UI API solidifies.
+pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
 
 // Minimal utilities required by orchestrator and components
 use std::collections::{HashMap, VecDeque};

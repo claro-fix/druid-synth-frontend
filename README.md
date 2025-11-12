@@ -34,6 +34,31 @@ Key modules (frontend):
 - Optional persistence (`--features persist`) for view state & activation edits.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
+### Virtualization (Task 17)
+For large activation counts the grid switches to a spacer-based virtualization strategy to preserve smooth scrolling and bounded DOM size.
+
+Constants (in `virtualization.rs`):
+- `VIRTUALIZE_THRESHOLD = 800` visible cells: virtualization activates above this count.
+- `EST_ROW_HEIGHT_PX = 150.0`: heuristic row height used for window calculations; tune after measuring actual rendered height.
+- `OVERSCAN_ROWS = 2`: rows rendered above/below viewport to reduce pop-in; increase to 3 if rapid-scroll artifacts appear (perf trade-off).
+
+Window calculation is pure (`compute_row_window`, `window_indices`, `page_stride`, `total_rows`) and unit-tested. Rendering uses top/bottom spacer `<div>`s whose heights represent non-rendered rows; only the window subset mounts actual cell DOM.
+
+Keyboard & focus semantics under virtualization:
+- Arrow keys move focus by single cell; Home/End jump to first/last visible cell.
+- PageUp/PageDown jump by `page_stride * columns` (viewport rows * 6 columns) clamped to bounds.
+- Ctrl+A selects only currently rendered (visible) cells, not the entire dataset (performance-focused semantics).
+- Esc clears selection without disturbing focus.
+- Focus ring (`.cell--focused`) persists across window changes; out-of-window focus triggers centered scroll.
+
+Accessibility:
+- Grid container: `role="grid"`, `aria-rowcount` = visible cell count.
+- Cells: `role="button"` (Binary mode) or `role="spinbutton"` (Counts mode); `aria-rowindex` / `aria-colindex` 1-based; descriptive `aria-label` includes prime index and value.
+
+Perf harness example: `examples/virtualization_perf.rs` mounts a grid at sizes `[200, 800, 1600, 3200]` and logs allocation/apply timings plus virtualization activation status. Use a browser + DevTools to capture frame times and validate smooth scroll (target: ≤16ms/frame during continuous scroll at large sizes).
+
+Wasm integration tests (deferred to run until WebDriver available) assert focus persistence, visible-only selection, Esc clearing, and PageUp/PageDown bounds; see `tests/virtualization_wasm.rs`.
+
 ## Quick start (development)
 ```bash
 rustup target add wasm32-unknown-unknown
