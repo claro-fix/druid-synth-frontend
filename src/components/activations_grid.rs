@@ -111,7 +111,10 @@ pub enum BatchChange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActivationMode { Binary, Counts }
+pub enum ActivationMode {
+    Binary,
+    Counts,
+}
 
 #[derive(Clone)]
 struct BatchDiff {
@@ -202,9 +205,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let activations = (*props.activations).clone();
         let f = (*filters_state).clone();
         // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
-        use_memo((activations, primes, f), move |(acts, prs, fref)| {
-            compute_visible_indices(&acts[..], &prs[..], fref)
-        })
+        use_memo((activations, primes, f), move |(acts, prs, fref)| compute_visible_indices(&acts[..], &prs[..], fref))
     };
 
     // Shrink selection if filters changed (effect watching filters_state)
@@ -245,12 +246,11 @@ pub fn activations_grid(props: &Props) -> Html {
                 _ => return,
             };
             // For destructive ToBinary, skip muted cells (do not modify their underlying values)
-            let effective_indices: Vec<usize> = if matches!(change, BatchChange::ToBinary) {
-                indices.iter().copied().filter(|&i| !muted[i]).collect()
-            } else {
-                indices.clone()
-            };
-            if effective_indices.is_empty() { return; }
+            let effective_indices: Vec<usize> =
+                if matches!(change, BatchChange::ToBinary) { indices.iter().copied().filter(|&i| !muted[i]).collect() } else { indices.clone() };
+            if effective_indices.is_empty() {
+                return;
+            }
             let prev = apply_change(&mut a, &effective_indices, &change);
             // Update states
             a_state.set(a.clone());
@@ -405,7 +405,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let do_cell_undo = do_cell_undo.clone();
         let do_cell_redo = do_cell_redo.clone();
         let activation_mode = activation_mode.clone();
-    // no direct use yet; reserved for future render avoidance logic in mode switch
+        // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -464,7 +464,8 @@ pub fn activations_grid(props: &Props) -> Html {
                     e.prevent_default();
                     apply_batch.emit("deactivate");
                 }
-                (false, false, " ") => { // space bar
+                (false, false, " ") => {
+                    // space bar
                     if *activation_mode == ActivationMode::Binary {
                         e.prevent_default();
                         // Toggle selected cells (binary semantics)
@@ -478,7 +479,9 @@ pub fn activations_grid(props: &Props) -> Html {
 
     for i in 0..(curr_res as usize) {
         // Skip rendering if index not visible under current filters
-        if !visible_indices.contains(&i) { continue; }
+        if !visible_indices.contains(&i) {
+            continue;
+        }
         let idx1 = i + 1;
         let prime = primes.get(i).copied().unwrap_or(0);
         let a_state = props.activations.clone();

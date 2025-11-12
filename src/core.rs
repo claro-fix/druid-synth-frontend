@@ -426,13 +426,7 @@ pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
 /// Backend is mute-agnostic; contract clarified so muted activations are zeroed client-side.
 /// This leaves `render_request_payload` unchanged for callers that already pre-process values.
 #[allow(dead_code)] // TODO(Task: integrate legacy preset render path) remove when wired into api::render_png callers
-pub fn render_request_payload_with_mute(
-    preset: &PfSynthPreset,
-    size: RenderSize,
-    include_label: bool,
-    v_values: &[f32],
-    muted: &[bool],
-) -> serde_json::Value {
+pub fn render_request_payload_with_mute(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: &[f32], muted: &[bool]) -> serde_json::Value {
     let effective = apply_mute(v_values, muted);
     render_request_payload(preset, size, include_label, Some(&effective))
 }

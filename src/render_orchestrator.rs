@@ -246,14 +246,14 @@ impl<C: Clock> RenderOrchestrator<C> {
     pub fn request(&mut self, trigger: RenderTrigger) {
         // Build effective hash now (allows skip decision if identical and idle).
         let preset_val = (*self.preset).clone();
-    let size_val = *self.size;
+        let size_val = *self.size;
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-    let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, r_bias_val, r_scale_val) {
             Ok(h) => h,
@@ -288,12 +288,12 @@ impl<C: Clock> RenderOrchestrator<C> {
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-    let size_val = *self.size;
+        let size_val = *self.size;
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
-    let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
+        let effective_acts: Vec<f32> = acts.into_iter().zip(muted).map(|(x, m)| if m { 0.0 } else { x }).collect();
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);

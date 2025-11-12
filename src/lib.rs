@@ -2,13 +2,13 @@ mod api;
 mod components;
 mod core;
 mod events;
+pub mod filters;
 mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 mod settings;
 mod view;
-pub mod filters;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
