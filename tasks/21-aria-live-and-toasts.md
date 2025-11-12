@@ -9,9 +9,7 @@ Branch: 21-aria-live-and-toasts
 Task file: tasks/21-aria-live-and-toasts.md
 Outcome file (on completion): task-outcomes/21-aria-live-and-toasts.md
 Next:
-- Wire polite status announcements for render start/finish
-- Dedupe/throttle announcements to avoid chatter
-- Minimal wasm tests for role/aria-live
+- Fill outcome summary and finalize quality gates after review
 
 ## Purpose
 Expose render progress and completion as accessible, non-intrusive announcements via a live region and leverage the existing ToastHost for transient messages (undo prompts, warnings) with consistent ARIA.
@@ -82,10 +80,10 @@ Expose render progress and completion as accessible, non-intrusive announcements
  - SSR/hydration duplicate mounts: second mount detected and ignored with a single console.warn
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Examples (only when touched): cargo check --examples — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Examples (only when touched): cargo check --examples — N/A
+- Tests: cargo test — PASS (package tests; wasm tests gated by WebDriver)
+- Lint: clippy new warnings? TBD
 
 ## Risks & mitigations
 - Risk: Screen-reader spam on rapid renders → Mitigate with dedupe window and concise messages

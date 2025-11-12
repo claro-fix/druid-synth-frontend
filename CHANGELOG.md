@@ -1,5 +1,6 @@
 ## Unreleased
 ### Added
+- Task 21: Polite aria-live status announcements for render lifecycle via `StatusAnnouncer` (single live region at app root, role=status, aria-live=polite, aria-atomic=true). Messages: "Rendering…" on start and "Render complete in {ms} ms." on completion; deduped within a 500 ms window to avoid screen-reader spam.
 - Task 17: Grid virtualization (spacer-based) with focus persistence, PageUp/PageDown stride navigation, Ctrl+A visible-only selection, Esc clear, ARIA row/col indices, and perf harness example (`virtualization_perf.rs`).
 - Task 18: Hybrid render trigger policy refinement (SettingsChanged + ViewChanged debounced with max-wait flush; immediate ExplicitUserRequest path; max-wait clamp recompute; tests for Hybrid scenarios).
 - Task 19 (in progress): Accessibility enhancements – richer ARIA semantics (checkbox/spinbutton roles, dynamic valuemin/max/now/text), live regions for render + navigation announcements, keyboard announcements (Home/End/PageUp/PageDown/Ctrl+Home/Ctrl+End), and initial wasm accessibility tests.

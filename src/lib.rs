@@ -11,6 +11,7 @@ mod settings;
 mod snapshots;
 mod view;
 pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer
+mod status_strings;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -143,7 +144,15 @@ use yew::prelude::*;
 fn app() -> Html {
     // Legacy UI removed (Task 12b). Single shell mount.
     use crate::components::split_layout::SplitLayout;
-    html! { <crate::settings::SettingsProvider><crate::components::toast::ToastHost><SplitLayout /></crate::components::toast::ToastHost></crate::settings::SettingsProvider> }
+    html! {
+        <crate::settings::SettingsProvider>
+            <crate::components::toast::ToastHost>
+                // Live region announcer for render start/finish (aria-live polite)
+                <crate::components::status_announcer::StatusAnnouncer />
+                <SplitLayout />
+            </crate::components::toast::ToastHost>
+        </crate::settings::SettingsProvider>
+    }
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
