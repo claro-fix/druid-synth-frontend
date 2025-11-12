@@ -18,7 +18,6 @@ pub enum PageKind {
 pub fn split_layout() -> Html {
     let page = use_state(|| PageKind::Gallery);
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
-    // Reuse minimal Untitled preset (not yet sharing legacy state).
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Untitled".to_string()),
         activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
@@ -29,10 +28,8 @@ pub fn split_layout() -> Html {
         version: 1,
     });
     let render_trigger = Callback::from(|t: crate::render_orchestrator::RenderTrigger| {
-        // Emit explicit user request only for now (new UI not yet driving legacy orchestrator)
         if matches!(t, crate::render_orchestrator::RenderTrigger::ExplicitUserRequest) {
-            // invoke refresh via global metrics side-effects (orchestrator created in legacy path)
-            // No direct call here until shared context introduced.
+            // Refresh side-effects to be wired via shared context in a later task.
         }
     });
     let on_sel = {

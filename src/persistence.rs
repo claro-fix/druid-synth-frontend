@@ -18,10 +18,7 @@ fn storage() -> Option<web_sys::Storage> {
     web_sys::window().and_then(|w| w.local_storage().ok()).flatten()
 }
 
-#[cfg(not(all(feature = "persist", target_arch = "wasm32")))]
-fn storage() -> Option<()> {
-    None
-}
+// When persistence or wasm target not active, storage access is disabled; callers branch on cfg.
 
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
 pub fn set_str(name: &str, value: &str) {

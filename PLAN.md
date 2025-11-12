@@ -595,12 +595,12 @@ Acceptance notes
 
 R0 — Baseline snapshot
 - verify render orchestrator baseline (cache, download, zoom, view state) is stable (tests pass).
-- Tag: ui-legacy-baseline.
+- Tag: ui-baseline.
 
 R1 — Dual UI scaffolding (behind flag)
 - Add SplitLayout (30/70; right 50/50) and PipNav; mount Gallery/Easel/Info as empty panels.
-- Add a runtime “Use New UI” gate (localStorage: ui:new=true) to flip between UIs without removing legacy.
-- Acceptance: Both UIs mount without errors; legacy Render works.
+- Add a runtime “Use New UI” gate (localStorage: ui:new=true) to flip between UIs.
+- Acceptance: Both UIs mount without errors; existing render path works.
 
 R2 — Renderer switchover (minimum viable new UI)
 - Wire new Easel to existing state & orchestrator with the minimum set:
@@ -611,11 +611,11 @@ R2 — Renderer switchover (minimum viable new UI)
 	- ActivationsPanel (Resolution 1..100 input/slider + Grid + Clear → resolution=1; V=[1.0]; M=[false])
 	- EaselCanvasRow (Current only)
 	- SettingsPanel (Show recent, Render Trigger Policy, render_debounce_ms)
-- Acceptance: With flag on, Easel adjusts params and renders; previews match legacy.
+- Acceptance: With flag on, Easel adjusts params and renders; previews match current baseline.
 
-R3 — Make new UI default; retain legacy fallback briefly
-- Default to new UI; provide hidden toggle to return to legacy during soak.
-- Remove legacy-only controls from DOM (keep code path for one milestone).
+R3 — Make new UI default; retain fallback briefly
+- Default to new UI; provide hidden toggle to return to prior UI during soak.
+- Remove prior-only controls from DOM (keep code path for one milestone).
 - Acceptance: Parity for daily usage (render, download, zoom, size, theta, E/Y/C, V editing + Clear).
 
 R4 — Primary Canvas Row toggle
@@ -636,8 +636,8 @@ R7 — Export patterns UI
 - Implement export filename patterns and {$token}; include {unit} (default px).
 - Acceptance: Filenames render per template; deterministic unless date/time chosen.
 
-R8 — Info page + A11y polish & remove legacy
-- Fill onboarding & shortcuts; audit focus and contrast; remove legacy fallback after soak passes.
+R8 — Info page + A11y polish & remove fallback
+- Fill onboarding & shortcuts; audit focus and contrast; remove fallback after soak passes.
 
 Rollback & safety
 - R1–R3 keep a runtime flag for instant UI switch if issues arise.
@@ -663,8 +663,8 @@ Quality gates
 	- Ensure consistent control sizing; align labels; define error/disabled states tokens.
 	- Verification: Easel renders cleanly; keyboard navigation across controls shows token-driven focus; canvas frame scales without overflow.
 
-- R3 — New UI default; legacy fallback brief
-	- Remove legacy-only CSS; consolidate rules; ensure no unused selectors remain for legacy controls.
+-- R3 — New UI default; fallback brief
+	- Remove obsolete CSS; consolidate rules; ensure no unused selectors remain for removed controls.
 	- Verification: CSS audit shows no obvious dead rules; bundle size roughly stable or reduced.
 
 - R4 — Primary Canvas Row toggle
@@ -683,9 +683,9 @@ Quality gates
 	- Style export pattern list/editor; introduce `.badge` and `.chip` for tokens/units; reinforce mono numerics class usage.
 	- Verification: Example filename preview reflects tokens; accessibility labels present.
 
-- R8 — Info + A11y polish & remove legacy
-	- Complete Info styles; run a11y pass: focus rings, contrast, target sizes; remove leftover legacy CSS.
-	- Verification: Keyboard-only flow works; contrast meets AA; no legacy selectors remain.
+-- R8 — Info + A11y polish & remove fallback
+	- Complete Info styles; run a11y pass: focus rings, contrast, target sizes; remove leftover obsolete CSS.
+	- Verification: Keyboard-only flow works; contrast meets AA; no obsolete selectors remain.
 
 ---
 
@@ -839,12 +839,12 @@ Principal Engineer
 
 ---
 
-## Legacy UI – Removed (see Task 12b)
+## Prior UI – Removed (see Task 12b)
 
-Legacy toolbar/layout, feature gate (localStorage `ui:new`), and transitional helpers are being removed in Task 12b. To avoid doc drift, the authoritative checklist and sequencing live in:
+Toolbar/layout, feature gate (localStorage `ui:new`), and transitional helpers are being removed in Task 12b. To avoid doc drift, the authoritative checklist and sequencing live in:
 
-- `tasks/12b-remove-legacy-ui.md` – scope, assets, sequence, risks, validation.
-- `task-outcomes/12b-remove-legacy-ui.md` – final summary after completion.
+- `tasks/12b-remove-ui.md` – scope, assets, sequence, risks, validation.
+- `task-outcomes/12b-remove-ui.md` – final summary after completion.
 
 This PLAN intentionally avoids duplicating operational steps.
 

@@ -66,7 +66,7 @@ async fn get_limits(State(state): State<AppState>) -> Result<Json<LimitsBody>, A
     Ok(Json(LimitsBody { max_render_px: state.cfg.max_render_px, render_timeout_ms: state.cfg.render_timeout_ms }))
 }
 
-// No legacy size enum, only exact size_px is supported.
+// No size enum, only exact size_px is supported.
 
 #[derive(serde::Deserialize, Default, Clone)]
 struct StyleBody {
@@ -103,7 +103,7 @@ struct RenderBody {
     style: Option<StyleBody>,
 }
 
-// No include_label or legacy defaults.
+// No include_label or implicit defaults.
 
 /// Render a PNG image from a full preset payload (no persistence required).
 async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>) -> Result<axum::response::Response, ApiError> {

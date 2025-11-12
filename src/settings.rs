@@ -1,11 +1,8 @@
 use yew::prelude::*;
 
-// When the 'persist' feature is enabled, prefer flat pfse:* keys via the persistence module (Task 05).
+// When the 'persist' feature is enabled, prefer flat pfse:* keys via the persistence module.
 #[cfg(feature = "persist")]
 use crate::persistence;
-
-// Legacy blob key (pre-Task 05); read-only for migration when 'persist' is enabled on wasm.
-const LEGACY_SETTINGS_BLOB: &str = "pfse:settings:ui";
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize, Debug)]
 pub struct AppSettings {
@@ -23,22 +20,7 @@ fn load_settings() -> AppSettings {
     // Prefer flat-key persistence when enabled; otherwise return defaults (no storage access).
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
-        // 1) Try authoritative flat key first.
-        let mut value = persistence::get_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, AppSettings::default().show_recent_in_canvas);
-
-        // 2) One-time migration shim: if flat key missing but legacy blob exists, hydrate flat key from blob.
-        let ls = web_sys::window().and_then(|w| w.local_storage().ok()).flatten();
-        if let Some(ls) = ls {
-            let flat_present = persistence::get_str(persistence::keys::SHOW_RECENT_IN_CANVAS).is_some();
-            if !flat_present {
-                if let Ok(Some(raw)) = ls.get_item(LEGACY_SETTINGS_BLOB) {
-                    if let Ok(parsed) = serde_json::from_str::<AppSettings>(&raw) {
-                        value = parsed.show_recent_in_canvas;
-                        persistence::set_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, value);
-                    }
-                }
-            }
-        }
+        let value = persistence::get_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, AppSettings::default().show_recent_in_canvas);
         return AppSettings { show_recent_in_canvas: value, version: 1 };
     }
 

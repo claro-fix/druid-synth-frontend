@@ -1,12 +1,11 @@
 ## Render request payload and mute handling
 
-The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v` (params path) or `v_values` (legacy path). No separate `muted` array is transmitted.
+The backend server does not implement a mute concept. To keep the contract simple and deterministic, the editor applies the mute mask to activations before computing the request hash and before sending the HTTP request. Concretely, muted indices are zeroed client-side and then serialized as `v`. No separate `muted` array is transmitted.
 
 Helpers:
 - `apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32>`
-- `render_request_payload_with_mute(preset, size, include_label, v_values, muted)` for the legacy preset-path.
 
-The orchestrator already builds `effective_acts` by zeroing muted values prior to hashing and request emission on the params path.
+The orchestrator already builds `effective_acts` by zeroing muted values prior to hashing and request emission.
 
 ## Task 14 interaction details
 
@@ -60,7 +59,7 @@ This guide maps PLAN.md into concrete, sequential branches for a single develope
 Conventions
 - One branch per section below. Create matching `tasks/<branch>.md` with Next steps; add `outcomes/<branch>.md` on merge.
 - Keep the new UI behind a runtime flag until R3: localStorage key `ui:new=true`.
-- Prefer additive changes; delete legacy only in the removal branch.
+- Prefer additive changes.
 
 Status snapshot (in repo)
 - Completed and recorded outcomes (moved under `task-outcomes/`):
@@ -87,7 +86,7 @@ Forward strategy (to realign order)
 Scope & files
 - Add `SplitLayout` and empty shells for Gallery/Easel/Info under `src/`.
 - Add runtime flag gate in `src/lib.rs` to mount new shell.
-- Minimal routes/state wires; no behavior change to legacy.
+- Minimal routes/state wires; no behavior change to existing behavior.
 
 TODOs
 - `src/components/split_layout.rs`: 30/70 left/right; right split 50/50 (placeholder divs).
@@ -95,7 +94,7 @@ TODOs
 - `src/lib.rs`: read `ui:new` from localStorage; conditional render.
 
 Acceptance
-- New shell mounts behind the flag; legacy still works.
+- New shell mounts behind the flag; existing UI still works.
 
 Tests
 - Smoke: mount new shell with flag; no panics.
@@ -225,10 +224,10 @@ Tests
 Dependencies
 - 05
 Rollback
-- Disable debounce path, keep legacy triggers.
+- Disable debounce path, keep existing triggers.
 
 Implementation Notes (updated):
-- Replaced legacy `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
+- Replaced prior `make_refresh` one-off function with `RenderOrchestrator` struct (see `src/render_orchestrator.rs`).
 - Added hashing + debounce + max-wait scaffolding; latency metrics now recorded via callback (completed).
 - Transitional `make_refresh` adapts to orchestrator; future tasks will route specific trigger kinds instead of always `ExplicitUserRequest`.
 
@@ -715,7 +714,7 @@ Rollback
 
 ## 30-switch-default-new-ui
 Scope & files
-- Default to new UI; keep hidden legacy toggle for soak.
+- Default to new UI; keep hidden fallback toggle for soak.
 
 TODOs
 - Flip flag default; add hidden override.
@@ -733,15 +732,15 @@ Rollback
 
 ---
 
-## 31-remove-legacy-ui
+## 31-remove-ui-fallback
 Scope & files
-- Delete legacy toolbar, HalvesDebugBox, old selectors, gate; docs update.
+- Delete obsolete toolbar, HalvesDebugBox, old selectors, gate; docs update.
 
 TODOs
 - Remove code; grep cleanup; update README/PLAN outcomes.
 
 Acceptance
-- No legacy refs; build/tests green.
+- No obsolete refs; build/tests green.
 
 Tests
 - Build/test only.

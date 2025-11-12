@@ -35,23 +35,9 @@ impl RenderSize {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct CacheKey {
-    pub hash: String,
-    pub size: u32,
-    pub include_label: bool,
-}
+// Deprecated cache key & filename helpers removed; request_params_hash_hex is the single authoritative hash.
 
-pub fn derive_cache_key(preset: &PfSynthPreset, size: RenderSize, include_label: bool) -> Result<CacheKey, String> {
-    let hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
-    Ok(CacheKey { hash, size: size.pixels(), include_label })
-}
-
-pub fn render_filename(preset_name: &str, hash: &str, size: RenderSize) -> String {
-    format!("{}-{}-{}.png", preset_name, hash, size.pixels())
-}
-
-// Legacy: preset-path payload (kept for compatibility in some calls)
+// Preset-path payload builder (compat path retained for endpoints expecting full preset).
 pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> serde_json::Value {
     let mut obj = serde_json::json!({
         "preset": preset,
@@ -165,14 +151,7 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
 
 /// Convenience: Build params payload and include an explicit theta window at the root.
 /// This mirrors the backend contract which expects `theta_min`/`theta_max` outside `params`.
-pub fn render_request_params_payload_with_window(params: &Params, size_px: u32, theta_min: f64, theta_max: f64) -> serde_json::Value {
-    let mut obj = render_request_params_payload(params, size_px);
-    if let Some(m) = obj.as_object_mut() {
-        m.insert("theta_min".into(), serde_json::json!(theta_min));
-        m.insert("theta_max".into(), serde_json::json!(theta_max));
-    }
-    obj
-}
+// Deprecated window variant removed; callers construct explicit JSON when theta window is needed.
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Structural/Snapshot frames (spec-level types)
@@ -397,19 +376,7 @@ impl Snapshot {
 
 /// Map float activations (including negatives) with muted flags into a boolean presence vector.
 /// Rule: presence = (not muted) && (value != 0.0). Trailing falses are trimmed for canonical form.
-pub fn map_activations_to_binary(values: &[f32], muted: &[bool]) -> Vec<bool> {
-    let n = values.len().min(muted.len());
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let v = values[i];
-        let m = muted[i];
-        out.push(!m && v != 0.0);
-    }
-    while out.last().copied() == Some(false) {
-        out.pop();
-    }
-    out
-}
+// Binary activation mapping removed (unused in active UI path).
 
 /// Apply mute mask to activations: muted entries become 0.0f32; others preserved verbatim
 /// (including sign and fractional part). Length is min(values.len(), muted.len()).
@@ -422,32 +389,13 @@ pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
     out
 }
 
-/// Convenience: build legacy render payload applying the mute mask first.
-/// Backend is mute-agnostic; contract clarified so muted activations are zeroed client-side.
-/// This leaves `render_request_payload` unchanged for callers that already pre-process values.
-#[allow(dead_code)] // TODO(Task: integrate legacy preset render path) remove when wired into api::render_png callers
-pub fn render_request_payload_with_mute(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: &[f32], muted: &[bool]) -> serde_json::Value {
-    let effective = apply_mute(v_values, muted);
-    render_request_payload(preset, size, include_label, Some(&effective))
-}
+/// Backend is mute-agnostic; muted activations are zeroed client-side prior to hashing or payload construction.
 
 /// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
-pub fn preset_with_binary_activation(p: &PfSynthPreset, presence: Vec<bool>) -> PfSynthPreset {
-    let mut clone = p.clone();
-    clone.activation = Activation::Binary { v: presence.clone() };
-    clone.expected_l_len = presence.len();
-    clone
-}
+// Deprecated binary activation replacement helper removed.
 
 /// Compute a stable hash for the V values (exact f32 bit patterns).
-pub fn v_values_hash_hex(v: &[f32]) -> String {
-    // Encode as array of 8-char lowercase hex bit strings for determinism
-    let bit_hex: Vec<String> = v.iter().map(|&x| format!("{:08x}", x.to_bits())).collect();
-    let json = serde_json::Value::Array(bit_hex.into_iter().map(serde_json::Value::String).collect());
-    let mut hasher = Sha256::new();
-    hasher.update(serde_json::to_vec(&json).unwrap());
-    hex::encode(hasher.finalize())
-}
+// Deprecated direct V values hash helper removed (superseded by request_params_hash_hex).
 
 /// Build a single stable SHA-256 hex over the full user-controlled render inputs.
 /// Inputs included: preset structural hash, exact f32 V bit patterns (order preserved),
@@ -485,33 +433,10 @@ pub fn request_params_hash_hex(
 }
 
 /// Cache key that incorporates both the preset structural hash and the exact V values hash.
-pub fn derive_cache_key_with_v(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: &[f32]) -> Result<CacheKey, String> {
-    let p_hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
-    let v_hash = v_values_hash_hex(v_values);
-    let combined = format!("{}:{}", p_hash, v_hash);
-    Ok(CacheKey { hash: combined, size: size.pixels(), include_label })
-}
+// Deprecated combined cache key with V removed.
 
 // Viewport state for pan/zoom
-#[derive(Clone, Debug, PartialEq)]
-pub struct ViewState {
-    pub render_px: u32, // image size in px, square
-    pub zoom: f32,      // 1.0 = 1:1
-    pub center_ux: f32, // normalized [0..1]
-    pub center_uy: f32, // normalized [0..1]
-    pub fit: bool,      // true => auto-fit to 1400 box
-}
-
-impl ViewState {
-    pub fn new(render_px: u32) -> Self {
-        Self { render_px, zoom: 1.0, center_ux: 0.5, center_uy: 0.5, fit: render_px > 1400 }
-    }
-    pub fn clamp(&mut self) {
-        self.zoom = self.zoom.clamp(0.25, 6.0);
-        self.center_ux = self.center_ux.clamp(0.0, 1.0);
-        self.center_uy = self.center_uy.clamp(0.0, 1.0);
-    }
-}
+// ViewState retained in dedicated view.rs; duplicate definition removed.
 
 // Simple capped exponential backoff in milliseconds: 500, 1000, 2000, 4000, 8000
 pub fn next_delay_ms(attempt: u32) -> u32 {
@@ -537,23 +462,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cache_key_changes_with_size_and_label() {
-        let p = base_preset();
-        let k1 = derive_cache_key(&p, RenderSize::Px512, true).unwrap();
-        let k2 = derive_cache_key(&p, RenderSize::Px700, true).unwrap();
-        let k3 = derive_cache_key(&p, RenderSize::Px512, false).unwrap();
-        assert_ne!(k1, k2);
-        assert_ne!(k1, k3);
-        assert_ne!(k2, k3);
-    }
-
-    #[test]
-    fn filename_formatting() {
-        let name = "foo";
-        let fname = render_filename(name, "abc", RenderSize::Px1400);
-        assert_eq!(fname, "foo-abc-1400.png");
-    }
 
     #[test]
     fn payload_shape() {
@@ -575,24 +483,7 @@ mod tests {
         assert_eq!(next_delay_ms(5), 8000);
     }
 
-    #[test]
-    fn mapping_negative_and_zero_and_muted() {
-        let vals = vec![0.0, -1.0, 2.5, 0.0, -0.0];
-        let muted = vec![false, false, true, false, false];
-        let b = map_activations_to_binary(&vals, &muted);
-        // indices: 0=false (0.0), 1=true (-1.0), 2=false (muted), 3=false (0.0), 4=false (-0.0 equals 0.0)
-        assert_eq!(b, vec![false, true]); // trailing falses trimmed
-    }
 
-    #[test]
-    fn cache_key_changes_with_v_values() {
-        let p = base_preset();
-        let v1 = vec![0.0, -1.0, 0.0];
-        let v2 = vec![0.0, 2.0, 0.0]; // same presence, different magnitude/sign -> different key
-        let k1 = derive_cache_key_with_v(&p, RenderSize::Px700, true, &v1).unwrap();
-        let k2 = derive_cache_key_with_v(&p, RenderSize::Px700, true, &v2).unwrap();
-        assert_ne!(k1, k2);
-    }
 
     #[test]
     fn payload_includes_v_values_and_preserves_sign() {
@@ -623,18 +514,6 @@ mod tests {
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
     }
 
-    #[test]
-    fn payload_with_window_includes_theta() {
-        let vals = vec![1.0_f32, 0.0, -2.0];
-        let params = build_params_from_v(&vals, 2.0, 123.4);
-        let j = render_request_params_payload_with_window(&params, 900, -1.234, 2.468);
-        let o = j.as_object().unwrap();
-        assert_eq!(o.get("size_px").unwrap().as_u64().unwrap(), 900);
-        assert!((o.get("theta_min").unwrap().as_f64().unwrap() + 1.234).abs() < 1e-12);
-        assert!((o.get("theta_max").unwrap().as_f64().unwrap() - 2.468).abs() < 1e-12);
-        let p = o.get("params").unwrap().as_object().unwrap();
-        assert_eq!(p.get("v").unwrap().as_array().unwrap().len(), 3);
-    }
 
     #[test]
     fn domain_mode_to_window_mapping() {
@@ -667,21 +546,6 @@ mod tests {
         assert_eq!(e, vec![0.0, 0.0, 3.5, 0.0]);
     }
 
-    #[test]
-    fn render_request_payload_with_mute_applies_mask() {
-        let p = base_preset();
-        let v = vec![0.0_f32, -1.25, 3.5, 2.0];
-        let m = vec![false, true, false, true];
-        let payload = render_request_payload_with_mute(&p, RenderSize::Px512, false, &v, &m);
-        let obj = payload.as_object().unwrap();
-        let arr = obj.get("v_values").unwrap().as_array().unwrap();
-        // Muted indices become 0.0
-        assert_eq!(arr.len(), 4);
-        assert_eq!(arr[0].as_f64().unwrap(), 0.0);
-        assert_eq!(arr[1].as_f64().unwrap(), 0.0, "muted second index must be zeroed");
-        assert!(arr[2].as_f64().unwrap() > 3.0);
-        assert_eq!(arr[3].as_f64().unwrap(), 0.0, "muted last index must be zeroed");
-    }
 
     #[test]
     fn hash_changes_with_window_and_params() {

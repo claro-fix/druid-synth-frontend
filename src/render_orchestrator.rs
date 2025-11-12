@@ -386,7 +386,7 @@ impl<C: Clock> RenderOrchestrator<C> {
     }
 }
 
-// Legacy refresh adapter removed (Task 12b).
+
 
 #[cfg(test)]
 mod core_tests {
