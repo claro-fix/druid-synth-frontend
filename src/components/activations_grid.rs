@@ -500,6 +500,36 @@ pub fn activations_grid(props: &Props) -> Html {
         }
     };
 
+    // Live regions for announcements (render status and paging/zoom-like announcements)
+    let render_live = use_state(|| String::new());
+    let zoom_live = use_state(|| String::new());
+    let grid_busy = use_state(|| false);
+    {
+        // Poll orchestrator metrics to drive aria-busy and render announcements
+        let render_live = render_live.clone();
+        let grid_busy = grid_busy.clone();
+        use_effect_with((), move |_| {
+            let interval = gloo::timers::callback::Interval::new(300, move || {
+                if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
+                    if m.in_flight {
+                        if !*grid_busy {
+                            grid_busy.set(true);
+                            render_live.set("Rendering…".to_string());
+                        }
+                    } else {
+                        if *grid_busy {
+                            grid_busy.set(false);
+                            if let Some(lat) = m.last_latency_ms {
+                                render_live.set(format!("Render complete ({} ms)", lat));
+                            }
+                        }
+                    }
+                }
+            });
+            move || drop(interval)
+        });
+    }
+
     // Keyboard shortcuts on grid container (routing per last-change and selection size)
     let viewport_h_val_for_keys = *viewport_h; // copy before move into closure
     let on_keydown = {
@@ -514,6 +544,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let focused_pos = focused_pos.clone();
         let visible_indices = visible_indices.clone();
         let scroll_into_view = scroll_into_view.clone();
+        let zoom_live = zoom_live.clone();
         // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
@@ -613,12 +644,14 @@ pub fn activations_grid(props: &Props) -> Html {
                 (false, false, "Home") => {
                     focused_pos.set(0);
                     scroll_into_view.emit(0);
+                    zoom_live.set("First cell".to_string());
                 }
                 (false, false, "End") => {
                     if !visible_indices.is_empty() {
                         let last = visible_indices.len() - 1;
                         focused_pos.set(last);
                         scroll_into_view.emit(last);
+                        zoom_live.set("Last cell".to_string());
                     }
                 }
                 (false, false, "PageDown") => {
@@ -626,12 +659,35 @@ pub fn activations_grid(props: &Props) -> Html {
                     let new_pos = (*focused_pos + stride).min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
                     scroll_into_view.emit(new_pos);
+                    if !visible_indices.is_empty() {
+                        let row = new_pos / 6 + 1; // 1-based
+                        let total = total_rows(visible_indices.len(), 6);
+                        zoom_live.set(format!("Page down, row {} of {}", row, total));
+                    }
                 }
                 (false, false, "PageUp") => {
                     let stride = page_stride(viewport_h_val_for_keys, EST_ROW_HEIGHT_PX) * 6;
                     let new_pos = if *focused_pos >= stride { *focused_pos - stride } else { 0 };
                     focused_pos.set(new_pos);
                     scroll_into_view.emit(new_pos);
+                    if !visible_indices.is_empty() {
+                        let row = new_pos / 6 + 1;
+                        let total = total_rows(visible_indices.len(), 6);
+                        zoom_live.set(format!("Page up, row {} of {}", row, total));
+                    }
+                }
+                (true, false, "Home") => {
+                    focused_pos.set(0);
+                    scroll_into_view.emit(0);
+                    zoom_live.set("First cell".to_string());
+                }
+                (true, false, "End") => {
+                    if !visible_indices.is_empty() {
+                        let last = visible_indices.len() - 1;
+                        focused_pos.set(last);
+                        scroll_into_view.emit(last);
+                        zoom_live.set("Last cell".to_string());
+                    }
                 }
                 (false, false, "Escape") => {
                     sel.set(Vec::new());
@@ -651,6 +707,30 @@ pub fn activations_grid(props: &Props) -> Html {
     let virtualization_active = (*visible_indices).len() > VIRTUALIZE_THRESHOLD;
     let columns = 6usize;
     let total_rows_all = total_rows((*visible_indices).len(), columns);
+
+    // Compute dynamic min/max for counts-mode aria values
+    let (global_min, global_max) = {
+        let a = (*props.activations).clone();
+        if a.is_empty() {
+            (0.0_f32, 1.0_f32)
+        } else {
+            let mut mn = f32::INFINITY;
+            let mut mx = f32::NEG_INFINITY;
+            for v in &a {
+                if v.is_finite() {
+                    if *v < mn { mn = *v; }
+                    if *v > mx { mx = *v; }
+                }
+            }
+            if mn == f32::INFINITY || mx == f32::NEG_INFINITY {
+                (0.0, 1.0)
+            } else if (mx - mn).abs() < 1e-6 {
+                (mn.min(0.0), mx.max(1.0))
+            } else {
+                (mn, mx)
+            }
+        }
+    };
     for i in render_indices.iter().copied() {
         let idx1 = i + 1; // underlying absolute position +1
         let prime = primes.get(i).copied().unwrap_or(0);
@@ -681,12 +761,19 @@ pub fn activations_grid(props: &Props) -> Html {
         let aria_rowindex = (row_index + 1).to_string(); // 1-based for ARIA
         let aria_colindex = (col_index + 1).to_string();
         cells.push(html!{
-            <div id={format!("cell-{}", i)} role={match *activation_mode { ActivationMode::Binary => "button", ActivationMode::Counts => "spinbutton" }}
+            <div id={format!("cell-{}", i)} role={match *activation_mode { ActivationMode::Binary => "checkbox", ActivationMode::Counts => "spinbutton" }}
                 class={classes.join(" ")}
                 tabindex={if is_focused { "0" } else { "-1" }}
-                aria-label={format!("Prime {} index {} value {}", prime, idx1, val_display)}
+                aria-label={format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
+                    if is_muted { ", muted" } else { "" }, if is_selected { ", selected" } else { "" })}
                 aria-rowindex={aria_rowindex}
                 aria-colindex={aria_colindex}
+                aria-selected={if is_selected { "true" } else { "false" }}
+                aria-checked={if *activation_mode == ActivationMode::Binary { if (*a_state)[i] > 0.0 { "true" } else { "false" } } else { "false" }}
+                aria-valuemin={if *activation_mode == ActivationMode::Counts { format!("{}", global_min) } else { "0".into() }}
+                aria-valuemax={if *activation_mode == ActivationMode::Counts { format!("{}", global_max) } else { "1".into() }}
+                aria-valuenow={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "1".into() } else { "0".into() } }}
+                aria-valuetext={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "active".into() } else { "inactive".into() } }}
                 style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}
                 onclick={{
                     let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
@@ -908,8 +995,10 @@ pub fn activations_grid(props: &Props) -> Html {
 
     html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
+            <div id="aria-status-render" aria-live="polite" style="position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden;">{(*render_live).clone()}</div>
+            <div id="aria-status-zoom" aria-live="polite" style="position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden;">{(*zoom_live).clone()}</div>
             {toolbar}
-            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} style={"max-height:600px; overflow:auto; scroll-behavior:smooth;"}>
+            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} style={"max-height:600px; overflow:auto; scroll-behavior:smooth;"}>
                 {cells_fragment}
             </div>
             <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>

@@ -34,6 +34,15 @@ Key modules (frontend):
 - Optional persistence (`--features persist`) for view state & activation edits.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
+### Accessibility (Task 19)
+The activation grid and related UI now expose richer ARIA semantics:
+- Grid container: `role="grid"`, `aria-rowcount` of visible cells, `aria-busy` reflects in-flight render state.
+- Cells: `role="checkbox"` in Binary mode (with `aria-checked`), `role="spinbutton"` in Counts mode (with dynamic `aria-valuemin`, `aria-valuemax`, `aria-valuenow`, `aria-valuetext`). Always include `aria-rowindex`, `aria-colindex`, `aria-selected` and descriptive `aria-label` (prime index, value, selection/mute status).
+- Live regions: Two off-screen polite regions – `#aria-status-render` (render start/complete + latency) and `#aria-status-zoom` (navigation announcements: first/last cell, page up/down row info).
+- Keyboard navigation: Home/End (first/last), Ctrl+Home/Ctrl+End (also supported), PageUp/PageDown (window stride), Arrow keys (single-cell moves), Ctrl+A (select rendered subset only), Esc (clear selection).
+- Focus persistence: Virtualization retains focused cell across window shifts and scroll adjustments.
+Tests (`tests/accessibility_wasm.rs`) assert presence of key ARIA attributes and live region updates in a browser/WebDriver context.
+
 ### Virtualization (Task 17)
 For large activation counts the grid switches to a spacer-based virtualization strategy to preserve smooth scrolling and bounded DOM size.
 
