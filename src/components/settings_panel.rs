@@ -160,17 +160,18 @@ pub fn settings_panel() -> Html {
             }
         })
     };
-    let max_hist = crate::persistence::get_u32(crate::persistence::keys::MAX_HISTORY, DEFAULT_MAX_HISTORY);
-    let max_hist_state = use_state(|| max_hist);
+    let max_hist_ctx = app_ctx.as_ref().map(|c| c.settings.max_history as u32).unwrap_or(DEFAULT_MAX_HISTORY);
+    let max_hist_state = use_state(|| max_hist_ctx);
     let on_max_hist_blur = {
         let max_hist_state = max_hist_state.clone();
+        let app_ctx = app_ctx.clone();
         let toast_api = toast_api.clone();
         Callback::from(move |_e: FocusEvent| {
-            let v = clamp_ge_one(*max_hist_state);
+            let v = clamp_ge_one(*max_hist_state).min(256);
             if v != *max_hist_state {
                 if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Max history clamped to {}", v), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             }
-            crate::persistence::set_u32(crate::persistence::keys::MAX_HISTORY, v);
+            if let Some(ctx) = app_ctx.as_ref() { ctx.set_max_history.emit(v as usize); }
             max_hist_state.set(v);
         })
     };

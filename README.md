@@ -58,6 +58,7 @@ The right pane now supports snapshot comparison and recent history:
 - When `show_recent_in_canvas=false`, only Current is shown and the History Strip shows full `K` thumbnails.
 - Restore Previous (Easel mode): applies parameters from the previous snapshot without creating a new one (non-destructive). A new snapshot is only added on explicit Save.
 - Determinism: No timestamps; snapshot ids are monotonic counters per session, hash from serialized preset (sha256 hex prefix). Oldest evicted first. Snapshot image URLs now reference the latest successful render object URL (decode-complete) rather than a placeholder; falls back to `about:blank` if no render has occurred.
+ - History limits (Task 16): Two knobs — visible K (default 8) and max history cap (default 32). Eviction is FIFO (oldest first). If the selected snapshot is evicted, selection falls back to the newest remaining. Object URLs are revoked immediately on eviction to prevent leaks.
 - Navigation: click a thumbnail to select and preview it as Current; use Prev/Next buttons or Alt+[ / Alt+] to move the selection within bounds. Disabled state reflects edges.
 - Accessibility: thumbnails use `role="option"` inside a `role="listbox"` strip with `aria-selected`; canvases use `role="img"` with descriptive labels that include the snapshot id and short hash.
 Wasm tests (`tests/history_layout_wasm.rs`) cover layout toggle and basic restore semantics.

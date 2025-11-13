@@ -1,5 +1,6 @@
 ## Unreleased
 - Task 15 – History strip foundation: Prev/Next controls, ARIA roles (listbox/option), K/K-1 thumbnail logic, and selection wiring to canvas labels. Added wasm test `history_select_and_navigate_wasm.rs`.
+ - Task 16 – History cap & eviction: Added `max_history` setting with persistence; SnapshotBuffer now supports up to 256 entries, FIFO eviction with immediate object URL revocation; selection fallback when an evicted item was selected; SplitLayout wired to cap vs K.
 # Changelog
 
 ## Unreleased

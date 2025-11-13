@@ -88,10 +88,30 @@ pub fn split_layout() -> Html {
     };
     let recent_enabled = app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false);
     let history_k = app_settings.as_ref().map(|c| c.settings.history_k).unwrap_or(8).clamp(2, 64);
+    let max_history = app_settings.as_ref().map(|c| c.settings.max_history).unwrap_or(32).clamp(history_k, 256);
 
     // Snapshot buffer and selection state
-    let buffer = use_state(|| SnapshotBuffer::with_capacity(history_k));
+    let buffer = use_state(|| SnapshotBuffer::with_capacity(max_history));
     let selected_id = use_state(|| None::<u32>);
+
+    // React to max_history changes by resizing buffer capacity and adjusting selection if necessary
+    {
+        let buffer = buffer.clone();
+        let selected_id = selected_id.clone();
+        use_effect_with(max_history, move |&cap| {
+            let mut b = (*buffer).clone();
+            let before_ids: Vec<u32> = b.as_slice().iter().map(|e| e.id).collect();
+            b.set_capacity(cap);
+            let after_ids: Vec<u32> = b.as_slice().iter().map(|e| e.id).collect();
+            // If selected id was trimmed, move to newest; else keep
+            if let Some(sel) = *selected_id {
+                if !after_ids.contains(&sel) {
+                    if let Some(last) = b.as_slice().last() { selected_id.set(Some(last.id)); } else { selected_id.set(None); }
+                }
+            }
+            if before_ids != after_ids { buffer.set(b); }
+        });
+    }
 
     // Derive current and previous (newest/previous)
     let current_snapshot = (*buffer).newest().cloned();
@@ -99,7 +119,18 @@ pub fn split_layout() -> Html {
 
     // Selection-aware preview: when a thumbnail is selected, preview that entry as current
     // and show its immediate older neighbor as previous (if any).
-    let items_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer).as_slice().into_iter().cloned().collect();
+    // Visible window uses K, enforcing K-1 when recent is shown. We slice from the newest end.
+    let all_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer).as_slice().into_iter().cloned().collect();
+    let mut items_vec = all_vec.clone();
+    if recent_enabled {
+        if let Some(prev) = previous_snapshot.as_ref() {
+            items_vec.retain(|e| e.id != prev.id);
+        }
+    }
+    if items_vec.len() > history_k {
+        let start = items_vec.len() - history_k;
+        items_vec = items_vec[start..].to_vec();
+    }
     let selected_entry: Option<crate::snapshots::SnapshotEntry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
     let selected_prev: Option<crate::snapshots::SnapshotEntry> = if let Some(sel) = selected_entry.as_ref() {
         if let Some(pos) = items_vec.iter().position(|e| e.id == sel.id) {
@@ -121,6 +152,7 @@ pub fn split_layout() -> Html {
     let on_snapshot = {
         let buffer = buffer.clone();
         let preset = preset.clone();
+        let selected_id = selected_id.clone();
         Callback::from(move |_: ()| {
             let p = (*preset).clone();
             // Structural hash placeholder: hash of serialized preset (first 16 chars)
@@ -135,7 +167,14 @@ pub fn split_layout() -> Html {
             let url = crate::render_orchestrator::global_last_object_url().unwrap_or_else(|| String::from("about:blank"));
             let entry = SnapshotEntry { id: 0, hash: short.to_string(), url, params };
             let mut b = (*buffer).clone();
-            b.push_new(entry);
+            let (_new_id, evicted) = b.push_new_with_evicted(entry);
+            // Selection fallback if evicted was selected
+            if let (Some(ev_id), Some(sel_id)) = (evicted, *selected_id) {
+                if ev_id == sel_id {
+                    // Move selection to nearest neighbor (newest available)
+                    if let Some(last) = b.as_slice().last() { selected_id.set(Some(last.id)); } else { selected_id.set(None); }
+                }
+            }
             buffer.set(b);
         })
     };

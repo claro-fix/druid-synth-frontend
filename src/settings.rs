@@ -8,6 +8,7 @@ use crate::persistence;
 pub struct AppSettings {
     pub show_recent_in_canvas: bool,
     pub history_k: usize,
+    pub max_history: usize,
     pub version: u8,
     pub audio_cues_enabled: bool,
     pub notify_duration_decay: f32,
@@ -20,6 +21,7 @@ impl Default for AppSettings {
         Self {
             show_recent_in_canvas: true,
             history_k: 8,
+            max_history: 32,
             version: 1,
             audio_cues_enabled: true,
             notify_duration_decay: 5.0,
@@ -36,11 +38,13 @@ fn load_settings() -> AppSettings {
         let value = persistence::get_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, AppSettings::default().show_recent_in_canvas);
         let hk = persistence::get_u32(persistence::keys::HISTORY_K, AppSettings::default().history_k as u32) as usize;
         let hk = hk.clamp(2, 64);
+        let mh = persistence::get_u32(persistence::keys::MAX_HISTORY, AppSettings::default().max_history as u32) as usize;
+        let mh = mh.clamp(hk.max(2), 256);
         let audio_on = persistence::get_bool(persistence::keys::AUDIO_CUES_ENABLED, AppSettings::default().audio_cues_enabled);
         let decay = persistence::get_f32(persistence::keys::NOTIFY_DURATION_DECAY, AppSettings::default().notify_duration_decay).clamp(2.0, 10.0);
         let f0 = persistence::get_f32(persistence::keys::NOTIFY_F0_NORM, AppSettings::default().notify_f0_norm).clamp(0.0, 1.0);
         let dynr = persistence::get_f32(persistence::keys::NOTIFY_DYN_RANGE, AppSettings::default().notify_dyn_range).clamp(0.0, 1.0);
-        return AppSettings { show_recent_in_canvas: value, history_k: hk, version: 1, audio_cues_enabled: audio_on, notify_duration_decay: decay, notify_f0_norm: f0, notify_dyn_range: dynr };
+        return AppSettings { show_recent_in_canvas: value, history_k: hk, max_history: mh, version: 1, audio_cues_enabled: audio_on, notify_duration_decay: decay, notify_f0_norm: f0, notify_dyn_range: dynr };
     }
 
     // Fallback (no persistence feature): do not touch storage; keep deterministic defaults.
@@ -56,7 +60,8 @@ fn save_settings(_s: &AppSettings) {
     {
         let s = _s; // use cfg-local binding to satisfy lints when feature enabled
         persistence::set_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, s.show_recent_in_canvas);
-        persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
+    persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
+    persistence::set_u32(persistence::keys::MAX_HISTORY, s.max_history as u32);
         persistence::set_bool(persistence::keys::AUDIO_CUES_ENABLED, s.audio_cues_enabled);
         persistence::set_f32(persistence::keys::NOTIFY_DURATION_DECAY, s.notify_duration_decay.clamp(2.0, 10.0));
         persistence::set_f32(persistence::keys::NOTIFY_F0_NORM, s.notify_f0_norm.clamp(0.0, 1.0));
@@ -69,6 +74,7 @@ pub struct AppSettingsContext {
     pub settings: AppSettings,
     pub set_show_recent_in_canvas: Callback<bool>,
     pub set_history_k: Callback<usize>,
+    pub set_max_history: Callback<usize>,
     pub set_audio_cues_enabled: Callback<bool>,
     pub set_notify_duration_decay: Callback<f32>,
     pub set_notify_f0_norm: Callback<f32>,
@@ -105,6 +111,17 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
         Callback::from(move |k: usize| {
             let mut next = (*state).clone();
             next.history_k = k.clamp(2, 64);
+            // Ensure max_history >= history_k
+            if next.max_history < next.history_k { next.max_history = next.history_k; }
+            state.set(next);
+        })
+    };
+    let set_max_history = {
+        let state = state.clone();
+        Callback::from(move |cap: usize| {
+            let mut next = (*state).clone();
+            let cap = cap.clamp(2, 256);
+            next.max_history = cap.max(next.history_k);
             state.set(next);
         })
     };
@@ -144,6 +161,7 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
         settings: (*state).clone(),
         set_show_recent_in_canvas: set_recent,
         set_history_k,
+        set_max_history,
         set_audio_cues_enabled: set_audio,
         set_notify_duration_decay: set_decay,
         set_notify_f0_norm: set_f0,
