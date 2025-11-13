@@ -1,0 +1,27 @@
+/* SplitLayout base container */
+.splitlayout-root { display: block; height: 100vh; width: 100vw; overflow: hidden; }
+.splitlayout-body { display: grid; grid-template-columns: auto 8px 1fr; grid-template-rows: 1fr; height: calc(100vh - 0px); }
+
+/* Left pane */
+.splitlayout-left { display: flex; flex-direction: column; min-width: 240px; max-width: 50vw; border-right: 1px solid var(--border-weak, #2b2b2b); background: var(--panel-bg, #111); }
+.splitlayout-left-header { padding: 8px; border-bottom: 1px solid var(--border-weak, #2b2b2b); }
+.splitlayout-left-scroll { overflow: auto; padding: 8px; }
+
+/* Gutter */
+.splitlayout-gutter { width: 8px; cursor: col-resize; background: linear-gradient(90deg, transparent 0, rgba(255,255,255,0.06) 50%, transparent 100%); }
+.splitlayout-gutter:focus { outline: 2px solid var(--accent, #ff9900); outline-offset: -2px; }
+
+/* Right pane */
+.splitlayout-right { display: flex; flex-direction: column; min-width: 0; }
+.splitlayout-right-top { flex: 1 1 auto; padding: 8px; overflow: auto; }
+.splitlayout-right-bottom { flex: 0 0 auto; padding: 8px; border-top: 1px solid var(--border-weak, #2b2b2b); overflow: auto; }
+
+/* Variant toggle control */
+.splitlayout-variant-toggle { position: absolute; top: 6px; right: 6px; z-index: 2; }
+
+/* Responsive: collapse left if viewport tiny */
+@media (max-width: 720px) {
+  .splitlayout-body { grid-template-columns: 0 0 1fr; }
+  .splitlayout-left { display: none; }
+  .splitlayout-gutter { display: none; }
+}

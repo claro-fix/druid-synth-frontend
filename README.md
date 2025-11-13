@@ -131,6 +131,12 @@ Left panels (placeholders for now) with stable test hooks:
 ```
 Navigation uses `PipNav` (Gallery / Easel / Info) and panels expose data‑testids for QA.
 
+### Resizable gutter and accessibility
+- The left/right panes are separated by a focusable vertical separator (role="separator", aria-orientation="vertical").
+- Mouse: drag the gutter to resize the left pane. Width is clamped to [240px, 50% of container].
+- Keyboard: when the gutter is focused, use ArrowLeft/ArrowRight to resize in 12px steps (Shift = 24px). Home jumps to minimum; End to maximum.
+- Narrow viewports (≤720px): the left panel and gutter collapse; the workspace fills the width.
+
 ### SettingsProvider & "Show recent in canvas" (Task 13)
 The app root wraps content in a `SettingsProvider` exposing `AppSettings`. The `show_recent_in_canvas` flag (default true) drives the SplitLayout right‑pane variant:
 - `right-pane--current-only` for single canvas

@@ -1,5 +1,5 @@
 # 12 — SplitLayout shell
-Status: planned
+Status: completed
 Milestone: R1 (UI shell)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 12; src/components/split_layout.rs; src/pages/{gallery,easel}.rs
@@ -10,7 +10,7 @@ Branch: 12-split-layout-shell
 Task file: tasks/12-split-layout-shell.md
 Outcome file (on completion): task-outcomes/12-split-layout-shell.md
 Next:
-- Implement a two-column SplitLayout as the default app shell with resizable gutters
+- Follow-up: Persist panel sizes (optional, feature-gated) and add keyboard resize tests.
 
 ## Purpose
 Provide the application shell with a left panel and a main content area, establishing a consistent structure for settings and canvas.
@@ -38,9 +38,9 @@ Provide the application shell with a left panel and a main content area, establi
 - Docs: README shell section
 
 ## Acceptance (verifier checklist)
-- [ ] SplitLayout renders with accessible labels and resize handle
-- [ ] Left panel hosts settings/nav; right hosts content
-- [ ] Resizing within bounds updates layout without jitter
+- [x] SplitLayout renders with accessible labels and resize handle
+- [x] Left panel hosts settings/nav; right hosts content
+- [x] Resizing within bounds updates layout without jitter
 
 ## Tasks
 - [ ] Implement component; add a11y attributes

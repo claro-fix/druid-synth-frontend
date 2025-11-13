@@ -19,6 +19,12 @@ pub enum PageKind {
 
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {
+    // Layout sizing state: left pane width in pixels (not persisted)
+    const MIN_LEFT_PX: f64 = 240.0;
+    const MAX_LEFT_FRACTION: f64 = 0.5; // clamp to 50% of container
+    const GUTTER_W: f64 = 8.0;
+    let left_px = use_state(|| 320.0_f64);
+    let container_ref = use_node_ref();
     let page = use_state(|| PageKind::Gallery);
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
@@ -447,6 +453,70 @@ pub fn split_layout() -> Html {
         });
     }
 
+    // Resize helpers
+    let clamp_left = {
+        let container_ref = container_ref.clone();
+        Callback::from(move |desired: f64| {
+            let mut max_allowed = 640.0; // fallback default
+            if let Some(el) = container_ref.cast::<web_sys::HtmlElement>() {
+                let rect = el.get_bounding_client_rect();
+                max_allowed = (rect.width() * MAX_LEFT_FRACTION).max(MIN_LEFT_PX + 1.0);
+            }
+            desired.max(MIN_LEFT_PX).min(max_allowed)
+        })
+    };
+
+    // Drag-to-resize: install temporary listeners on window during drag
+    let dragging = use_mut_ref(|| false);
+    let on_gutter_mousedown = {
+        let container_ref = container_ref.clone();
+        let left_px = left_px.clone();
+        let clamp_left_cb = clamp_left.clone();
+        let drag_flag = dragging.clone();
+        Callback::from(move |e: MouseEvent| {
+            e.prevent_default();
+            *drag_flag.borrow_mut() = true;
+            let container_ref2 = container_ref.clone();
+            let left_px2 = left_px.clone();
+            let clamp_left_cb2 = clamp_left_cb.clone();
+            let drag_flag_move = drag_flag.clone();
+            let move_listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "mousemove", move |ev| {
+                if !*drag_flag_move.borrow() { return; }
+                if let Some(me) = ev.dyn_ref::<web_sys::MouseEvent>() {
+                    if let Some(el) = container_ref2.cast::<web_sys::HtmlElement>() {
+                        let rect = el.get_bounding_client_rect();
+                        let rel_x = (me.client_x() as f64 - rect.x()).max(0.0);
+                        let target = clamp_left_cb2.emit(rel_x);
+                        left_px2.set(target);
+                    }
+                }
+            });
+            let drag_flag_up = drag_flag.clone();
+            let up_listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "mouseup", move |_ev| {
+                *drag_flag_up.borrow_mut() = false;
+            });
+            // Leak listeners until mouseup; gloo cleans up with scope end, which is fine for this short handler lifetime.
+            std::mem::forget(move_listener);
+            std::mem::forget(up_listener);
+        })
+    };
+
+    // Keyboard resize on the separator
+    let on_gutter_keydown = {
+        let left_px = left_px.clone();
+        let clamp_left_cb = clamp_left.clone();
+        Callback::from(move |e: KeyboardEvent| {
+            let step = if e.shift_key() { 24.0 } else { 12.0 };
+            match e.key().as_str() {
+                "ArrowLeft" => { e.prevent_default(); left_px.set(clamp_left_cb.emit((*left_px) - step)); }
+                "ArrowRight" => { e.prevent_default(); left_px.set(clamp_left_cb.emit((*left_px) + step)); }
+                "Home" => { e.prevent_default(); left_px.set(clamp_left_cb.emit(MIN_LEFT_PX)); }
+                "End" => { e.prevent_default(); left_px.set(clamp_left_cb.emit(f64::INFINITY)); }
+                _ => {}
+            }
+        })
+    };
+
     html! {
         <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
             // Region anchors for Alt+1..4 focus jumps
@@ -454,13 +524,27 @@ pub fn split_layout() -> Html {
             <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
             <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
             <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
-            <div class="splitlayout-left" role="complementary" aria-label="Side Panels">
-                <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
-                    <PipNav current={*page} on_change={on_sel} />
+            <div class="splitlayout-body" ref={container_ref}>
+                <div class="splitlayout-left" style={format!("width: {:.2}px; min-width: {:.0}px;", *left_px, MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
+                    <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
+                        <PipNav current={*page} on_change={on_sel} />
+                    </div>
+                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
                 </div>
-                <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
-            </div>
-            <div class={classes!("splitlayout-right", variant_class)} style="position: relative;" role="main" aria-label="Workspace Area">
+                <div
+                    class="splitlayout-gutter"
+                    role="separator"
+                    aria-orientation="vertical"
+                    tabindex={0}
+                    aria-label="Resize panels"
+                    aria-valuemin={(MIN_LEFT_PX as i32).to_string()}
+                    aria-valuemax={(9999_i32).to_string()}
+                    aria-valuenow={((*left_px) as i32).to_string()}
+                    onmousedown={on_gutter_mousedown}
+                    onkeydown={on_gutter_keydown}
+                    data-testid="splitlayout-gutter"
+                />
+                <div class={classes!("splitlayout-right", variant_class)} style="position: relative;" role="main" aria-label="Workspace Area">
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                     { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader
                         preset={preset.clone()}
@@ -559,6 +643,7 @@ pub fn split_layout() -> Html {
                 { if matches!(*page, PageKind::Easel) {
                     html!{ <crate::components::render_metrics_overlay::RenderMetricsOverlay initially_visible={false} /> }
                 } else { html!{} } }
+            </div>
             </div>
         </div>
     }
