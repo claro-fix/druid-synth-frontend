@@ -1,4 +1,11 @@
 ## Unreleased
+
+- Task 23: Keyboard shortcuts and region navigation
+	- Global handler: Render (Ctrl/Cmd+Enter), Save (Ctrl/Cmd+S, Easel), Discard (Esc, confirm)
+	- Toggle recent (Ctrl/Cmd+Shift+R), History nav (Alt+[ / Alt+])
+	- Region focus jumps (Alt+1..4) and Info page list
+
+## Unreleased
 ### Added
 - Task 22 (in progress): Optional WebAudio cues for render lifecycle events (start/complete/error/manual), feature-gated via settings; provider `NotificationBoundary` with Alt+A toggle and help fallback.
 - Task 21: Polite aria-live status announcements for render lifecycle via `StatusAnnouncer` (single live region at app root, role=status, aria-live=polite, aria-atomic=true). Messages: "Rendering…" on start and "Render complete in {ms} ms." on completion; deduped within a 500 ms window to avoid screen-reader spam.

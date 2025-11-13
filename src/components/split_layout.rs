@@ -42,7 +42,21 @@ pub fn split_layout() -> Html {
     let left_content = match *page {
         PageKind::Gallery => html! { <div class="panel" data-testid="panel-gallery">{"Gallery (placeholder)"}</div> },
         PageKind::Easel => html! { <div class="panel" data-testid="panel-easel">{"Easel (placeholder)"}</div> },
-        PageKind::Info => html! { <div class="panel" data-testid="panel-info">{"Info (placeholder)"}</div> },
+        PageKind::Info => {
+            html! {
+                <div class="panel" data-testid="panel-info">
+                    <h3>{"Keyboard Shortcuts"}</h3>
+                    <ul style="line-height:1.6;">
+                        <li>{"Ctrl/Cmd+Enter — Render now"}</li>
+                        <li>{"Ctrl/Cmd+S — Save snapshot (Easel)"}</li>
+                        <li>{"Esc — Discard (Easel, confirm)"}</li>
+                        <li>{"Ctrl/Cmd+Shift+R — Toggle Show Recent in Canvas"}</li>
+                        <li>{"Alt+[ / Alt+] — History previous/next selection"}</li>
+                        <li>{"Alt+1..4 — Focus: Nav, Left Panels, Canvas, History"}</li>
+                    </ul>
+                </div>
+            }
+        },
     };
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     let variant_class =
@@ -111,10 +125,10 @@ pub fn split_layout() -> Html {
     };
 
     // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
-    let on_restore_previous = {
+    let on_restore_previous: Callback<web_sys::MouseEvent> = {
         let previous_snapshot = previous_snapshot.clone();
         let preset = preset.clone();
-        Callback::from(move |_| {
+        Callback::from(move |_evt: web_sys::MouseEvent| {
             if let Some(prev) = previous_snapshot.as_ref() {
                 let mut curr = (*preset).clone();
                 curr.activation = prev.params.activation.clone();
@@ -309,8 +323,100 @@ pub fn split_layout() -> Html {
         })
     };
 
+    // Global shortcuts handler (Alt+1..4 focus; history; render; toggle recent)
+    {
+        let app_settings = app_settings.clone();
+        let selected_id = selected_id.clone();
+        let buffer = buffer.clone();
+        let render_trigger_cb = render_trigger.clone();
+        let on_snapshot_cb = on_snapshot.clone();
+        let on_restore_previous_cb = on_restore_previous.clone();
+        let page_handle = page.clone();
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        let first_shortcut_seen = use_mut_ref(|| false);
+        use_effect_with((), move |_| {
+            let Some(window) = web_sys::window() else {
+                let cleanup: Box<dyn FnOnce()> = Box::new(|| {});
+                return cleanup;
+            };
+            let listener = gloo::events::EventListener::new(&window, "keydown", move |ev| {
+                if let Some(ke) = ev.dyn_ref::<web_sys::KeyboardEvent>() {
+                    if let Some(sc) = crate::shortcuts::parse_shortcut(ke) {
+                        // One-time tip toast
+                        if !*first_shortcut_seen.borrow() {
+                            *first_shortcut_seen.borrow_mut() = true;
+                            if let Some(api) = toast_api.clone() {
+                                api.add.emit(crate::components::toast::ToastRequest { message: "Shortcut active. See Info page for list.".into(), action_label: None, on_action: None });
+                            }
+                        }
+                        match sc {
+                            crate::shortcuts::Shortcut::ToggleShowRecent => {
+                                if let Some(ctx) = app_settings.as_ref() {
+                                    ke.prevent_default();
+                                    ctx.set_show_recent_in_canvas.emit(!ctx.settings.show_recent_in_canvas);
+                                }
+                            }
+                            crate::shortcuts::Shortcut::HistoryPrev => {
+                                ke.prevent_default();
+                                // Move selection to previous entry
+                                if let Some(sel) = *selected_id {
+                                    let items: Vec<_> = (*buffer).as_slice().iter().map(|e| e.id).collect();
+                                    if let Some(pos) = items.iter().position(|&id| id == sel) { if pos > 0 { selected_id.set(Some(items[pos-1])); } }
+                                }
+                            }
+                            crate::shortcuts::Shortcut::HistoryNext => {
+                                ke.prevent_default();
+                                if let Some(sel) = *selected_id {
+                                    let items: Vec<_> = (*buffer).as_slice().iter().map(|e| e.id).collect();
+                                    if let Some(pos) = items.iter().position(|&id| id == sel) { if pos + 1 < items.len() { selected_id.set(Some(items[pos+1])); } }
+                                }
+                            }
+                            crate::shortcuts::Shortcut::Region(n) => {
+                                let id = match n { 1 => "region-nav", 2 => "region-left", 3 => "region-canvas", 4 => "region-history", _ => "" };
+                                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                                    if let Some(el) = doc.get_element_by_id(id) { let _ = el.dyn_into::<web_sys::HtmlElement>().map(|e| e.focus()); }
+                                }
+                            }
+                            crate::shortcuts::Shortcut::RenderNow => {
+                                ke.prevent_default();
+                                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+                            }
+                            crate::shortcuts::Shortcut::Save => {
+                                // Save (only meaningful in Easel)
+                                if matches!(*page_handle, PageKind::Easel) {
+                                    ke.prevent_default();
+                                    on_snapshot_cb.emit(());
+                                }
+                            }
+                            crate::shortcuts::Shortcut::Discard => {
+                                if matches!(*page_handle, PageKind::Easel) {
+                                    if let Some(win) = web_sys::window() {
+                                        if win.confirm_with_message("Discard changes and restore previous?").ok().unwrap_or(false) {
+                                            // Synthesize a MouseEvent for API compatibility
+                                            if let Ok(evt) = web_sys::MouseEvent::new("click") {
+                                                on_restore_previous_cb.emit(evt);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            });
+            let cleanup: Box<dyn FnOnce()> = Box::new(move || drop(listener));
+            cleanup
+        });
+    }
+
     html! {
         <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
+            // Region anchors for Alt+1..4 focus jumps
+            <crate::components::region_anchor::RegionAnchor id="region-nav" label="Navigation" />
+            <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
+            <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
+            <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
             <div class="splitlayout-left" role="complementary" aria-label="Side Panels">
                 <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
                     <PipNav current={*page} on_change={on_sel} />

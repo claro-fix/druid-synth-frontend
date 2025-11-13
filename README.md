@@ -89,6 +89,15 @@ cargo run -p pf-synth-backend
 # Frontend (no persistence)
 trunk serve --open
 ```
+
+## Keyboard Shortcuts (Task 23)
+
+- Ctrl/Cmd+Enter — Render now
+- Ctrl/Cmd+S — Save snapshot (Easel)
+- Esc — Discard (Easel, confirm)
+- Ctrl/Cmd+Shift+R — Toggle "Show Recent in Canvas"
+- Alt+[ / Alt+] — History selection previous/next
+- Alt+1..4 — Focus anchors: Navigation, Left Panels, Canvas Row, History Strip
 Visit: http://127.0.0.1:8081
 
 Enable persistence:

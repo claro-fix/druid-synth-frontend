@@ -14,6 +14,7 @@ pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot mo
 mod status_strings;
 pub mod audio_cues;
 mod a11y_audio_help;
+mod shortcuts;
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -165,6 +166,12 @@ fn app() -> Html {
 
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn run_app() {
+    yew::Renderer::<App>::new().render();
+}
+
+// Test-only: allow wasm tests to mount the app explicitly without relying on the start attribute.
+#[cfg(all(target_arch = "wasm32", feature = "test-api"))]
+pub fn mount_app_for_tests() {
     yew::Renderer::<App>::new().render();
 }
 
