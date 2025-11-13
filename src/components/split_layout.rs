@@ -134,6 +134,34 @@ pub fn split_layout() -> Html {
         })
     };
 
+    // Download handler: uses latest object URL and a simple filename resolver based on label and size.
+    // Toast API for notifications
+    let toast_api = use_context::<crate::components::toast::ToastApi>();
+    let on_download = {
+        let preset = preset.clone();
+        let toast_api = toast_api.clone();
+        Callback::from(move |_: ()| {
+            let Some(url) = crate::render_orchestrator::global_last_object_url() else {
+                if let Some(api) = toast_api.as_ref() { api.add.emit(crate::components::toast::ToastRequest { message: "No image to download yet".into(), action_label: None, on_action: None }); }
+                return;
+            };
+            // Resolve filename: <label or Untitled>_<size>.png ; spaces to '-'
+            let label = (*preset).label.clone().unwrap_or_else(|| "Untitled".into());
+            let size_px: u32 = 1400; // current default; later wire to selected render size
+            let base = label.trim().replace(' ', "-");
+            let fname = format!("{}_{}.png", base, size_px);
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                if let Ok(el) = doc.create_element("a") {
+                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
+                        a.set_href(&url);
+                        a.set_download(&fname);
+                        let _ = a.click();
+                    }
+                }
+            }
+        })
+    };
+
     // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
     let on_restore_previous: Callback<web_sys::MouseEvent> = {
         let previous_snapshot = previous_snapshot.clone();
@@ -434,7 +462,75 @@ pub fn split_layout() -> Html {
             </div>
             <div class={classes!("splitlayout-right", variant_class)} style="position: relative;" role="main" aria-label="Workspace Area">
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
-                    { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader preset={preset.clone()} render_trigger={render_trigger.clone()} on_snapshot={on_snapshot.clone()} /> } } else { html!{"Primary Canvas Row"} } }
+                    { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader
+                        preset={preset.clone()}
+                        render_trigger={render_trigger.clone()}
+                        on_snapshot={on_snapshot.clone()}
+                        on_download={on_download.clone()}
+                        on_zoom_in={{
+                            let view_state = view_state.clone();
+                            let view_box = view_box.clone();
+                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
+                            Callback::from(move |_| {
+                                let vb = *view_box;
+                                let s = *view_state;
+                                let target = (s.zoom * 1.2).min(MAX_ZOOM);
+                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                view_state.set(next);
+                                update_canvas_data_attrs.emit(());
+                            })
+                        }}
+                        on_zoom_out={{
+                            let view_state = view_state.clone();
+                            let view_box = view_box.clone();
+                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
+                            Callback::from(move |_| {
+                                let vb = *view_box;
+                                let s = *view_state;
+                                let target = (s.zoom / 1.2).max(MIN_ZOOM);
+                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                view_state.set(next);
+                                update_canvas_data_attrs.emit(());
+                            })
+                        }}
+                        on_zoom_reset_100={{
+                            let view_state = view_state.clone();
+                            let view_box = view_box.clone();
+                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
+                            Callback::from(move |_| {
+                                let vb = *view_box;
+                                let s = *view_state;
+                                let next = crate::view::apply_zoom(vb, s, 1.0_f64.clamp(MIN_ZOOM, MAX_ZOOM), vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                view_state.set(next);
+                                update_canvas_data_attrs.emit(());
+                            })
+                        }}
+                        on_zoom_fit_toggle={{
+                            let view_state = view_state.clone();
+                            let view_box = view_box.clone();
+                            let view_cfg = view_cfg.clone();
+                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
+                            Callback::from(move |_| {
+                                let mut cfg = (*view_cfg).clone();
+                                let mut s = *view_state;
+                                if cfg.fit_mode {
+                                    cfg.fit_mode = false;
+                                    let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+                                    let vb = *view_box;
+                                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                } else {
+                                    cfg.fit_mode = true;
+                                    cfg.pre_fit_zoom = s.zoom;
+                                    let vb = *view_box;
+                                    let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
+                                    s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+                                }
+                                view_cfg.set(cfg);
+                                view_state.set(s);
+                                update_canvas_data_attrs.emit(());
+                            })
+                        }}
+                    /> } } else { html!{"Primary Canvas Row"} } }
                     { if matches!(*page, PageKind::Easel) { html!{
                         <div class="previous-restore" style="margin:6px 0;">
                             <button type="button" class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>

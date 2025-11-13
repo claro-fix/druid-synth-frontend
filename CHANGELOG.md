@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Task 10: Easel render controls — toolbar now includes Download (saves latest PNG with filename `<label>_<size>.png`) and Zoom controls (+/−, 100%, Fit). Zoom updates view state only; render size unaffected.
 - Add Settings Panel (App Config): grouped controls (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio), on-blur normalization (zoom snaps, clamps), per-section Reset with Undo toasts, flat-key persistence integration. Debounce updates applied immediately to orchestrator.
  - Task 05: Flat-key persistence finalized with feature-gated LocalStorage wrappers and typed helpers using flat `pfse:*` keys. No legacy formats are supported.
 
