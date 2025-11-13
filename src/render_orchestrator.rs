@@ -233,6 +233,8 @@ impl Clock for RealClock {
 pub struct RenderOrchestrator<C: Clock> {
     clock: C,
     core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>,
+    // Weak self to allow timer closures to call poll() without ownership cycles
+    self_weak: Option<std::rc::Weak<std::cell::RefCell<RenderOrchestrator<C>>>>,
     // References to existing state handles (kept minimal; consider wrapper struct later)
     preset: UseStateHandle<PfSynthPreset>,
     size: UseStateHandle<RenderSize>,
@@ -252,6 +254,51 @@ pub struct RenderOrchestrator<C: Clock> {
 }
 
 impl<C: Clock> RenderOrchestrator<C> {
+    /// Construct an Rc-managed orchestrator and install a Weak self reference for timer callbacks.
+    pub fn new_rc(
+        clock: C,
+        debounce_ms: u32,
+        max_wait_ms: u32,
+        preset: UseStateHandle<PfSynthPreset>,
+        size: UseStateHandle<RenderSize>,
+        domain_mode_state: UseStateHandle<crate::core::DomainMode>,
+        include_label: UseStateHandle<bool>,
+        r_bias_px: UseStateHandle<f64>,
+        r_scale_px: UseStateHandle<f64>,
+        cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
+        object_url: UseStateHandle<Option<String>>,
+        loading: UseStateHandle<bool>,
+        error: UseStateHandle<Option<String>>,
+        img_decoding: UseStateHandle<bool>,
+        activations: UseStateHandle<Vec<f32>>,
+        muted: UseStateHandle<Vec<bool>>,
+        last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
+    ) -> std::rc::Rc<std::cell::RefCell<Self>> {
+        let inner = Self::new(
+            clock,
+            debounce_ms,
+            max_wait_ms,
+            preset,
+            size,
+            domain_mode_state,
+            include_label,
+            r_bias_px,
+            r_scale_px,
+            cache,
+            object_url,
+            loading,
+            error,
+            img_decoding,
+            activations,
+            muted,
+            last_completed_id,
+        );
+        let rc = std::rc::Rc::new(std::cell::RefCell::new(inner));
+        // Install weak self
+        let weak = std::rc::Rc::downgrade(&rc);
+        rc.borrow_mut().self_weak = Some(weak);
+        rc
+    }
     pub fn new(
         clock: C,
         debounce_ms: u32,
@@ -280,6 +327,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         Self {
             clock,
             core,
+            self_weak: None,
             preset,
             size,
             domain_mode_state,
@@ -358,9 +406,14 @@ impl<C: Clock> RenderOrchestrator<C> {
         // Normal debounced path
         self.core.borrow_mut().request(now, trigger, hash);
         let poll_after = self.core.borrow().debounce_ms;
-        let orchestrator_ptr = std::rc::Rc::new(std::cell::RefCell::new(()));
+        // Schedule a timer to call poll() via weak self; safe against lifetimes and avoids cycles
+        let weak_self = self.self_weak.as_ref().cloned();
         self.clock.timeout(poll_after, move || {
-            let _ = &orchestrator_ptr; /* timer acts as wake-up; poll() should be scheduled by caller */
+            if let Some(w) = weak_self.as_ref() {
+                if let Some(rc) = w.upgrade() {
+                    rc.borrow_mut().poll();
+                }
+            }
         });
     }
 
@@ -610,5 +663,51 @@ mod core_tests {
         assert_eq!(hash, "b");
         assert!(matches!(trig, Some(RenderTrigger::ExplicitUserRequest)));
         core.complete(req_id, hash, Some(5));
+    }
+
+    #[test]
+    fn monotonic_ids_and_latest_wins() {
+        let mut core = OrchestratorCore::new(120, 400);
+        // Schedule first request (A)
+        core.request(0, RenderTrigger::SettingsChanged, "A".into());
+        assert!(core.should_execute(120));
+        let (id_a, _hash_a, _trig_a) = core.mark_executing().expect("A should start");
+        assert_eq!(id_a, 1);
+        // While A in-flight, schedule a new request (B) with a different hash
+        core.request(150, RenderTrigger::ViewChanged, "B".into());
+        // Completion of A should be considered stale because a newer pending request exists
+        core.complete(id_a, "A".into(), Some(10));
+        assert_eq!(core.metrics.dropped_stale, 1, "A should be dropped as stale");
+        assert_eq!(core.in_flight_req_id, None);
+        // Now at debounce deadline for B, execute it
+        assert!(core.should_execute(270));
+        let (id_b, hash_b, _trig_b) = core.mark_executing().expect("B should start");
+        assert!(id_b > id_a, "ids must be monotonic");
+        assert_eq!(id_b, 2);
+        assert_eq!(hash_b, "B");
+        core.complete(id_b, hash_b.clone(), Some(15));
+        assert_eq!(core.metrics.executed, 1 + 1, "two executions counted");
+        assert_eq!(core.last_render_hash, Some("B".into()));
+        assert_eq!(core.metrics.dropped_stale, 1);
+    }
+
+    #[test]
+    fn stale_results_dropped() {
+        let mut core = OrchestratorCore::new(80, 200);
+        // Start A
+        core.request(0, RenderTrigger::SettingsChanged, "A".into());
+        assert!(core.should_execute(80));
+        let (id_a, _hash_a, _trig_a) = core.mark_executing().unwrap();
+        // While A runs, queue B
+        core.request(100, RenderTrigger::SettingsChanged, "B".into());
+        // Complete A first -> should be stale and not update last_render_hash
+        core.complete(id_a, "A".into(), Some(8));
+        assert_eq!(core.metrics.dropped_stale, 1, "A completion was stale");
+        assert_ne!(core.last_render_hash, Some("A".into()));
+        // Execute B and complete -> now last_render_hash is B
+        assert!(core.should_execute(180));
+        let (id_b, _hash_b, _trig_b) = core.mark_executing().unwrap();
+        core.complete(id_b, "B".into(), Some(12));
+        assert_eq!(core.last_render_hash, Some("B".into()));
     }
 }

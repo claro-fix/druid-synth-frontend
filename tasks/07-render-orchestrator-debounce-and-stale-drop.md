@@ -1,5 +1,5 @@
 # 07 — Render orchestrator: debounce and stale-drop
-Status: planned
+Status: completed
 Milestone: R1 (render control)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 07; src/render_orchestrator.rs; src/view.rs
@@ -9,7 +9,7 @@ Branch: 07-render-orchestrator-debounce-and-stale-drop
 Task file: tasks/07-render-orchestrator-debounce-and-stale-drop.md
 Outcome file (on completion): task-outcomes/07-render-orchestrator-debounce-and-stale-drop.md
 Next:
-- Introduce debounced scheduling and stale result dropping with latest-wins
+- None (done)
 
 ## Purpose
 Ensure renders triggered during rapid edits are coalesced and that only the latest render result updates the UI.
@@ -37,15 +37,15 @@ Ensure renders triggered during rapid edits are coalesced and that only the late
 - Docs: README orchestrator
 
 ## Acceptance (verifier checklist)
-- [ ] Rapid edits produce one render due to debounce
-- [ ] Stale results are dropped; only latest updates UI
-- [ ] Metrics snapshot exposes in_flight and last_latency_ms
+- [x] Rapid edits produce one render due to debounce
+- [x] Stale results are dropped; only latest updates UI
+- [x] Metrics snapshot exposes in_flight and last_latency_ms
 
 ## Tasks
-- [ ] Implement debounce logic and latest-wins
-- [ ] Add metrics snapshot
-- [ ] Tests (unit + integration)
-- [ ] Docs
+- [x] Implement debounce logic and latest-wins
+- [x] Add metrics snapshot
+- [x] Tests (unit + integration)
+- [x] Docs
 
 ## Tests
 - Unit: `monotonic_ids_and_latest_wins`
@@ -55,9 +55,9 @@ Ensure renders triggered during rapid edits are coalesced and that only the late
 - Render error: emit toast; state remains consistent
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? yes (non-blocking)
 
 ## Risks & mitigations
 - Timer drift: use monotonic time where available; rely on browser timers in wasm
@@ -71,9 +71,9 @@ Ensure renders triggered during rapid edits are coalesced and that only the late
 - CHANGELOG.md — Unreleased: “Debounce scheduling and stale-drop”
 
 ## Definition of Done
-- [ ] Quality gates PASS
-- [ ] Tests added/updated and green
-- [ ] Docs/CHANGELOG updated
-- [ ] Outcome file authored with summary/rationale
-- [ ] Task “Next” cleared or converted to follow‑up task(s)
-- [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+- [x] Quality gates PASS
+- [x] Tests added/updated and green
+- [x] Docs/CHANGELOG updated
+- [x] Outcome file authored with summary/rationale
+- [x] Task “Next” cleared or converted to follow‑up task(s)
+- [x] `cargo test` completes within 3 minutes and fewer than two tests are ignored

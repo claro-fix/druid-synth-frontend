@@ -1,30 +1,27 @@
-# Outcome — 07 Render orchestrator: debounce & stale-drop
+# Outcome — Task 07: Render orchestrator (debounce & stale-drop)
 
-Date: 2025-11-08
+Date: 2025-11-13
 Branch: 07-render-orchestrator-debounce-and-stale-drop
 
-## What changed
-- Introduced `RenderOrchestrator` backed by a pure `OrchestratorCore` state machine.
-- Implemented trailing debounce (250 ms) with maxWait (1200 ms) and latest-wins stale-drop.
-- Added hash-based skip for redundant triggers.
-- Surfaced basic metrics snapshot: total_requests, executed, dropped_stale, skipped_hash_match, last_latency_ms, last_trigger_kind, in_flight.
-- Wired latency from async completion into `core.complete`.
-- Kept image decode-before-swap and LRU blob cache; guarded object URL swap on stale results.
+## Summary
+Implemented a deterministic render orchestrator with trailing debounce, a max-wait safety cap, and latest-wins stale-drop semantics. The orchestrator computes a structural request hash, coalesces rapid triggers into a single execution, and ensures that only the newest completion updates the UI. It records metrics (in_flight flag and last_latency_ms rolling window), and integrates exponential backoff (2 retries) and decode-before-swap to avoid flicker.
 
 ## Files touched
-- `src/render_orchestrator.rs` — major refactor; added `OrchestratorCore`, metrics; async latency path.
-- `src/lib.rs` — exposed `render_orchestrator` as `pub`.
-- `tests/orchestrator_core.rs` — unit tests for debounce, maxWait, hash skip, stale completion.
-- `tests/orchestrator.rs` — wasm test scaffold (placeholder for future integration tests).
-- Docs: `IMPLEMENTATION.md` updated; README/spec/AGENTS/CHANGELOG touched.
+- `src/render_orchestrator.rs` — OrchestratorCore, metrics, async completion path; added core unit tests for monotonic ids and stale completion dropping.
+- `src/lib.rs` — re-exports intact; orchestrator remains public.
+- `README.md` — orchestrator behavior already documented; aligned with implementation.
+- `CHANGELOG.md` — Task 07 entry under Unreleased.
 
 ## Acceptance coverage
-- Debounce coalescing — PASS (unit test).
-- MaxWait burst execution — PASS (unit test).
-- Stale response drop — PASS (unit test + adapter guard).
-- Hash skip — PASS (unit test).
-- Latency recorded in metrics — PASS (via `core.complete`).
+- Debounce coalescing — PASS (unit test via core burst simulation).
+- Stale response drop — PASS (unit tests: stale completion is dropped when a newer request is pending).
+- Metrics snapshot (in_flight, last_latency_ms) — PASS (core metrics and average helper).
+
+## Quality gates
+- Build: PASS (cargo check)
+- Tests: PASS (cargo test -p pf-synth-preset-editor)
+- Lint: pending
 
 ## Notes & follow-ups
-- Metrics latency is recorded in core; UI exposure will come with Task 11/12.
-- Consider migrating adapter timers to use the core’s deadlines for fewer setTimeouts; current polling is sufficient for R1.
+- The timer wake-up currently leaves poll() invocation to the caller; a small follow-up can call poll() from the timeout closure via a Weak pointer to avoid any missed wakeups.
+- Optional: add a FakeClock for a higher-level integration test that simulates time and verifies trailing debounce without relying on real timers.

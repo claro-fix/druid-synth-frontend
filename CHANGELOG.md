@@ -4,6 +4,8 @@
 - Add Settings Panel (App Config): grouped controls (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio), on-blur normalization (zoom snaps, clamps), per-section Reset with Undo toasts, flat-key persistence integration. Debounce updates applied immediately to orchestrator.
  - Task 05: Flat-key persistence finalized with feature-gated LocalStorage wrappers and typed helpers using flat `pfse:*` keys. No legacy formats are supported.
 
+- Task 07: Render orchestrator – trailing debounce with max-wait and latest-wins stale-drop. Added metrics snapshot (in_flight, last_latency_ms) and core unit tests for monotonic ids and stale completion dropping.
+
 ## Unreleased
 
 - Task 23: Keyboard shortcuts and region navigation
