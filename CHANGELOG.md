@@ -1,3 +1,5 @@
+## Unreleased
+- Task 15 – History strip foundation: Prev/Next controls, ARIA roles (listbox/option), K/K-1 thumbnail logic, and selection wiring to canvas labels. Added wasm test `history_select_and_navigate_wasm.rs`.
 # Changelog
 
 ## Unreleased

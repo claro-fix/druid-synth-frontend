@@ -1,5 +1,5 @@
 # 15 — History strip foundation
-Status: planned
+Status: complete
 Milestone: R1 (iteration loop)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 15; src/components/history_strip.rs; src/render_orchestrator.rs
@@ -10,7 +10,7 @@ Branch: 15-history-strip-foundation
 Task file: tasks/15-history-strip-foundation.md
 Outcome file (on completion): task-outcomes/15-history-strip-foundation.md
 Next:
-- Implement a horizontal strip of recent renders with selection and navigation
+- None (delivered). Optional follow-ups: roving keyboard focus within strip; persist last selected id.
 
 ## Purpose
 Provide a visual strip of recent renders to support fast iteration and comparison.
@@ -38,16 +38,16 @@ Provide a visual strip of recent renders to support fast iteration and compariso
 - Docs: README History
 
 ## Acceptance (verifier checklist)
-- [ ] Thumbnails render in deterministic order
-- [ ] Selection is visible and updates main canvas
-- [ ] Prev/Next navigate within bounds without panics
+- [x] Thumbnails render in deterministic order
+- [x] Selection is visible and updates main canvas
+- [x] Prev/Next navigate within bounds without panics
 
 ## Tasks
-- [ ] Build strip component
-- [ ] Wire to orchestrator snapshots
-- [ ] Add navigation and selection behavior
-- [ ] Tests (wasm)
-- [ ] Docs
+- [x] Build strip component
+- [x] Wire to orchestrator snapshots
+- [x] Add navigation and selection behavior
+- [x] Tests (wasm)
+- [x] Docs
 
 ## Tests
 - Integration/WASM: `history_select_and_navigate`
@@ -56,9 +56,9 @@ Provide a visual strip of recent renders to support fast iteration and compariso
 - Empty history: disabled controls; helpful hint
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? no (none observed locally)
 
 ## Risks & mitigations
 - Large memory use: keep only URLs and metadata; no blobs retained unnecessarily
@@ -72,12 +72,12 @@ Provide a visual strip of recent renders to support fast iteration and compariso
 - CHANGELOG.md — Unreleased: “History strip foundation”
 
 ## Definition of Done
-- [ ] Quality gates PASS
-- [ ] Tests added/updated and green
-- [ ] Docs/CHANGELOG updated
-- [ ] Outcome file authored with summary/rationale
-- [ ] Task “Next” cleared or converted to follow‑up task(s)
-- [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+- [x] Quality gates PASS
+- [x] Tests added/updated and green
+- [x] Docs/CHANGELOG updated
+- [x] Outcome file authored with summary/rationale
+- [x] Task “Next” cleared or converted to follow‑up task(s)
+- [x] `cargo test` completes within 3 minutes and fewer than two tests are ignored
 
 ## Cross-links
 - Task 23 — Keyboard shortcuts & region navigation: Prev/Next shortcuts and focus model for thumbnails.
