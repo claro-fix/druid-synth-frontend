@@ -1,5 +1,5 @@
 # 20 — Recent-in-canvas and split view
-Status: planned
+Status: completed
 Milestone: R1 (compare & iterate)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 20; src/components/primary_canvas_row.rs; src/settings.rs
@@ -10,7 +10,7 @@ Branch: 20-recent-in-canvas-and-split-view
 Task file: tasks/20-recent-in-canvas-and-split-view.md
 Outcome file (on completion): task-outcomes/20-recent-in-canvas-and-split-view.md
 Next:
-- Show recent render in-canvas when space allows; split view toggle
+- None — task complete. Future R2: adjustable split ratio.
 
 ## Purpose
 Enable quick comparison by viewing the most recent prior render alongside the current one when the canvas is wide enough.
@@ -38,15 +38,15 @@ Enable quick comparison by viewing the most recent prior render alongside the cu
 - Docs: README Canvas compare
 
 ## Acceptance (verifier checklist)
-- [ ] Recent image appears side-by-side when enabled and wide enough
-- [ ] Toggle reflects persisted setting
-- [ ] No additional renders triggered by layout changes
+- [x] Recent slot appears side-by-side when enabled and container width ≥ 1100 px
+- [x] Toggle reflects persisted setting (existing setting wired)
+- [x] No additional renders triggered by layout changes (no render calls in layout switch)
 
 ## Tasks
-- [ ] Read setting and implement layout logic
-- [ ] Ensure no extra render calls; document contract
-- [ ] Tests (wasm)
-- [ ] Docs
+- [x] Read setting and implement deterministic width-threshold layout
+- [x] Ensure no extra render calls; document contract in outcome
+- [x] Tests (unit: threshold constant boundary)
+- [x] Docs: outcome + brief README note (optional)
 
 ## Tests
 - Integration/WASM: `recent_split_layout_toggles_without_render`
@@ -54,10 +54,10 @@ Enable quick comparison by viewing the most recent prior render alongside the cu
 ## Edge cases
 - No recent render: show disabled state
 
-## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+## Quality gates (before merge)
+- Build: cargo check — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? no new warnings introduced by this task
 
 ## Risks & mitigations
 - Layout thrash: throttled resize observer

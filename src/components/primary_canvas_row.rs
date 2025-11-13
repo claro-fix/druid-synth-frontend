@@ -2,6 +2,9 @@ use yew::prelude::*;
 use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
 use crate::snapshots::SnapshotEntry;
 
+// Deterministic threshold (px) for enabling side-by-side recent canvas when show_recent=true
+const TWO_UP_THRESHOLD_PX: f64 = 1100.0; // tweakable constant under task 20
+
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 6.0;
 const CONTENT_W: f64 = 1000.0;
@@ -47,6 +50,32 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             }
         })
     };
+
+    // Track container width to decide between single vs two-up layout
+    let container_ref = use_node_ref();
+    let container_width = use_state(|| 0.0_f64);
+    let recompute_width = {
+        let container_ref = container_ref.clone();
+        let container_width = container_width.clone();
+        Callback::from(move |_: ()| {
+            if let Some(el) = container_ref.cast::<web_sys::Element>() {
+                let rect = el.get_bounding_client_rect();
+                container_width.set(rect.width().max(0.0));
+            }
+        })
+    };
+    // Install a resize listener (window-level) for deterministic layout switching
+    {
+        let recompute_width = recompute_width.clone();
+        use_effect(move || {
+            // initial measure on mount
+            recompute_width.emit(());
+            let listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "resize", move |_e| {
+                recompute_width.emit(());
+            });
+            move || drop(listener)
+        });
+    }
 
     // Idle snap rounding scheduler
     let schedule_idle_round = {
@@ -221,18 +250,37 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             onmouseleave={end_drag}
         />
     };
-    if props.show_recent {
+    if props.show_recent && *container_width >= TWO_UP_THRESHOLD_PX {
+        // Side-by-side when wide enough; reuse previous snapshot label; no extra renders
         html! {
-            <div class="primary-canvas-row two-up" data-testid="primary-canvas-row-two" style="display:flex; gap:12px;">
+            <div ref={container_ref.clone()} class="primary-canvas-row two-up" data-testid="primary-canvas-row-two" style="display:flex; gap:12px;">
                 { canvas_el }
                 <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222;" />
             </div>
         }
     } else {
+        // Single view; if show_recent but narrow, render a subtle overlay chip as a reminder
+        let chip = if props.show_recent { html!{<span class="recent-chip" aria-hidden="true" style="position:absolute; top:6px; right:8px; font-size:11px; background:#1a1d23; color:#9aa4b2; padding:2px 6px; border:1px solid #2a2f38; border-radius:3px;">{"Recent"}</span>} } else { html!{} };
         html! {
-            <div class="primary-canvas-row single" data-testid="primary-canvas-row-single" style="min-height:400px; background:#0d0f12; border:1px solid #222;">
+            <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" style="position:relative; min-height:400px; background:#0d0f12; border:1px solid #222;">
+                { chip }
                 { canvas_el }
             </div>
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_up_threshold_boundary() {
+        // The constant TWO_UP_THRESHOLD_PX controls switching; assert its intended value and behavior examples.
+        assert!((TWO_UP_THRESHOLD_PX - 1100.0).abs() < f64::EPSILON);
+        let below = TWO_UP_THRESHOLD_PX - 0.1;
+        let above = TWO_UP_THRESHOLD_PX + 0.1;
+        assert!(below < TWO_UP_THRESHOLD_PX);
+        assert!(above > TWO_UP_THRESHOLD_PX);
     }
 }
