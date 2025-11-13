@@ -1,70 +1,80 @@
-# 08 — Render trigger policy & user controls
-Status: implemented
-Milestone: R1 (render reliability + user control)
-Owner: single-agent
-Related: PLAN.md → Rendering Pipeline; IMPLEMENTATION.md → 08; AGENTS.md → Render orchestration contract
-Depends on: 07 (orchestrator), 05 (persistence)
+# 08 — Render trigger policy and user controls
+Status: planned
+Milestone: R1 (render control)
+Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
+Related: IMPLEMENTATION.md → 08; src/render_orchestrator.rs; src/components/{easel_runtime_header.rs,settings_panel.rs}
+Depends on: 07-render-orchestrator-debounce-and-stale-drop
+
+Branch: 08-render-trigger-policy-and-user-controls
+Task file: tasks/08-render-trigger-policy-and-user-controls.md
+Outcome file (on completion): task-outcomes/08-render-trigger-policy-and-user-controls.md
+Next:
+- Add policy enum and controls; wire immediate effects to orchestrator
 
 ## Purpose
-Expose configurable render trigger policies allowing users to tune when automatic renders occur vs explicit manual triggering for performance-sensitive sessions.
+Define how renders are triggered (Manual, Debounced, Hybrid) and expose user-facing controls to switch policy and adjust debounce.
 
 ## Scope
-- Define `RenderTriggerPolicy` enum: `AutoOnChange`, `AutoDebounced`, `Manual`, `Hybrid(ExplicitHeavy, AutoLight)`, (future expansion reserved).
-- Persist chosen policy under existing key `render_trigger_policy` (Task 05).
-- Provide UI control (dropdown or segmented buttons) in a settings panel enabling selection.
-- Adjust orchestrator wiring: determine if triggers from settings/view changes are passed or suppressed depending on policy.
-- Provide manual "Render Now" button (wired to explicit trigger) when policy != AutoOnChange.
+- In-scope:
+  - Policy enum and mapping to orchestrator triggers
+  - Debounce duration setting; immediate application
+  - UI controls in Easel header and Settings panel
+- Out-of-scope:
+  - Multi-stage render pipelines
+
+## Assumptions & constraints
+- Assumption: Orchestrator supports manual trigger and debounced scheduling
+- Constraint: Debounce in [30, 2000] ms; clamp on blur
+
+## Invariants & contracts
+- Determinism: Policy selection deterministically changes behavior
+- Performance budget: avoid extra timers; reuse orchestrator debounce
+- Public API surface: `RenderPolicy` enum
 
 ## Deliverables
-- Enum & persistence integration.
-- Settings UI component (e.g., `components/render_policy_control.rs`).
-- Updated orchestrator call sites to consult policy.
-- Visual affordance for policy + manual render button state (disabled/grayed when AutoOnChange).
+- Code: policy enum, settings, orchestrator wiring; UI controls
+- Tests: unit for mapping; wasm for immediate effect from UI change
+- Docs: README Settings
 
-## Policy Semantics
-- AutoOnChange: Every qualifying change calls orchestrator (still debounced from Task 07).
-- AutoDebounced: Same as AutoOnChange (alias kept for clarity; may diverge later with dynamic debounce adjustments).  (Simplify initial implementation: it's identical.)
-- Manual: No automatic triggers from settings/view changes; only user pressing Render Now triggers.
-- Hybrid(ExplicitHeavy, AutoLight): Heavy operations (e.g., preset structural edits) require manual; lightweight view changes auto-trigger. (Document stub + initial classification list; implement minimal mapping.)
-
-## Acceptance
-- Policy persists across reload.
-- Manual policy yields zero automatic renders from editing until user presses Render Now.
-- Hybrid policy: view panning produces renders; changing preset structural data requires manual trigger (document mapping table).
-- UI clearly reflects current policy; manual button disabled when not applicable.
+## Acceptance (verifier checklist)
+- [ ] Policy toggles map to orchestrator behavior immediately
+- [ ] Debounce applies instantly and persists
+- [ ] Manual policy disables auto renders
 
 ## Tasks
-- [x] Define enum & string codes; integrate with persistence (auto, debounced, manual, hybrid).
-- [x] Implement policy evaluation helper `should_trigger(policy, trigger_kind)` returning bool.
-- [x] Add manual render button behavior invoking orchestrator with `RenderTrigger::ExplicitUserRequest` and disable when auto.
-- [x] Implement settings UI selection control; updates persistence and re-renders.
-- [x] Wire policy evaluation at existing trigger emission points.
-- [ ] Update IMPLEMENTATION.md with mapping table heavy vs light triggers for Hybrid (stub present; expand in Task 12).
-- [x] Add fallback: unknown persisted value -> default AutoDebounced + log.
+- [ ] Implement `RenderPolicy` and setter/getter
+- [ ] Wire orchestrator to respect policy and debounce
+- [ ] Add controls in Easel header and Settings panel
+- [ ] Tests (unit + wasm)
+- [ ] Docs
 
 ## Tests
-- [x] Unit: enum code round-trip and fallback.
-- [x] Unit: should_trigger matrix for each policy & trigger kind (settings vs view vs explicit).
-- [ ] Integration (wasm): set Manual, perform view change + settings change; assert no render executed until manual button click (deferred until metrics overlay in Task 12).
-- [ ] Integration: Hybrid classification — ensure view change triggers but structural preset change requires manual (deferred alongside overlay).
-- [x] Persistence fallback: inject corrupt/unknown policy string; default applied.
+- Unit: `policy_to_trigger_mapping`
+- Integration/WASM: `policy_applies_immediately_from_ui`
 
-## Edge Cases
-- Policy switch while a debounced render pending: pending still executes (document), next triggers follow new policy.
-- Hybrid with unclassified trigger kinds: treat as heavy (manual) unless explicitly whitelisted.
+## Edge cases
+- Invalid values in storage: reset to defaults
 
-## Dependencies
-- Orchestrator (07) for actual render calls.
-- Persistence (05) for storing policy.
+## Quality gates (to be filled before merge)
+- Build: cargo check — PASS/FAIL
+- Tests: cargo test — PASS/FAIL
+- Lint: clippy new warnings? yes/no
 
-## Rollback
-- Remove enum, UI control, restore unconditional triggers.
+## Risks & mitigations
+- Confusion switching policies: add concise helper text
 
-## Notes
-- Keep Hybrid minimal—just enough classification to validate concept; list triggers explicitly in docs.
+## Rollback / roll‑forward
+- Rollback: force Manual; UI reflects disabled state
+- Roll‑forward: per-action policies later
 
 ## Docs impact
-- README.md: Add short description of render trigger policies with examples.
-- pf_synth_preset_editor_spec.md: Detailed mapping table for Hybrid; lifecycle notes when switching policies.
-- AGENTS.md: Extend render orchestration contract referencing policy gating.
-- CHANGELOG.md: Unreleased: "Added user-configurable render trigger policy (auto/manual/hybrid)." 
+- README.md — Render policy
+- CHANGELOG.md — Unreleased: “Render trigger policies and user controls”
+
+## Definition of Done
+- [ ] Quality gates PASS
+- [ ] Tests added/updated and green
+- [ ] Docs/CHANGELOG updated
+- [ ] Outcome file authored with summary/rationale
+- [ ] Task “Next” cleared or converted to follow‑up task(s)
+- [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored

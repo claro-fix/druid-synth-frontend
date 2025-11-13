@@ -1,13 +1,14 @@
 # 25 — Render Metrics Overlay polish
-Status: planned
+Status: deferred (see n3-render-metrics-overlay-polish)
 Milestone: R1 (observability & clarity)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → Metrics notes for Hybrid (Task 18); src/components/render_metrics_overlay.rs; src/render_orchestrator.rs; tasks/21-aria-live-and-toasts.md
 Depends on: Orchestrator metrics snapshot; StatusAnnouncer (Task 21)
 
-Branch: 25-render-metrics-overlay-polish
+Branch: 25-render-metrics-overlay-polish (superseded by N-series)
 Task file: tasks/25-render-metrics-overlay-polish.md
 Outcome file (on completion): task-outcomes/25-render-metrics-overlay-polish.md
+Superseded by: tasks/n3-render-metrics-overlay-polish.md
 Next:
 - Normalize overlay data model and visuals
 - Add small tests for counters and transitions

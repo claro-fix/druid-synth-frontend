@@ -3,6 +3,7 @@ Status: planned
 Milestone: R1 (a11y & status)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 21; components/toast.rs; components/render_metrics_overlay.rs; render_orchestrator.rs
+See also (completed): tasks/completed/21-aria-live-and-toasts.md — completed implementation details for live region and toasts
 Depends on: ToastHost mounted at app root; RenderOrchestrator metrics; SettingsProvider
 
 Branch: 21-aria-live-and-toasts
@@ -104,3 +105,6 @@ Expose render progress and completion as accessible, non-intrusive announcements
 - [ ] Outcome file authored with summary/rationale
 - [ ] Task “Next” cleared or converted to follow‑up task(s)
 - [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+
+## Cross-links
+- Task 21 — Aria‑live and toasts (completed): Implementation details for live region announcements and toast semantics.

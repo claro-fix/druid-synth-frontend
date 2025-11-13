@@ -1,8 +1,9 @@
 # 22 — Audio cues (WebAudio)
-Status: completed
+Status: planned
 Milestone: R1 (feedback cues)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 22; persistence.rs (`audio_cues_enabled`); render_orchestrator.rs; components/easel_runtime_header.rs
+See also (completed): tasks/completed/22-audio-cues-web-audio.md — completed deliverables and tests
 Depends on: SettingsProvider exposing `audio_cues_enabled`; orchestrator lifecycle hooks
 
 Branch: 22-audio-cues-web-audio
@@ -144,3 +145,6 @@ Recommended ranges (defaults in parentheses):
 - [ ] Outcome file authored with summary/rationale
 - [ ] Task “Next” cleared or converted to follow‑up task(s)
 - [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+
+## Cross-links
+- Task 22 — Audio cues (WebAudio) (completed): Engine structure, provider API, and test approach.
