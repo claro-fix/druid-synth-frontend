@@ -195,11 +195,29 @@ pub fn split_layout() -> Html {
             let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
             let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
             let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
+            let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, false);
+            let dpi_val = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
             // Prefer orchestrator last hash if available later; for now recompute a stable export hash
             let p = (*preset).clone();
             let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
             let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
             let fname = crate::export::resolve_filename(&pattern, &inputs);
+            // Build metadata and DPI mapping; current build does not rewrite PNG bytes.
+            let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val==0 { None } else { Some(dpi_val) } };
+            let (pairs, phys) = crate::export::build_export_metadata(&inputs, &opts);
+            if embed_meta || phys.is_some() {
+                if let Some(api) = toast_api.as_ref() {
+                    let note = if embed_meta && phys.is_some() { "Metadata and DPI hint requested; not embedded in this build." }
+                        else if embed_meta { "Metadata requested; not embedded in this build." }
+                        else { "DPI hint requested; not embedded in this build." };
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: note.into(), action_label: None, on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                    });
+                }
+                // In future: fetch blob, rewrite PNG, then download. For now, continue with original URL.
+                let _ = pairs; let _ = phys;
+            }
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Ok(el) = doc.create_element("a") {
                     if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {

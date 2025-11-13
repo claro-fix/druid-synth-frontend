@@ -158,6 +158,7 @@ pub mod keys {
     pub const EXPORT_INCLUDE_LABEL: &str = "export_include_label"; // bool
     pub const EXPORT_FORMAT: &str = "export_format"; // "PNG"
     pub const EXPORT_FILENAME_PATTERN: &str = "export_filename_pattern"; // string
+    pub const EXPORT_EMBED_METADATA: &str = "export_embed_metadata"; // bool
     pub const EXPORT_DPI: &str = "export_dpi"; // number
     pub const AUDIO_CUES_ENABLED: &str = "audio_cues_enabled"; // bool
     pub const NOTIFY_DURATION_DECAY: &str = "notify_duration_decay"; // f32
@@ -191,6 +192,7 @@ pub mod keys {
     pub const EXPORT_INCLUDE_LABEL: &str = "";
     pub const EXPORT_FORMAT: &str = "";
     pub const EXPORT_FILENAME_PATTERN: &str = "";
+    pub const EXPORT_EMBED_METADATA: &str = "";
     pub const EXPORT_DPI: &str = "";
     pub const AUDIO_CUES_ENABLED: &str = "";
 }

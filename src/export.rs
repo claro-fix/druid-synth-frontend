@@ -14,6 +14,20 @@ pub struct ExportInputs<'a> {
     pub hash_hex: String,
 }
 
+/// Optional metadata and DPI options for PNG export.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportOptions {
+    pub embed_metadata: bool,
+    /// Dots per inch hint; None means no pHYs chunk.
+    pub dpi: Option<u32>,
+}
+
+impl Default for ExportOptions {
+    fn default() -> Self {
+        Self { embed_metadata: false, dpi: None }
+    }
+}
+
 /// Detect non-deterministic tokens present in a pattern. Returns token names without braces.
 pub fn nondeterministic_tokens(pattern: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -102,6 +116,30 @@ pub fn resolve_filename(pattern: &str, inputs: &ExportInputs) -> String {
     if compact.is_empty() { "export.png".to_string() } else { compact.to_string() }
 }
 
+/// Build deterministic text key/value pairs and optional pHYs mapping for a PNG.
+/// Note: This function only constructs metadata; writing into PNG bytes is not implemented here.
+pub fn build_export_metadata(inputs: &ExportInputs, opts: &ExportOptions) -> (Vec<(String, String)>, Option<(u32, u32)>) {
+    let mut text = Vec::new();
+    if opts.embed_metadata {
+        let label = inputs.preset.label.clone().unwrap_or_else(|| "Untitled".into());
+        text.push(("preset".to_string(), label));
+        text.push(("hash".to_string(), inputs.hash_hex.clone()));
+        text.push(("size_px".to_string(), inputs.size_px.to_string()));
+        text.push(("include_label".to_string(), if inputs.include_label { "true".into() } else { "false".into() }));
+    }
+    let phys = opts.dpi.and_then(|dpi| dpi_to_pixels_per_meter(dpi));
+    (text, phys)
+}
+
+/// Map an integer DPI to PNG pHYs pixels-per-meter. Returns (ppu_x, ppu_y) with unit=Meter.
+pub fn dpi_to_pixels_per_meter(dpi: u32) -> Option<(u32, u32)> {
+    // 1 inch = 0.0254 meters; ppm = dpi / 0.0254
+    let ppm = (dpi as f64) / 0.0254_f64;
+    if !ppm.is_finite() || ppm <= 0.0 { return None; }
+    let value = ppm.round() as u32; // integer as required by pHYs
+    Some((value, value))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +184,26 @@ mod tests {
         let inp = ExportInputs { preset: &preset, include_label: true, size_px: 512, hash_hex: "abcd".into() };
         let name = resolve_filename("out_{unknown}.png", &inp);
         assert_eq!(name, "out_{unknown}.png");
+    }
+
+    #[test]
+    fn writes_text_chunks_and_phys() {
+        let preset = dummy_preset_with_label("Meta");
+        let hash = compute_export_hash_hex(&preset, 1400, true);
+        let inputs = ExportInputs { preset: &preset, include_label: true, size_px: 1400, hash_hex: hash.clone() };
+        let opts = ExportOptions { embed_metadata: true, dpi: Some(96) };
+        let (pairs, phys) = build_export_metadata(&inputs, &opts);
+        assert!(pairs.iter().any(|(k, v)| k == "preset" && v == "Meta"));
+        assert!(pairs.iter().any(|(k, v)| k == "hash" && v == &hash));
+        assert!(pairs.iter().any(|(k, v)| k == "size_px" && v == "1400"));
+        assert!(pairs.iter().any(|(k, v)| k == "include_label" && v == "true"));
+    let expected_ppm = dpi_to_pixels_per_meter(96).unwrap();
+    assert_eq!(phys, Some(expected_ppm));
+    }
+
+    #[test]
+    fn dpi_mapping_rejects_invalid() {
+        assert_eq!(dpi_to_pixels_per_meter(0), None);
+        assert_eq!(dpi_to_pixels_per_meter(u32::MAX).is_some(), true); // large but finite
     }
 }

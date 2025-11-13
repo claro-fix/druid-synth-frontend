@@ -102,6 +102,11 @@ Notes:
 - Patterns containing {date} or {time} are allowed but non-deterministic; the Settings panel shows a hint.
 - Default pattern: {label?}--{hash8}.png.
 
+Metadata and DPI (Task 18):
+- Optional tEXt metadata fields can be requested: preset, hash, size_px, include_label.
+- Optional DPI hint can be requested and is mapped to PNG pHYs (pixels-per-meter).
+- Current build note: when enabled, the app shows a polite toast if byte rewriting is unavailable; pixels are unchanged, and the original image is downloaded. Future builds may embed these fields.
+
 ## Quick start (development)
 ```bash
 rustup target add wasm32-unknown-unknown

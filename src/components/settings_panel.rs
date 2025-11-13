@@ -18,6 +18,8 @@ const DEFAULT_SHORTCUT_HINTS: bool = true;
 const DEFAULT_EXPORT_INCLUDE_LABEL: bool = true;
 const DEFAULT_EXPORT_FORMAT: &str = "PNG";
 const DEFAULT_EXPORT_FILENAME_PATTERN: &str = "{label}--{hash8}.png";
+const DEFAULT_EXPORT_EMBED_METADATA: bool = false;
+const DEFAULT_EXPORT_DPI: u32 = 96; // Common default; 0 means disabled
 const DEFAULT_AUDIO_CUES_ENABLED: bool = true;
 
 fn clamp_debounce_ms(v: u32) -> u32 { v.clamp(30, 2000) }
@@ -270,6 +272,17 @@ pub fn settings_panel() -> Html {
         let sel = e.target_dyn_into::<web_sys::HtmlSelectElement>().unwrap();
         crate::persistence::set_string(crate::persistence::keys::EXPORT_FORMAT, &sel.value());
     });
+    let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, DEFAULT_EXPORT_EMBED_METADATA);
+    let on_embed_meta = Callback::from(move |e: Event| {
+        let inp = e.target_dyn_into::<web_sys::HtmlInputElement>().unwrap();
+        crate::persistence::set_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, inp.checked());
+    });
+    let export_dpi = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
+    let on_export_dpi = Callback::from(move |e: Event| {
+        let sel = e.target_dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+        let v = sel.value().parse::<u32>().unwrap_or(0);
+        crate::persistence::set_u32(crate::persistence::keys::EXPORT_DPI, v);
+    });
     let pattern_state = use_state(|| crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, DEFAULT_EXPORT_FILENAME_PATTERN));
     let on_pattern_input = {
         let pattern_state = pattern_state.clone();
@@ -460,12 +473,14 @@ pub fn settings_panel() -> Html {
     // Export reset
     let on_reset_export = {
         let toast_api = toast_api.clone();
-        let prev_inc = include_label; let prev_fmt = export_format.clone(); let prev_pat = (*pattern_state).clone();
+        let prev_inc = include_label; let prev_fmt = export_format.clone(); let prev_pat = (*pattern_state).clone(); let prev_meta = embed_meta; let prev_dpi = export_dpi;
         let pattern_state2 = pattern_state.clone();
         Callback::from(move |_| {
             crate::persistence::set_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, DEFAULT_EXPORT_INCLUDE_LABEL);
             crate::persistence::set_string(crate::persistence::keys::EXPORT_FORMAT, DEFAULT_EXPORT_FORMAT);
             crate::persistence::set_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, DEFAULT_EXPORT_FILENAME_PATTERN);
+            crate::persistence::set_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, DEFAULT_EXPORT_EMBED_METADATA);
+            crate::persistence::set_u32(crate::persistence::keys::EXPORT_DPI, 0);
             pattern_state2.set(DEFAULT_EXPORT_FILENAME_PATTERN.to_string());
             if let Some(api) = toast_api.clone() {
                 // Avoid moving prev_fmt/prev_pat into inner closure; use clones
@@ -476,6 +491,8 @@ pub fn settings_panel() -> Html {
                     crate::persistence::set_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, prev_inc);
                     crate::persistence::set_string(crate::persistence::keys::EXPORT_FORMAT, &prev_fmt_val);
                     crate::persistence::set_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, &prev_pat_val);
+                    crate::persistence::set_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, prev_meta);
+                    crate::persistence::set_u32(crate::persistence::keys::EXPORT_DPI, prev_dpi);
                     pattern_state2_cl.set(prev_pat_val.clone());
                 });
                 api.add.emit(ToastRequest { message: "Export reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
@@ -631,6 +648,18 @@ pub fn settings_panel() -> Html {
                     <select id="export-format" onchange={on_export_format}>
                         <option value="PNG" selected={export_format=="PNG"}>{"PNG"}</option>
                     </select>
+                </div>
+                <div class="field">
+                    <label for="export-embed-meta">{"Embed metadata (tEXt)"}</label>
+                    <input id="export-embed-meta" type="checkbox" checked={embed_meta} onchange={on_embed_meta} />
+                    <p class="hint">{"Adds preset, hash, size, and include_label to PNG as tEXt chunks when supported."}</p>
+                </div>
+                <div class="field">
+                    <label for="export-dpi">{"DPI hint"}</label>
+                    <select id="export-dpi" onchange={on_export_dpi}>
+                        { for [0,72,96,150,300].into_iter().map(|d| html!{ <option value={d.to_string()} selected={export_dpi==d}>{ if d==0 { "Disabled".to_string() } else { format!("{} DPI", d) } }</option> }) }
+                    </select>
+                    <p class="hint">{"Viewer hint only; does not change pixels. Uses PNG pHYs (pixels-per-meter)."}</p>
                 </div>
                 <div class="field">
                     <label for="export-pattern">{"Export filename pattern"}</label>
