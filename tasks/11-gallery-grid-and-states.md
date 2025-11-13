@@ -10,7 +10,7 @@ Branch: 11-gallery-grid-and-states
 Task file: tasks/11-gallery-grid-and-states.md
 Outcome file (on completion): task-outcomes/11-gallery-grid-and-states.md
 Next:
-- Render a responsive grid of presets with selection state and empty/loading states
+- README Gallery section update; CHANGELOG Unreleased note
 
 ## Purpose
 Provide a responsive Gallery page that lists available presets, shows selection, and handles empty or loading states deterministically.

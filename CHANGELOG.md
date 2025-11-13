@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Task 10: Easel render controls — toolbar now includes Download (saves latest PNG with filename `<label>_<size>.png`) and Zoom controls (+/−, 100%, Fit). Zoom updates view state only; render size unaffected.
+ - Task 11: Gallery grid and states — responsive grid with deterministic sort by name, selection highlighting, empty/loading states, keyboard Left/Right navigation with focus persistence, and Enter/Space to select focused thumbnail. Added wasm tests for click selection, Enter-to-select, and grid presence.
 - Add Settings Panel (App Config): grouped controls (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio), on-blur normalization (zoom snaps, clamps), per-section Reset with Undo toasts, flat-key persistence integration. Debounce updates applied immediately to orchestrator.
  - Task 05: Flat-key persistence finalized with feature-gated LocalStorage wrappers and typed helpers using flat `pfse:*` keys. No legacy formats are supported.
 

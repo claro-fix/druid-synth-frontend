@@ -3,6 +3,8 @@ pub mod easel_header;
 pub mod easel_runtime_header;
 pub mod halves_debug_box;
 pub mod history_strip;
+pub mod gallery_grid;
+pub mod thumbnail;
 pub mod pip_nav;
 pub mod primary_canvas_row;
 pub mod render_metrics_overlay;
