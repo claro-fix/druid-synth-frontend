@@ -40,8 +40,18 @@ pub fn split_layout() -> Html {
         Callback::from(move |kind: PageKind| page.set(kind))
     };
     let left_content = match *page {
-        PageKind::Gallery => html! { <div class="panel" data-testid="panel-gallery">{"Gallery (placeholder)"}</div> },
-        PageKind::Easel => html! { <div class="panel" data-testid="panel-easel">{"Easel (placeholder)"}</div> },
+        PageKind::Gallery => html! {
+            <div data-testid="panel-gallery" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="panel">{"Gallery (placeholder)"}</div>
+                <crate::components::settings_panel::SettingsPanel />
+            </div>
+        },
+        PageKind::Easel => html! {
+            <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="panel">{"Easel (placeholder)"}</div>
+                <crate::components::settings_panel::SettingsPanel />
+            </div>
+        },
         PageKind::Info => {
             html! {
                 <div class="panel" data-testid="panel-info">

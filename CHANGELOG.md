@@ -1,3 +1,8 @@
+# Changelog
+
+## Unreleased
+- Add Settings Panel (App Config): grouped controls (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio), on-blur normalization (zoom snaps, clamps), per-section Reset with Undo toasts, flat-key persistence integration. Debounce updates applied immediately to orchestrator.
+
 ## Unreleased
 
 - Task 23: Keyboard shortcuts and region navigation

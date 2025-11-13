@@ -32,6 +32,7 @@ Key modules (frontend):
 - Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
 - Toast notifications for size limit violations (non-blocking) and destructive operations. Global toast system (`ToastHost` + `ToastApi`) provides accessible (aria-live="polite") messages with optional action buttons (e.g., Undo for Counts→Binary).
 - Optional persistence (`--features persist`) for view state & activation edits.
+- Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max; export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
 ### Settings: Audio Cues (Task 22)

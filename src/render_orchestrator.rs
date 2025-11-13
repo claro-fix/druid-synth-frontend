@@ -170,6 +170,23 @@ pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<Orchestrato
     });
 }
 
+/// Update the global orchestrator debounce setting immediately and recompute max-wait.
+/// Safe to call from settings UI; no-op if no core installed yet.
+pub fn set_global_debounce_ms(ms: u32) {
+    CORE_PTR.with(|c| {
+        if let Some(rc) = c.borrow().as_ref() {
+            let mut core = rc.borrow_mut();
+            core.debounce_ms = ms;
+            // Compute 'now' in a target-safe way
+            #[cfg(target_arch = "wasm32")]
+            let now = js_sys::Date::now() as u64;
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = 0_u64;
+            core.recompute_max_wait(now);
+        }
+    });
+}
+
 pub fn global_metrics_snapshot() -> Option<OrchestratorMetrics> {
     CORE_PTR.with(|c| c.borrow().as_ref().map(|rc| rc.borrow().metrics.clone()))
 }

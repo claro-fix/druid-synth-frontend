@@ -181,6 +181,25 @@ pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
 pub use crate::settings::SettingsProvider as PublicSettingsProvider;
 pub use crate::components::toast::ToastHost as PublicToastHost;
 pub use crate::components::notification_boundary::NotificationBoundary as PublicNotificationBoundary;
+
+// Test-only mount that wraps SplitLayout with providers and toast host to enable UI interactions.
+#[cfg(target_arch = "wasm32")]
+pub fn mount_shell_for_tests() {
+    use yew::prelude::*;
+    #[function_component(TestRoot)]
+    fn test_root() -> Html {
+        html! {
+            <crate::settings::SettingsProvider>
+                <crate::components::toast::ToastHost>
+                    <crate::components::notification_boundary::NotificationBoundary>
+                        <crate::components::split_layout::SplitLayout />
+                    </crate::components::notification_boundary::NotificationBoundary>
+                </crate::components::toast::ToastHost>
+            </crate::settings::SettingsProvider>
+        }
+    }
+    yew::Renderer::<TestRoot>::new().render();
+}
 /* LEGACY REMNANT (commented out)
 mod api;
 mod components;

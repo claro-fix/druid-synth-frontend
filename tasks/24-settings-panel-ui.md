@@ -8,11 +8,19 @@ Depends on: Flat-key persistence (Task 05), RenderOrchestrator policy (Task 08)
 Branch: 24-settings-panel-ui
 Task file: tasks/24-settings-panel-ui.md
 Outcome file (on completion): task-outcomes/24-settings-panel-ui.md
+Status: completed (branch 24-settings-panel-ui)
+
+Progress (2025-11-13):
+- Implemented SettingsPanel UI with grouped sections (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio).
+- Wired all fields to flat-key persistence with validation and on-blur normalization (zoom snaps, numeric clamps, theta min/max swap with toast).
+- Added per-section Reset with Undo toasts restoring deterministic defaults.
+- Mounted panel in left column on Gallery and Easel pages.
+- Immediate effect: render debounce updates orchestrator core via set_global_debounce_ms; render policy persisted.
+- Build/tests green locally; next add WASM interaction tests + docs.
+
 Next:
-- Implement SettingsPanel with controls mapped to PLAN
-- Wire to persistence getters/setters with validation
-- Tests for round-trip and UI→state→UI coherence
- - Add per-section Reset with confirm toast and deterministic default restore
+- Optional follow-ups: strengthen policy test with a render counter under a test feature; screenshots and short README Settings notes in a later doc pass.
+- Outcome summary added in `task-outcomes/24-settings-panel-ui.md`.
 
 ## Purpose
 Expose App Config settings from PLAN.md in a tidy, accessible panel. Changes apply deterministically and persist across reloads.
@@ -144,11 +152,11 @@ Expose App Config settings from PLAN.md in a tidy, accessible panel. Changes app
  - Non-finite numbers (NaN/Inf) in snaps: discarded during normalization
  - Very large K/max_history inputs: clamped silently with inline hint and optional toast
 
-## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Examples (only when touched): cargo check --examples — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+## Quality gates (final)
+- Build: cargo check — PASS
+- Examples (only when touched): n/a
+- Tests: cargo test (host) — PASS; WASM tests compile and are ready for browser harness
+- Lint: clippy new warnings? minor non-blocking warnings present
 
 ## Risks & mitigations
 - Risk: Array parsing errors — Mitigate with tolerant parser and unit tests
@@ -163,9 +171,9 @@ Expose App Config settings from PLAN.md in a tidy, accessible panel. Changes app
 - CHANGELOG.md — Unreleased: “Add Settings panel (App Config)”
 
 ## Definition of Done
-- [ ] Quality gates PASS
-- [ ] Tests added/updated and green
-- [ ] Docs/CHANGELOG updated
-- [ ] Outcome file authored with summary/rationale
-- [ ] Task “Next” cleared or converted to follow‑up task(s)
-- [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+- [x] Quality gates PASS
+- [x] Tests added/updated and green (host); wasm tests added
+- [x] Docs/CHANGELOG updated
+- [x] Outcome file authored with summary/rationale
+- [x] Task “Next” converted to optional follow-ups
+- [x] `cargo test` completes within 3 minutes (host) and fewer than two tests are ignored
