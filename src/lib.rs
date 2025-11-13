@@ -11,6 +11,7 @@ mod settings;
 mod snapshots;
 pub mod export; // export filename resolver
 mod view;
+pub mod theta; // theta presets and Shadow Domain helpers
 pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer
 mod status_strings;
 pub mod audio_cues;
@@ -201,30 +202,3 @@ pub fn mount_shell_for_tests() {
     }
     yew::Renderer::<TestRoot>::new().render();
 }
-/* LEGACY REMNANT (commented out)
-mod api;
-mod components;
-mod pages; // new pages: gallery, easel, info
-mod core;
-mod events;
-pub mod persistence;
-mod primes;
-pub mod render_orchestrator;
-mod view;
-// Test-friendly re-export: keep components internal but expose specific helpers as part of public API for tests.
-pub use crate::components::easel_header::sanitize_label_public;
-pub use crate::components::activations_grid::{apply_batch_values, BatchOp};
-use api::{list_presets, get_preset, post_preset, delete_preset, export_sdif, import_sdif, rename_preset, get_limits, Limits};
-use core::{render_filename, RenderSize, ViewState};
-use pf_synth_shared::PfSynthPreset;
-use wasm_bindgen::JsCast;
-use web_sys::{Blob, HtmlAnchorElement, Url, HtmlDivElement, KeyboardEvent, WheelEvent, MouseEvent};
-use yew::prelude::*;
-use wasm_bindgen::JsValue;
-use std::collections::{HashMap, VecDeque};
-#[cfg(target_arch = "wasm32")]
-use crate::events::web::{wheel_payload, mouse_payload, key_payload};
-// (Legacy duplicated block removed)
-mod event_shims {
-}
-*/

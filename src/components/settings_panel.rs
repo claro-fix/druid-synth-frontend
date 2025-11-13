@@ -222,10 +222,14 @@ pub fn settings_panel() -> Html {
         let tmax_state = tmax_state.clone();
         let toast_api = toast_api.clone();
         Callback::from(move |_e: FocusEvent| {
-            let mut minv = *tmin_state; let mut maxv = *tmax_state;
-            if minv > maxv {
-                std::mem::swap(&mut minv, &mut maxv);
-                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: "Theta limits corrected (min ≤ max)".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
+            let ((minv, maxv), swapped, clamped) = crate::theta::normalize_custom_bounds(*tmin_state, *tmax_state);
+            if swapped || clamped {
+                let msg = if swapped && clamped { "Theta limits swapped and clamped" }
+                          else if swapped { "Theta limits corrected (min ≤ max)" }
+                          else { "Theta limits clamped to [-SD, SD]" };
+                if let Some(api) = toast_api.clone() {
+                    api.add.emit(ToastRequest { message: msg.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
+                }
             }
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MIN, minv);
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MAX, maxv);
