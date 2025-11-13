@@ -19,13 +19,29 @@ Implemented global keyboard shortcuts and region navigation to improve keyboard 
 - Docs: README “Keyboard Shortcuts (Task 23)” and CHANGELOG entry.
 
 ## Tests
-- Wasm integration: `tests/shortcuts_wasm.rs` mounts the app and verifies Alt+1 focuses `#region-nav`.
-- Existing editor tests continue to pass.
+- Wasm integration:
+  - `tests/shortcuts_wasm.rs` — Alt+1 focuses `#region-nav`.
+  - `tests/shortcuts_more_wasm.rs` — Ctrl/Cmd+Enter triggers render; Alt+[ / Alt+] for history; Ctrl/Cmd+S triggers save.
+  - Test harness note: the app’s `#[wasm_bindgen(start)]` is gated off under feature `test-api`, so the wasm-bindgen-test page renders correctly.
+- Native tests for the editor/backend/shared continue to pass.
 
 ## Quality gates
 - Build: PASS
-- Tests: PASS (native); wasm tests compile and run interactively in browser.
-- Lint: no material changes; minor warnings unchanged.
+- Tests: PASS (native). Wasm tests compile and run interactively in browser (see below).
+- Lint: No material changes; minor warnings in unrelated modules remain.
+
+### How to run wasm tests interactively (Chrome)
+Run one test binary at a time to avoid port conflicts. The runner will print a local URL you can open in Chrome.
+
+1) Region focus suite
+```
+NO_HEADLESS=1 cargo test -p pf-synth-preset-editor --target wasm32-unknown-unknown --features test-api --test shortcuts_wasm -- --nocapture
+```
+2) History and save/render suite
+```
+NO_HEADLESS=1 cargo test -p pf-synth-preset-editor --target wasm32-unknown-unknown --features test-api --test shortcuts_more_wasm -- --nocapture
+```
+Then open the printed http://127.0.0.1:8000 URL in Chrome and run tests from the page. Stop the server with Ctrl-C when done.
 
 ## Risks & mitigations
 - Browser conflicts (Ctrl+S): preventDefault only when in Easel; otherwise let the browser handle.
