@@ -35,6 +35,10 @@ Key modules (frontend):
 - Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max; export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
+Render policy and debounce
+- Policies: Manual (only explicit requests render), Auto (on change), Debounced (trailing debounce), and Hybrid (view/settings debounced; explicit always immediate). Changing the policy applies immediately; orchestration consults the current policy on each trigger.
+- Debounce: adjustable in [30, 2000] ms; clamped on blur and applied instantly to the orchestrator (max-wait recomputed deterministically).
+
 ### Settings: Audio Cues (Task 22)
 Optional WebAudio cues can play short tones on render start/complete/error/manual events when enabled. Toggle with Alt+A (polite toast confirms). The provider `NotificationBoundary` reads settings from `SettingsProvider`; audio is wasm-only and respects browser autoplay policies. Defaults: disabled; decay ≈ e^{-5 t}.
 

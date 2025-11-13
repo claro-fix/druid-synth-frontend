@@ -6,6 +6,8 @@
 
 - Task 07: Render orchestrator – trailing debounce with max-wait and latest-wins stale-drop. Added metrics snapshot (in_flight, last_latency_ms) and core unit tests for monotonic ids and stale completion dropping.
 
+- Task 08 (in progress): Render trigger policy controls (Manual, Debounced, Hybrid) with immediate effect and debounce setting in Settings/Easel.
+
 ## Unreleased
 
 - Task 23: Keyboard shortcuts and region navigation

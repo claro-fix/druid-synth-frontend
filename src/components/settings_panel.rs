@@ -95,6 +95,7 @@ pub fn settings_panel() -> Html {
         let code = sel.value();
         let p = crate::persistence::RenderTriggerPolicy::from_code(&code);
         crate::persistence::set_render_trigger_policy(&p);
+        // Manual takes effect immediately by changing orchestrator gating via get_render_trigger_policy at request time.
     });
     let debounce_current = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, DEFAULT_RENDER_DEBOUNCE_MS);
     let debounce_state = use_state(|| debounce_current);

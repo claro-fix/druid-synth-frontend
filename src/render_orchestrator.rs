@@ -710,4 +710,23 @@ mod core_tests {
         core.complete(id_b, "B".into(), Some(12));
         assert_eq!(core.last_render_hash, Some("B".into()));
     }
+
+    #[test]
+    fn policy_to_trigger_mapping() {
+        use crate::persistence::RenderTriggerPolicy as P;
+        // AutoOnChange: all auto triggers allowed
+        assert!(should_trigger(&P::AutoOnChange, &RenderTrigger::SettingsChanged));
+        assert!(should_trigger(&P::AutoOnChange, &RenderTrigger::ViewChanged));
+        assert!(should_trigger(&P::AutoOnChange, &RenderTrigger::Other("x".into())));
+        // AutoDebounced: same as auto for gating purposes
+        assert!(should_trigger(&P::AutoDebounced, &RenderTrigger::SettingsChanged));
+        // Manual: only explicit
+        assert!(!should_trigger(&P::Manual, &RenderTrigger::ViewChanged));
+        assert!(should_trigger(&P::Manual, &RenderTrigger::ExplicitUserRequest));
+        // Hybrid: settings/view/explicit yes, tick no
+        assert!(should_trigger(&P::Hybrid, &RenderTrigger::SettingsChanged));
+        assert!(should_trigger(&P::Hybrid, &RenderTrigger::ViewChanged));
+        assert!(should_trigger(&P::Hybrid, &RenderTrigger::ExplicitUserRequest));
+        assert!(!should_trigger(&P::Hybrid, &RenderTrigger::AutoIntervalTick));
+    }
 }
