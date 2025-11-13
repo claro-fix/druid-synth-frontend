@@ -88,6 +88,20 @@ Perf harness example: `examples/virtualization_perf.rs` mounts a grid at sizes `
 
 Wasm integration tests (deferred to run until WebDriver available) assert focus persistence, visible-only selection, Esc clearing, and PageUp/PageDown bounds; see `tests/virtualization_wasm.rs`.
 
+## Deterministic exports
+
+Export filenames are resolved by a small deterministic pattern language. Supported tokens:
+- {preset} — sanitized preset label
+- {size} — render size in pixels (e.g., 1400)
+- {label?} — preset label only when “Include label in export” is enabled, otherwise empty
+- {hash} — full hex hash of render inputs
+- {hash8} — first 8 hex chars of the hash
+
+Notes:
+- Unknown tokens are left as-is (useful for literal braces or future extension).
+- Patterns containing {date} or {time} are allowed but non-deterministic; the Settings panel shows a hint.
+- Default pattern: {label?}--{hash8}.png.
+
 ## Quick start (development)
 ```bash
 rustup target add wasm32-unknown-unknown

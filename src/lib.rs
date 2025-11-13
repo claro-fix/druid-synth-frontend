@@ -9,6 +9,7 @@ mod primes;
 pub mod render_orchestrator;
 mod settings;
 mod snapshots;
+pub mod export; // export filename resolver
 mod view;
 pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer
 mod status_strings;

@@ -179,22 +179,27 @@ pub fn split_layout() -> Html {
         })
     };
 
-    // Download handler: uses latest object URL and a simple filename resolver based on label and size.
+    // Download handler: uses latest object URL and resolver based on settings pattern and inputs.
     // Toast API for notifications
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let on_download = {
         let preset = preset.clone();
         let toast_api = toast_api.clone();
+        let app_settings = app_settings.clone();
         Callback::from(move |_: ()| {
             let Some(url) = crate::render_orchestrator::global_last_object_url() else {
                 if let Some(api) = toast_api.as_ref() { api.add.emit(crate::components::toast::ToastRequest { message: "No image to download yet".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
                 return;
             };
-            // Resolve filename: <label or Untitled>_<size>.png ; spaces to '-'
-            let label = (*preset).label.clone().unwrap_or_else(|| "Untitled".into());
-            let size_px: u32 = 1400; // current default; later wire to selected render size
-            let base = label.trim().replace(' ', "-");
-            let fname = format!("{}_{}.png", base, size_px);
+            // Inputs
+            let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
+            let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
+            // Prefer orchestrator last hash if available later; for now recompute a stable export hash
+            let p = (*preset).clone();
+            let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
+            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
+            let fname = crate::export::resolve_filename(&pattern, &inputs);
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Ok(el) = doc.create_element("a") {
                     if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
