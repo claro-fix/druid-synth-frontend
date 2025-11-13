@@ -120,6 +120,12 @@ Production build:
 trunk build --release --features persist
 ```
 
+## Toasts (Task 13)
+- The app mounts a single `ToastHost` at the root. Child components obtain a `ToastApi` context to enqueue messages.
+- Accessibility: each toast uses `role="status"` and `aria-live="polite"` to announce content via assistive tech.
+- Deduplication: identical messages are coalesced within 1s to avoid spam during bursts.
+- Auto-dismiss: 4s without actions; 8s if an action button is present. A close button (×) is always available.
+
 ## SplitLayout shell (default)
 The next‑generation SplitLayout shell is now the default UI (legacy gating removed). The layout is 30% left controls and 70% right workspace; the right side is split into a Primary Canvas Row (top) and a History Strip (bottom).
 

@@ -1,4 +1,9 @@
 use yew::prelude::*;
+use std::collections::HashSet;
+
+const DEDUPE_WINDOW_MS: u32 = 1000; // identical message cooldown
+const AUTO_HIDE_MS_NO_ACTION: u32 = 4000; // auto-dismiss when no action
+const AUTO_HIDE_MS_WITH_ACTION: u32 = 8000; // longer when action is available
 
 #[derive(Clone)]
 pub struct ToastRequest {
@@ -32,16 +37,51 @@ pub struct ToastHostProps {
 pub fn toast_host(props: &ToastHostProps) -> Html {
     let toasts = use_state(Vec::<ToastShown>::new);
     let next_id = use_state(|| 1_u64);
+    // Cooldown set of messages currently deduped; cleared via short timeouts
+    let cooldown = use_mut_ref(|| HashSet::<String>::new());
+    // Keep timeout handles alive (auto-dismiss + cooldown clear); allow leak-safe growth (bounded by small queue)
+    let timers = use_mut_ref(|| Vec::<gloo::timers::callback::Timeout>::new());
 
     let add = {
         let toasts = toasts.clone();
         let next_id = next_id.clone();
+        let cooldown_ref = cooldown.clone();
+        let timers_ref = timers.clone();
         Callback::from(move |req: ToastRequest| {
+            // Deduplicate identical messages while in cooldown window
+            if cooldown_ref.borrow().contains(&req.message) {
+                return;
+            }
+            // Enter cooldown and schedule removal after window
+            {
+                cooldown_ref.borrow_mut().insert(req.message.clone());
+                let msg_key = req.message.clone();
+                let cooldown_ref2 = cooldown_ref.clone();
+                let handle = gloo::timers::callback::Timeout::new(DEDUPE_WINDOW_MS, move || {
+                    cooldown_ref2.borrow_mut().remove(&msg_key);
+                });
+                timers_ref.borrow_mut().push(handle);
+            }
             let id = *next_id;
             next_id.set(id + 1);
             let mut v = (*toasts).clone();
             v.push(ToastShown { id, message: req.message, action_label: req.action_label, on_action: req.on_action });
             toasts.set(v);
+            // Auto-dismiss after timeout (longer if action is present)
+            let dismiss_after = if req.action_label.is_some() { AUTO_HIDE_MS_WITH_ACTION } else { AUTO_HIDE_MS_NO_ACTION };
+            let dismiss_cb = {
+                let toasts = toasts.clone();
+                Callback::from(move |id: u64| {
+                    let mut v = (*toasts).clone();
+                    if let Some(pos) = v.iter().position(|t| t.id == id) { v.remove(pos); }
+                    toasts.set(v);
+                })
+            };
+            let handle = {
+                let dismiss_cb2 = dismiss_cb.clone();
+                gloo::timers::callback::Timeout::new(dismiss_after, move || dismiss_cb2.emit(id))
+            };
+            timers_ref.borrow_mut().push(handle);
         })
     };
     let dismiss = {

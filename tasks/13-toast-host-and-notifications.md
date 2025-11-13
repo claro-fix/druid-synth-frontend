@@ -1,5 +1,5 @@
 # 13 — Toast host and notifications
-Status: planned
+Status: completed
 Milestone: R1 (feedback & a11y)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 13; src/components/toast.rs; src/lib.rs
@@ -10,7 +10,7 @@ Branch: 13-toast-host-and-notifications
 Task file: tasks/13-toast-host-and-notifications.md
 Outcome file (on completion): task-outcomes/13-toast-host-and-notifications.md
 Next:
-- Implement a centralized ToastHost and mount at app root
+- Follow-up: Add variants (success/warn/error) and per-toast timeouts via props; optional action button label localization.
 
 ## Purpose
 Introduce a centralized toast system to surface transient messages consistently and accessibly.
@@ -38,9 +38,9 @@ Introduce a centralized toast system to surface transient messages consistently 
 - Docs: README a11y section
 
 ## Acceptance (verifier checklist)
-- [ ] Single ToastHost instance; toasts carry role=status and aria-live=polite
-- [ ] Deduplication within 1s prevents spam
-- [ ] API accessible from child components
+- [x] Single ToastHost instance; toasts carry role=status and aria-live=polite
+- [x] Deduplication within 1s prevents spam
+- [x] API accessible from child components
 
 ## Tasks
 - [ ] Implement ToastHost
