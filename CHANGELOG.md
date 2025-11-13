@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Task 14: Viewport pan/zoom/snaps — Ctrl+wheel zoom-at-cursor with smoothing; bounds [0.25, 6.0]; snaps [0.5, 1.0, 2.0, 3.0] via '+'/'-'; fit toggle with '0' or double-click (restores pre-fit when leaving); idle rounding to nearest snap within 3% after 250 ms; test hooks via data-center-x/y and data-zoom on the canvas element.
 - Task 13: Toast host and notifications — Root-mounted `ToastHost` with `ToastApi` context; `role=status` + `aria-live=polite`; dedupe identical messages within 1s; auto-hide (4s no-action / 8s with action). Added wasm test for dedupe.
 - SplitLayout shell: added resizable left/right gutter with keyboard accessibility (role=separator, ArrowLeft/Right resize, Home/End to bounds) and responsive collapse at ≤720px. Linked new stylesheet `style/splitlayout.css`. Wasm smoke test added for gutter presence and ARIA attributes.
 - Task 10: Easel render controls — toolbar now includes Download (saves latest PNG with filename `<label>_<size>.png`) and Zoom controls (+/−, 100%, Fit). Zoom updates view state only; render size unaffected.

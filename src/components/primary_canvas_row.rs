@@ -1,5 +1,11 @@
 use yew::prelude::*;
+use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
 use crate::snapshots::SnapshotEntry;
+
+const MIN_ZOOM: f64 = 0.25;
+const MAX_ZOOM: f64 = 6.0;
+const CONTENT_W: f64 = 1000.0;
+const CONTENT_H: f64 = 1000.0;
 
 #[derive(Properties, PartialEq)]
 pub struct PrimaryCanvasRowProps {
@@ -14,16 +20,215 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         props.current.as_ref().map(|e| format!("Current snapshot {}", &e.hash[..e.hash.len().min(8)])).unwrap_or_else(|| "Current (none)".into());
     let previous_label =
         props.previous.as_ref().map(|e| format!("Previous snapshot {}", &e.hash[..e.hash.len().min(8)])).unwrap_or_else(|| "Previous (none)".into());
+
+    // Shared viewport state for the interactive canvas (current slot)
+    let canvas_ref = use_node_ref();
+    let view_box = use_state(|| crate::view::ViewBox::new(1000.0, 1000.0));
+    let view_state = use_state(|| crate::view::ViewState::new(CONTENT_W * 0.5, CONTENT_H * 0.5, 1.0));
+    let cfg = use_state(crate::view::ViewConfig::from_persistence);
+    let idle_timer = use_mut_ref(|| Option::<gloo::timers::callback::Timeout>::None);
+    let dragging = use_mut_ref(|| false);
+    let last_pos = use_mut_ref(|| (0.0_f64, 0.0_f64));
+
+    // Helper: measure element size into view_box
+    let measure = {
+        let canvas_ref = canvas_ref.clone();
+        let view_box = view_box.clone();
+        Callback::from(move |_: ()| {
+            if let Some(el) = canvas_ref.cast::<web_sys::Element>() {
+                let rect = el.get_bounding_client_rect();
+                let w = rect.width().max(1.0);
+                let h = rect.height().max(1.0);
+                view_box.set(crate::view::ViewBox::new(w, h));
+            }
+        })
+    };
+
+    // Idle snap rounding scheduler
+    let schedule_idle_round = {
+        let idle_timer = idle_timer.clone();
+        let view_state = view_state.clone();
+        let cfg = cfg.clone();
+        Callback::from(move |_: ()| {
+            // Cancel previous
+            if let Some(t) = idle_timer.borrow_mut().take() { drop(t); }
+            // If in fit mode, don't round
+            if (*cfg).fit_mode { return; }
+            // Snapshot current values and capture clones for inner timeout closure
+            let vs = *view_state;
+            let snaps = (*cfg).snaps.clone();
+            let view_state_cl = view_state.clone();
+            let handle = gloo::timers::callback::Timeout::new(250, move || {
+                let nearest = crate::view::nearest_snap(&snaps, vs.zoom);
+                let rel = ((nearest - vs.zoom).abs() / nearest).abs();
+                if rel <= 0.03 {
+                    // Round by setting zoom directly; keep center the same
+                    let next = crate::view::ViewState { zoom: nearest, ..vs };
+                    view_state_cl.set(next);
+                }
+            });
+            *idle_timer.borrow_mut() = Some(handle);
+        })
+    };
+
+    // Wheel (Ctrl+wheel => zoom at cursor)
+    let on_wheel = {
+        let canvas_ref = canvas_ref.clone();
+        let view_box = view_box.clone();
+        let view_state = view_state.clone();
+        let schedule_idle_round = schedule_idle_round.clone();
+        Callback::from(move |e: WheelEvent| {
+            if !e.ctrl_key() { return; }
+            e.prevent_default();
+            // Measure current box
+            if let Some(el) = canvas_ref.cast::<web_sys::Element>() {
+                let rect = el.get_bounding_client_rect();
+                let vb = crate::view::ViewBox::new(rect.width().max(1.0), rect.height().max(1.0));
+                let factor = crate::view::wheel_smoothing_factor(e.delta_y());
+                let anchor_x = (e.client_x() as f64 - rect.left()).clamp(0.0, vb.width);
+                let anchor_y = (e.client_y() as f64 - rect.top()).clamp(0.0, vb.height);
+                let zoomed = crate::view::zoom_at(vb, *view_state, anchor_x, anchor_y, factor);
+                let clamped = crate::view::clamp(zoomed, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                view_state.set(clamped);
+                view_box.set(vb);
+                schedule_idle_round.emit(());
+            }
+        })
+    };
+
+    // Keyboard: + / - snaps; 0 toggles fit
+    let on_keydown = {
+        let view_box = view_box.clone();
+        let view_state = view_state.clone();
+        let cfg = cfg.clone();
+        let schedule_idle_round = schedule_idle_round.clone();
+        Callback::from(move |e: KeyboardEvent| {
+            let key = e.key();
+            if key == "+" || key == "=" {
+                let target = crate::view::next_snap(&(*cfg).snaps, view_state.zoom);
+                let vb = *view_box;
+                let cx = vb.width * 0.5; let cy = vb.height * 0.5;
+                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                view_state.set(next);
+                schedule_idle_round.emit(());
+            } else if key == "-" {
+                let target = crate::view::prev_snap(&(*cfg).snaps, view_state.zoom);
+                let vb = *view_box;
+                let cx = vb.width * 0.5; let cy = vb.height * 0.5;
+                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                view_state.set(next);
+                schedule_idle_round.emit(());
+            } else if key == "0" {
+                // Fit toggle
+                let mut next_cfg = (*cfg).clone();
+                if !next_cfg.fit_mode {
+                    next_cfg.fit_mode = true;
+                    next_cfg.pre_fit_zoom = view_state.zoom;
+                    let vb = *view_box;
+                    let fitted = crate::view::fit(vb, CONTENT_W, CONTENT_H, 0.0);
+                    view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
+                } else {
+                    next_cfg.fit_mode = false;
+                    view_state.set(crate::view::ViewState { zoom: next_cfg.pre_fit_zoom, ..*view_state });
+                }
+                cfg.set(next_cfg);
+            }
+        })
+    };
+
+    // Double-click toggles fit
+    let on_dblclick = {
+        let view_box = view_box.clone();
+        let view_state = view_state.clone();
+        let cfg = cfg.clone();
+        Callback::from(move |_e: MouseEvent| {
+            let mut next_cfg = (*cfg).clone();
+            if !next_cfg.fit_mode {
+                next_cfg.fit_mode = true;
+                next_cfg.pre_fit_zoom = view_state.zoom;
+                let vb = *view_box;
+                let fitted = crate::view::fit(vb, CONTENT_W, CONTENT_H, 0.0);
+                view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
+            } else {
+                next_cfg.fit_mode = false;
+                view_state.set(crate::view::ViewState { zoom: next_cfg.pre_fit_zoom, ..*view_state });
+            }
+            cfg.set(next_cfg);
+        })
+    };
+
+    // Pan via mouse drag
+    let on_mousedown = {
+        let dragging = dragging.clone();
+        let last_pos = last_pos.clone();
+        Callback::from(move |e: MouseEvent| {
+            if e.button() == 0 { // primary
+                *dragging.borrow_mut() = true;
+                *last_pos.borrow_mut() = (e.client_x() as f64, e.client_y() as f64);
+            }
+        })
+    };
+    let on_mousemove = {
+        let dragging = dragging.clone();
+        let last_pos = last_pos.clone();
+        let view_state = view_state.clone();
+        Callback::from(move |e: MouseEvent| {
+            if !*dragging.borrow() { return; }
+            let (lx, ly) = *last_pos.borrow();
+            let cx = e.client_x() as f64; let cy = e.client_y() as f64;
+            let dx = cx - lx; let dy = cy - ly;
+            *last_pos.borrow_mut() = (cx, cy);
+            let vs = *view_state;
+            let next = crate::view::ViewState { center_x: vs.center_x - dx * vs.zoom, center_y: vs.center_y - dy * vs.zoom, zoom: vs.zoom };
+            let clamped = crate::view::clamp(next, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+            view_state.set(clamped);
+        })
+    };
+    let end_drag = {
+        let dragging = dragging.clone();
+        Callback::from(move |_e: MouseEvent| { *dragging.borrow_mut() = false; })
+    };
+
+    // Measure once on mount; subsequent resizes will be measured on wheel
+    {
+        let measure = measure.clone();
+        use_effect(move || { measure.emit(()); || {} });
+    }
+
+    // Render interactive canvas element for the current slot
+    let canvas_el = html! {
+        <div
+            ref={canvas_ref.clone()}
+            class="canvas-slot current"
+            role="img"
+            aria-label={current_label.clone()}
+            tabindex={0.to_string()}
+            data-testid="workspace-canvas"
+            data-center-x={format!("{:.3}", view_state.center_x)}
+            data-center-y={format!("{:.3}", view_state.center_y)}
+            data-zoom={format!("{:.6}", view_state.zoom)}
+            style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222; outline:none;"
+            onwheel={on_wheel}
+            onkeydown={on_keydown}
+            ondblclick={on_dblclick}
+            onmousedown={on_mousedown}
+            onmousemove={on_mousemove}
+            onmouseup={end_drag.clone()}
+            onmouseleave={end_drag}
+        />
+    };
     if props.show_recent {
         html! {
             <div class="primary-canvas-row two-up" data-testid="primary-canvas-row-two" style="display:flex; gap:12px;">
-                <div class="canvas-slot current" role="img" aria-label={current_label.clone()} style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222;" />
+                { canvas_el }
                 <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222;" />
             </div>
         }
     } else {
         html! {
-            <div class="primary-canvas-row single" data-testid="primary-canvas-row-single" role="img" aria-label={current_label} style="min-height:400px; background:#0d0f12; border:1px solid #222;" />
+            <div class="primary-canvas-row single" data-testid="primary-canvas-row-single" style="min-height:400px; background:#0d0f12; border:1px solid #222;">
+                { canvas_el }
+            </div>
         }
     }
 }

@@ -139,6 +139,13 @@ api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
 });
 ```
 
+## Viewport (Task 14)
+- Ctrl+wheel zoom-at-cursor with smoothing factor = exp(sign*0.18*min(|delta_y|, 4)).
+- Zoom bounds: [0.25, 6.0]. Snaps: [0.5, 1.0, 2.0, 3.0] via '+'/'-' keys.
+- Fit toggle with '0' or double-click. Leaving fit restores the pre-fit zoom.
+- Idle rounding: after 250 ms of inactivity, if zoom is within 3% of a snap, round to it.
+- Data hooks for tests: the canvas element exposes data-center-x, data-center-y, data-zoom attributes.
+
 ## SplitLayout shell (default)
 The next‑generation SplitLayout shell is now the default UI (legacy gating removed). The layout is 30% left controls and 70% right workspace; the right side is split into a Primary Canvas Row (top) and a History Strip (bottom).
 
