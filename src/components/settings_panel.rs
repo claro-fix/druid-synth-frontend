@@ -114,7 +114,7 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_e: FocusEvent| {
             let v = clamp_debounce_ms(*debounce_state);
             if v != *debounce_state {
-                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Debounce clamped to {} ms", v), action_label: None, on_action: None }); }
+                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Debounce clamped to {} ms", v), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             }
             crate::persistence::set_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, v);
             // Also update orchestrator core (if installed) immediately
@@ -145,7 +145,7 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_e: FocusEvent| {
             let v = clamp_ge_one(*hist_state).max(1).min(64);
             if v != *hist_state {
-                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("History thumbnails clamped to {}", v), action_label: None, on_action: None }); }
+                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("History thumbnails clamped to {}", v), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             }
             if let Some(ctx) = app_ctx.as_ref() { ctx.set_history_k.emit(v as usize); }
             hist_state.set(v);
@@ -168,7 +168,7 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_e: FocusEvent| {
             let v = clamp_ge_one(*max_hist_state);
             if v != *max_hist_state {
-                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Max history clamped to {}", v), action_label: None, on_action: None }); }
+                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Max history clamped to {}", v), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             }
             crate::persistence::set_u32(crate::persistence::keys::MAX_HISTORY, v);
             max_hist_state.set(v);
@@ -222,7 +222,7 @@ pub fn settings_panel() -> Html {
             let mut minv = *tmin_state; let mut maxv = *tmax_state;
             if minv > maxv {
                 std::mem::swap(&mut minv, &mut maxv);
-                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: "Theta limits corrected (min ≤ max)".into(), action_label: None, on_action: None }); }
+                if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: "Theta limits corrected (min ≤ max)".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             }
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MIN, minv);
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MAX, maxv);
@@ -245,7 +245,7 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_e: FocusEvent| {
             let norm = parse_zoom_snaps_str(&snaps_text);
             let s = format_zoom_snaps(&norm);
-            if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Zoom snaps normalized to [{}]", s), action_label: None, on_action: None }); }
+            if let Some(api) = toast_api.clone() { api.add.emit(ToastRequest { message: format!("Zoom snaps normalized to [{}]", s), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
             crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, &norm);
             snaps_text.set(s);
         })
@@ -314,7 +314,7 @@ pub fn settings_panel() -> Html {
                     }
                 })
             };
-            api.add.emit(ToastRequest { message: format!("{} reset.", section), action_label: Some("Undo"), on_action: Some(undo_cb) });
+            api.add.emit(ToastRequest { message: format!("{} reset.", section), action_label: Some("Undo"), on_action: Some(undo_cb), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
         }
         apply_defaults.emit(());
     };
@@ -345,7 +345,7 @@ pub fn settings_panel() -> Html {
                         if let Some(doc) = web_sys::window().and_then(|w| w.document()) { if let Some(body) = doc.body() { let _ = body.class_list().remove_1("theme-dark"); let _ = body.class_list().remove_1("theme-light"); let _ = body.class_list().add_1(if prev_theme=="Light" {"theme-light"} else {"theme-dark"}); } }
                     })
                 };
-                api.add.emit(ToastRequest { message: "General reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "General reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -371,7 +371,7 @@ pub fn settings_panel() -> Html {
                         crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, prev_px);
                     })
                 };
-                api.add.emit(ToastRequest { message: "Rendering reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "Rendering reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -399,7 +399,7 @@ pub fn settings_panel() -> Html {
                         snaps_text.set(format_zoom_snaps(&parsed));
                     })
                 };
-                api.add.emit(ToastRequest { message: "Canvas & Navigation reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "Canvas & Navigation reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -421,7 +421,7 @@ pub fn settings_panel() -> Html {
                         crate::persistence::set_u32(crate::persistence::keys::MAX_HISTORY, prev_max);
                     })
                 };
-                api.add.emit(ToastRequest { message: "History reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "History reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -447,7 +447,7 @@ pub fn settings_panel() -> Html {
                         tmin_state2.set(prev_min); tmax_state2.set(prev_max);
                     })
                 };
-                api.add.emit(ToastRequest { message: "Theta & Domain reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "Theta & Domain reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -473,7 +473,7 @@ pub fn settings_panel() -> Html {
                     crate::persistence::set_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, &prev_pat_val);
                     pattern_state2_cl.set(prev_pat_val.clone());
                 });
-                api.add.emit(ToastRequest { message: "Export reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "Export reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };
@@ -502,7 +502,7 @@ pub fn settings_panel() -> Html {
                         }
                     })
                 };
-                api.add.emit(ToastRequest { message: "Audio reset".into(), action_label: Some("Undo"), on_action: Some(undo) });
+                api.add.emit(ToastRequest { message: "Audio reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
             }
         })
     };

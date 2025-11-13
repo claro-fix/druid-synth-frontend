@@ -961,6 +961,8 @@ pub fn activations_grid(props: &Props) -> Html {
                             message: "Converted counts to binary (original counts lost)".to_string(),
                             action_label: Some("Undo"),
                             on_action: Some(Callback::from(move |_| inner_undo.emit(()))),
+                            kind: Some(crate::components::toast::ToastKind::Warn),
+                            duration_ms: None,
                         });
                     }
                 })

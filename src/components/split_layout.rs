@@ -148,7 +148,7 @@ pub fn split_layout() -> Html {
         let toast_api = toast_api.clone();
         Callback::from(move |_: ()| {
             let Some(url) = crate::render_orchestrator::global_last_object_url() else {
-                if let Some(api) = toast_api.as_ref() { api.add.emit(crate::components::toast::ToastRequest { message: "No image to download yet".into(), action_label: None, on_action: None }); }
+                if let Some(api) = toast_api.as_ref() { api.add.emit(crate::components::toast::ToastRequest { message: "No image to download yet".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
                 return;
             };
             // Resolve filename: <label or Untitled>_<size>.png ; spaces to '-'
@@ -390,7 +390,7 @@ pub fn split_layout() -> Html {
                         if !*first_shortcut_seen.borrow() {
                             *first_shortcut_seen.borrow_mut() = true;
                             if let Some(api) = toast_api.clone() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: "Shortcut active. See Info page for list.".into(), action_label: None, on_action: None });
+                                api.add.emit(crate::components::toast::ToastRequest { message: "Shortcut active. See Info page for list.".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
                             }
                         }
                         match sc {

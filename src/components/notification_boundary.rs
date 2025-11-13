@@ -82,7 +82,7 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
                         // Toast announce new state
                         if let Some(api) = toast_api.clone() {
                             let msg = if next { "Audio cues enabled" } else { "Audio cues disabled" };
-                            api.add.emit(crate::components::toast::ToastRequest { message: msg.into(), action_label: None, on_action: None });
+                            api.add.emit(crate::components::toast::ToastRequest { message: msg.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
                         }
                     }
                     if alt && shift && (ke.key() == "?") {
@@ -90,7 +90,7 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
                         let spoken = crate::a11y_audio_help::speak(help_text);
                         if !spoken {
                             if let Some(api) = toast_api.clone() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: help_text.into(), action_label: None, on_action: None });
+                                api.add.emit(crate::components::toast::ToastRequest { message: help_text.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
                             }
                         }
                     }

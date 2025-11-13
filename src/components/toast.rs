@@ -5,11 +5,23 @@ const DEDUPE_WINDOW_MS: u32 = 1000; // identical message cooldown
 const AUTO_HIDE_MS_NO_ACTION: u32 = 4000; // auto-dismiss when no action
 const AUTO_HIDE_MS_WITH_ACTION: u32 = 8000; // longer when action is available
 
+/// Toast variants (severity)
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind { Info, Success, Warn, Error }
+
+/// Public request to enqueue a toast. Backwards-compatible fields retain Option<...> so
+/// existing call sites do not need to change.
+///
+/// Usage:
+/// let api = use_context::<ToastApi>().unwrap();
+/// api.add.emit(ToastRequest { message: "Saved".into(), action_label: None, on_action: None, kind: Some(ToastKind::Success), duration_ms: None });
 #[derive(Clone)]
 pub struct ToastRequest {
     pub message: String,
     pub action_label: Option<&'static str>,
     pub on_action: Option<Callback<()>>, // invoked when action button clicked
+    pub kind: Option<ToastKind>,          // default: Info
+    pub duration_ms: Option<u32>,         // overrides auto-dismiss
 }
 
 #[derive(Clone)]
@@ -18,6 +30,8 @@ struct ToastShown {
     message: String,
     action_label: Option<&'static str>,
     on_action: Option<Callback<()>>,
+    kind: ToastKind,
+    duration_ms: Option<u32>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -65,10 +79,11 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
             let id = *next_id;
             next_id.set(id + 1);
             let mut v = (*toasts).clone();
-            v.push(ToastShown { id, message: req.message, action_label: req.action_label, on_action: req.on_action });
+            let kind = req.kind.unwrap_or(ToastKind::Info);
+            v.push(ToastShown { id, message: req.message, action_label: req.action_label, on_action: req.on_action, kind, duration_ms: req.duration_ms });
             toasts.set(v);
             // Auto-dismiss after timeout (longer if action is present)
-            let dismiss_after = if req.action_label.is_some() { AUTO_HIDE_MS_WITH_ACTION } else { AUTO_HIDE_MS_NO_ACTION };
+            let dismiss_after = req.duration_ms.unwrap_or_else(|| if req.action_label.is_some() { AUTO_HIDE_MS_WITH_ACTION } else { AUTO_HIDE_MS_NO_ACTION });
             let dismiss_cb = {
                 let toasts = toasts.clone();
                 Callback::from(move |id: u64| {
@@ -102,6 +117,15 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
     let api = ToastApi { add, dismiss: dismiss.clone(), clear };
 
     let render_list = (*toasts).clone();
+    // Map variant to a CSS class suffix; styles live in style/toast.css
+    fn class_for(kind: ToastKind) -> &'static str {
+        match kind {
+            ToastKind::Info => "toast--info",
+            ToastKind::Success => "toast--success",
+            ToastKind::Warn => "toast--warn",
+            ToastKind::Error => "toast--error",
+        }
+    }
     html! {
         <>
             <ContextProvider<ToastApi> context={api}>
@@ -111,8 +135,9 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
                 { for render_list.into_iter().map(|t| {
                     let dismiss_cb = dismiss.clone();
                     let id = t.id;
+                    let variant_class = class_for(t.kind);
                     html!{
-                        <div key={id} role="status" aria-live="polite" class="toast" style="padding: 8px; border: 1px solid #334; background: #112; color: #cde; display:flex; gap:8px; align-items:center; min-width: 300px; box-shadow: 0 6px 16px rgba(0,0,0,0.3);">
+                        <div key={id} role="status" aria-live="polite" class={classes!("toast", variant_class)}>
                             <span style="flex:0 1 auto;">{ t.message }</span>
                             <span style="flex:1 1 auto;" />
                             {
