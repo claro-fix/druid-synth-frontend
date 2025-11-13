@@ -4,10 +4,6 @@
 #[cfg(feature = "persist")]
 const NS: &str = "pfse"; // pf-synth editor namespace
 
-// Migration version (increment when schema/keys semantics change)
-#[cfg(feature = "persist")]
-pub const CURRENT_VERSION: u32 = 1; // start at 1; bump when adding migration logic
-
 #[cfg(feature = "persist")]
 fn key(name: &str) -> String {
     format!("{NS}:{name}")
@@ -27,11 +23,6 @@ pub fn set_str(name: &str, value: &str) {
     }
 }
 
-// Internal: backup key prefix and corrupt (quarantine) prefix
-#[cfg(all(feature = "persist", target_arch = "wasm32"))]
-fn backup_key(version: u32, name: &str) -> String {
-    format!("{NS}:backup:v{version}:{name}")
-}
 #[cfg(all(feature = "persist", target_arch = "wasm32"))]
 fn corrupt_key(name: &str) -> String {
     format!("{NS}:corrupt:{name}")
@@ -103,7 +94,20 @@ impl RenderTriggerPolicy {
             "manual" => Self::Manual,
             "hybrid" => Self::Hybrid,
             _ => {
-                web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("unknown render policy code '{}', defaulting to 'debounced'", s)));
+                #[cfg(target_arch = "wasm32")]
+                {
+                    web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!(
+                        "unknown render policy code '{}' , defaulting to 'debounced'",
+                        s
+                    )));
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    eprintln!(
+                        "[pfse] unknown render policy code '{}' , defaulting to 'debounced'",
+                        s
+                    );
+                }
                 Self::AutoDebounced
             }
         }
@@ -139,7 +143,6 @@ pub mod keys {
     pub const ACTIVATIONS_MUTED: &str = "acts:muted";
     pub const ACTIVATIONS_EDIT: &str = "acts:edit";
     // App settings (flat keys)
-    pub const VERSION: &str = "version"; // schema version scalar
     pub const THEME: &str = "theme"; // "Dark" | "Light"
     pub const RENDER_TRIGGER_POLICY: &str = "render_trigger_policy"; // "OnDemand"|"Debounced"|"OnRelease"
     pub const RENDER_DEBOUNCE_MS: &str = "render_debounce_ms"; // number
@@ -162,95 +165,7 @@ pub mod keys {
     pub const NOTIFY_DYN_RANGE: &str = "notify_dyn_range"; // f32 in [0,1]
 }
 
-// Migration runner: if stored version < CURRENT_VERSION, back up existing keys then set new version.
-#[cfg(all(feature = "persist", target_arch = "wasm32"))]
-pub fn run_migrations() {
-    if let Some(store) = storage() {
-        let prev_version = store.get_item(&key(keys::VERSION)).ok().flatten().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-        if prev_version < CURRENT_VERSION {
-            // Back up all known keys that exist
-            let to_backup = [
-                keys::VIEW_STATE,
-                keys::ACTIVATIONS_RES,
-                keys::ACTIVATIONS_VALUES,
-                keys::ACTIVATIONS_MUTED,
-                keys::ACTIVATIONS_EDIT,
-                keys::THEME,
-                keys::RENDER_TRIGGER_POLICY,
-                keys::RENDER_DEBOUNCE_MS,
-                keys::SHOW_RECENT_IN_CANVAS,
-                keys::HISTORY_K,
-                keys::MAX_HISTORY,
-                keys::DEFAULT_RENDER_PX,
-                keys::DEFAULT_THETA_MODE,
-                keys::CUSTOM_THETA_MIN,
-                keys::CUSTOM_THETA_MAX,
-                keys::ZOOM_SNAPS,
-                keys::ENABLE_SHORTCUT_HINTS,
-                keys::EXPORT_INCLUDE_LABEL,
-                keys::EXPORT_FORMAT,
-                keys::EXPORT_FILENAME_PATTERN,
-                keys::EXPORT_DPI,
-                keys::AUDIO_CUES_ENABLED,
-                keys::NOTIFY_DURATION_DECAY,
-                keys::NOTIFY_F0_NORM,
-                keys::NOTIFY_DYN_RANGE,
-            ];
-            for k in to_backup.iter() {
-                if let Ok(Some(val)) = store.get_item(&key(k)) {
-                    let _ = store.set_item(&backup_key(prev_version, k), &val);
-                }
-            }
-            // Write new version
-            let _ = store.set_item(&key(keys::VERSION), &CURRENT_VERSION.to_string());
-        }
-    }
-}
-
-// Purge backups if version matches CURRENT_VERSION and a flag is set (idempotent cleanup after successful launch)
-#[cfg(all(feature = "persist", target_arch = "wasm32"))]
-pub fn purge_backups_if_ready() {
-    if let Some(store) = storage() {
-        let ver = store.get_item(&key(keys::VERSION)).ok().flatten().and_then(|s| s.parse::<u32>().ok());
-        if ver == Some(CURRENT_VERSION) {
-            // Collect backup keys for any earlier version
-            // We don't enumerate localStorage reliably without web_sys iteration, so approximate by checking known names for previous versions 0..CURRENT_VERSION-1.
-            for old in 0..CURRENT_VERSION {
-                let names = [
-                    keys::VIEW_STATE,
-                    keys::ACTIVATIONS_RES,
-                    keys::ACTIVATIONS_VALUES,
-                    keys::ACTIVATIONS_MUTED,
-                    keys::ACTIVATIONS_EDIT,
-                    keys::THEME,
-                    keys::RENDER_TRIGGER_POLICY,
-                    keys::RENDER_DEBOUNCE_MS,
-                    keys::SHOW_RECENT_IN_CANVAS,
-                    keys::HISTORY_K,
-                    keys::MAX_HISTORY,
-                    keys::DEFAULT_RENDER_PX,
-                    keys::DEFAULT_THETA_MODE,
-                    keys::CUSTOM_THETA_MIN,
-                    keys::CUSTOM_THETA_MAX,
-                    keys::ZOOM_SNAPS,
-                    keys::ENABLE_SHORTCUT_HINTS,
-                    keys::EXPORT_INCLUDE_LABEL,
-                    keys::EXPORT_FORMAT,
-                    keys::EXPORT_FILENAME_PATTERN,
-                    keys::EXPORT_DPI,
-                    keys::AUDIO_CUES_ENABLED,
-                    keys::NOTIFY_DURATION_DECAY,
-                    keys::NOTIFY_F0_NORM,
-                    keys::NOTIFY_DYN_RANGE,
-                ];
-                for n in names.iter() {
-                    let bk = backup_key(old, n);
-                    let _ = store.remove_item(&bk);
-                }
-            }
-        }
-    }
-}
+// Note: All legacy migration/backup logic has been removed by policy. No purge is required.
 
 #[cfg(not(feature = "persist"))]
 pub mod keys {
@@ -261,7 +176,6 @@ pub mod keys {
     pub const ACTIVATIONS_MUTED: &str = "";
     pub const ACTIVATIONS_EDIT: &str = "";
     // Settings: placeholders (persistence disabled)
-    pub const VERSION: &str = "";
     pub const THEME: &str = "";
     pub const RENDER_TRIGGER_POLICY: &str = "";
     pub const RENDER_DEBOUNCE_MS: &str = "";
@@ -361,4 +275,64 @@ pub fn get_f32_array(name: &str, default: &[f32]) -> Vec<f32> {
 #[cfg(not(feature = "persist"))]
 pub fn get_f32_array(_name: &str, default: &[f32]) -> Vec<f32> {
     default.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn render_policy_code_roundtrip() {
+        let policies = [
+            RenderTriggerPolicy::AutoOnChange,
+            RenderTriggerPolicy::AutoDebounced,
+            RenderTriggerPolicy::Manual,
+            RenderTriggerPolicy::Hybrid,
+        ];
+        for p in policies.iter() {
+            let code = p.code();
+            let back = RenderTriggerPolicy::from_code(code);
+            assert_eq!(&back, p);
+        }
+    }
+
+    #[test]
+    fn unknown_policy_defaults_to_debounced() {
+        let back = RenderTriggerPolicy::from_code("unknown-policy-code");
+        assert_eq!(back, RenderTriggerPolicy::AutoDebounced);
+    }
+
+    // These tests validate default-returning behavior when persistence is disabled.
+    // They compile and run in native test builds where the `persist` feature is not set.
+    #[cfg(not(feature = "persist"))]
+    mod no_persist_defaults {
+        use super::*;
+
+        #[test]
+        fn get_bool_returns_default_without_persist() {
+            assert_eq!(get_bool("any", true), true);
+            assert_eq!(get_bool("any", false), false);
+        }
+
+        #[test]
+        fn get_u32_returns_default_without_persist() {
+            assert_eq!(get_u32("x", 42), 42);
+        }
+
+        #[test]
+        fn get_f32_returns_default_without_persist() {
+            assert!((get_f32("y", 3.14) - 3.14).abs() < 1e-6);
+        }
+
+        #[test]
+        fn get_string_returns_default_without_persist() {
+            assert_eq!(get_string("z", "abc"), "abc".to_string());
+        }
+
+        #[test]
+        fn get_f32_array_returns_default_without_persist() {
+            let d = [0.5, 1.0, 2.0, 3.0];
+            assert_eq!(get_f32_array("snaps", &d), d);
+        }
+    }
 }

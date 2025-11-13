@@ -133,7 +133,7 @@ The app root wraps content in a `SettingsProvider` exposing `AppSettings`. The `
 - `right-pane--with-recent` for current + recent (visual placeholder until history tasks land)
 
 Persistence is feature‑gated:
-- With `--features persist` (wasm), the flag is stored under flat key `pfse:show_recent_in_canvas` (Task 05). A one‑time migration reads and removes legacy blob `pfse:settings:ui` if present.
+- With `--features persist` (wasm), the flag is stored under flat key `pfse:show_recent_in_canvas` (Task 05).
 - Without `persist`, changes are session‑only.
 
 Wasm tests include a browser case that toggles the flag and verifies both the class flip and, when `persist` is enabled, the flat‑key value.
@@ -180,6 +180,8 @@ All viewport calculations funnel through `ViewBox`, `VState`, and `clamp_helper`
 
 ## Persistence (feature gated)
 `persist` feature activates LocalStorage usage; without it, functions are inert and keys become empty constants (compile-safe). Gate heavy browser-specific logic to keep test builds lean.
+
+Flat-key scheme (Task 05): All settings/state use flat, namespaced keys `pfse:*` for deterministic storage. There is no legacy support; only current flat keys are written/read when the `persist` feature is enabled.
 
 Wasm tests & persist: In CI or local environments without WebDriver binaries you can compile wasm tests only:
 ```bash

@@ -45,7 +45,7 @@ Workflow
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
 5. Completion: Add summary under `task-outcomes/` describing what changed and rationale (filename must match branch name).
 6. SplitLayout shell: The SplitLayout shell is now the default UI (legacy gating removed). Do not reintroduce the old runtime flag.
-7. Settings context: `SettingsProvider` supplies UI settings (currently `show_recent_in_canvas`). Under feature `persist`, value is stored at flat key `pfse:show_recent_in_canvas` (legacy blob `pfse:settings:ui` read once for migration).
+7. Settings context: `SettingsProvider` supplies UI settings (currently `show_recent_in_canvas`). Under feature `persist`, value is stored at flat key `pfse:show_recent_in_canvas`.
 
 Render orchestration contract
 -----------------------------
@@ -112,7 +112,7 @@ Checklist before finishing a task
 - [ ] Docs updated (README or AGENTS if workflow change).
 - [ ] Task file updated with remaining Next or outcome file created under `task-outcomes/`.
 - [ ] No leaked object URLs / memory growth hotspots.
- - [ ] If settings touched: verify flat key persistence (`pfse:*`) and migration shim intact.
+ - [ ] If settings touched: verify flat key persistence (`pfse:*`) only (no legacy migration).
 
 Dev-only features
 -----------------

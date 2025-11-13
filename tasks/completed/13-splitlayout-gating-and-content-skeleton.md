@@ -16,7 +16,7 @@ Finalize the fixed SplitLayout shell as the default UI (legacy removed in Task 1
 
 ## Deliverables
 Implemented:
-- SettingsProvider with `AppSettings { show_recent_in_canvas: bool, version: u8 }` and SSR-safe guards (now migrated to flat key `pfse:show_recent_in_canvas` behind feature `persist`; legacy blob still read for migration).
+- SettingsProvider with `AppSettings { show_recent_in_canvas: bool, version: u8 }` and SSR-safe guards (flat key `pfse:show_recent_in_canvas` behind feature `persist`).
 - `SplitLayout` structure + `data-testid` hooks: `splitlayout-root`, `panel-gallery`, `panel-easel`, `panel-info`, `workspace-top`, `workspace-bottom`.
 - Variant classes: `right-pane--current-only` & `right-pane--with-recent` driven by settings.
 - Temporary toggle control to flip “Show recent in canvas” and persist.
@@ -34,14 +34,14 @@ Pending:
 - [x] Placeholder content + data-testids + a11y roles (application/nav/main/regions).
 - [x] Temporary UI toggle for “Show recent in canvas”.
 - [x] Wasm test for presence of regions & variant flip (needs persistence assertion update).
-- [ ] Update wasm test to prefer flat key (`pfse:show_recent_in_canvas` via feature) or confirm migration path.
+- [x] Update wasm test to prefer flat key (`pfse:show_recent_in_canvas` via feature); no legacy path.
 - [ ] Add short README/AGENTS note about SettingsProvider & variant toggle.
 
 ## Tests
 Implemented:
-- Wasm: mount and toggle, asserting variant class flip and (legacy) persistence.
+- Wasm: mount and toggle, asserting variant class flip and flat-key persistence when feature is enabled.
 Remaining:
-- N/A (updated: wasm test asserts flat key under `persist`; legacy blob migration verified and removed post-load).
+- N/A.
 
 ## Edge Cases
 - Missing localStorage or read errors → default settings; no panic. Ensure stable behavior under wasm tests (guard localStorage access).

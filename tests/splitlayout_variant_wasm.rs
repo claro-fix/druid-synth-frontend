@@ -69,8 +69,6 @@ async fn splitlayout_variant_toggle_and_persist() {
 
     #[cfg(not(feature = "persist"))]
     {
-        // Optional legacy blob check (best-effort, but not required without 'persist').
-        let _maybe_blob = storage.get_item("pfse:settings:ui").unwrap();
-        // No hard assertion here to keep behavior deterministic across runners.
+        // No persistence assertions when feature is off.
     }
 }

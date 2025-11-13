@@ -5,22 +5,20 @@ Branch: 13-layout-skeleton
 Related Task File: tasks/13-splitlayout-gating-and-content-skeleton.md
 
 ## Summary
-Implemented the SplitLayout shell as the default (legacy gating removed in prior task) and delivered a settings‑driven layout variant. Added persistence via flat key `pfse:show_recent_in_canvas` behind `persist` feature with one‑time migration from legacy blob `pfse:settings:ui`. Provided placeholder panels (Gallery, Easel, Info) and right workspace regions (top canvas row, bottom history strip) with stable `data-testid` hooks.
+Implemented the SplitLayout shell as the default (legacy gating removed in prior task) and delivered a settings‑driven layout variant. Added persistence via flat key `pfse:show_recent_in_canvas` behind `persist` feature. Provided placeholder panels (Gallery, Easel, Info) and right workspace regions (top canvas row, bottom history strip) with stable `data-testid` hooks.
 
 ## Key Changes
 - Added `SettingsProvider` with `AppSettings { show_recent_in_canvas, version }` and SSR‑safe LocalStorage access.
 - Implemented `SplitLayout` component (`splitlayout-root`, panel testids, variant classes `right-pane--current-only` / `right-pane--with-recent`).
 - Added toggle control (`data-testid="toggle-recent"`) to flip layout variant and persist flag when enabled.
-- Updated wasm test (`splitlayout_variant_wasm.rs`) to assert variant class flip and flat key persistence under `persist` feature; legacy blob fallback kept non‑assertive.
+- Updated wasm test (`splitlayout_variant_wasm.rs`) to assert variant class flip and flat key persistence under `persist` feature.
 - Gated browser-dependent wasm tests behind feature `force-webdriver` to avoid WebDriver requirement in default runs.
 - Updated README: SplitLayout now default; documented SettingsProvider, flat-key persistence, interactive wasm test invocation.
 - Added design tokens browser tests with proper macro imports and gating.
 - Low-hanging warning cleanup: made `LruCache` public (removes private_interfaces warning), prefixed unused variable `_url`, added `#[allow(dead_code)]` for `RealClock` with TODO, annotated inner test module with `#[allow(unnameable_test_items)]`.
 
 ## Migration Behavior
-On first load with persistence enabled:
-- If legacy `pfse:settings:ui` exists, its `show_recent_in_canvas` value is read, written to flat key `pfse:show_recent_in_canvas`, and the legacy key removed.
-- Subsequent loads rely solely on the flat key.
+Legacy formats are not supported. Only current flat keys are read/written.
 
 ## Testing
 - Native tests: PASS (39 tests).

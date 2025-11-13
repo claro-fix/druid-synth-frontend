@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Add Settings Panel (App Config): grouped controls (General, Rendering, Canvas & Navigation, History, Theta & Domain, Export, Audio), on-blur normalization (zoom snaps, clamps), per-section Reset with Undo toasts, flat-key persistence integration. Debounce updates applied immediately to orchestrator.
+ - Task 05: Flat-key persistence finalized with feature-gated LocalStorage wrappers and typed helpers using flat `pfse:*` keys. No legacy formats are supported.
 
 ## Unreleased
 
