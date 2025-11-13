@@ -410,16 +410,20 @@ pub fn settings_panel() -> Html {
         let app_ctx = app_ctx.clone();
         let toast_api = toast_api.clone();
         let prev_k = history_k;
-        let prev_max = max_hist;
+        let prev_max = max_hist_ctx;
         Callback::from(move |_| {
-            if let Some(ctx) = app_ctx.as_ref() { ctx.set_history_k.emit(DEFAULT_HISTORY_K as usize); }
-            crate::persistence::set_u32(crate::persistence::keys::MAX_HISTORY, DEFAULT_MAX_HISTORY);
+            if let Some(ctx) = app_ctx.as_ref() {
+                ctx.set_history_k.emit(DEFAULT_HISTORY_K as usize);
+                ctx.set_max_history.emit(DEFAULT_MAX_HISTORY as usize);
+            }
             if let Some(api) = toast_api.clone() {
                 let undo = {
                     let app_ctx = app_ctx.clone();
                     Callback::from(move |_: ()| {
-                        if let Some(ctx) = app_ctx.as_ref() { ctx.set_history_k.emit(prev_k as usize); }
-                        crate::persistence::set_u32(crate::persistence::keys::MAX_HISTORY, prev_max);
+                        if let Some(ctx) = app_ctx.as_ref() {
+                            ctx.set_history_k.emit(prev_k as usize);
+                            ctx.set_max_history.emit(prev_max as usize);
+                        }
                     })
                 };
                 api.add.emit(ToastRequest { message: "History reset".into(), action_label: Some("Undo"), on_action: Some(undo), kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
