@@ -164,6 +164,7 @@ fn app() -> Html {
     }
 }
 
+#[cfg(all(target_arch = "wasm32", not(feature = "test-api")))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn run_app() {
     yew::Renderer::<App>::new().render();

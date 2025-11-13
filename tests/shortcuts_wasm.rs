@@ -11,10 +11,10 @@ fn region_focus_alt_1() {
     let win = web_sys::window().unwrap();
     let doc = win.document().unwrap();
     // Dispatch Alt+1
-    let evt = KeyboardEvent::new_with_keyboard_event_init_dict(
-        "keydown",
-        web_sys::KeyboardEventInit::new().alt_key(true).key("1"),
-    ).unwrap();
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_alt_key(true);
+    init.set_key("1");
+    let evt = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
     doc.dispatch_event(&evt).unwrap();
     // Assert focus moved to region-nav
     let active = doc.active_element().unwrap();

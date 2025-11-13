@@ -400,7 +400,6 @@ pub fn split_layout() -> Html {
                                     }
                                 }
                             }
-                            _ => {}
                         }
                     }
                 }

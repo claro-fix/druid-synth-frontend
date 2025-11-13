@@ -86,7 +86,7 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
             let _ = gain.disconnect();
         }
     });
-    let mut count = specs.len().min(7);
+    let count = specs.len().min(7);
     if count == 0 { return; }
     let per = per_voice_gain(count);
     let master = ctx.create_gain().ok();
@@ -110,12 +110,12 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
             });
             // If phase specified, approximate via PeriodicWave first harmonic with phase
             if spec.phase != 0.0 {
-                let mut real = js_sys::Float32Array::new_with_length(2);
-                let mut imag = js_sys::Float32Array::new_with_length(2);
+                let real = js_sys::Float32Array::new_with_length(2);
+                let imag = js_sys::Float32Array::new_with_length(2);
                 real.set_index(0, 0.0); imag.set_index(0, 0.0);
                 real.set_index(1, spec.phase.cos());
                 imag.set_index(1, spec.phase.sin());
-                let mut opts = PeriodicWaveOptions::new();
+                let opts = PeriodicWaveOptions::new();
                 opts.set_real(&real);
                 opts.set_imag(&imag);
                 opts.set_disable_normalization(true);
@@ -142,11 +142,11 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
     if let Some(master_gain) = master {
     let g = master_gain.gain();
         let start = now;
-        g.cancel_scheduled_values(start);
-    g.set_value_at_time(1.0f32, start).ok();
+        let _ = g.cancel_scheduled_values(start);
+        g.set_value_at_time(1.0f32, start).ok();
         // Approximate e^{-x t} using setTargetAtTime with timeConstant = 1/x
-    let tc = 1.0f64 / (settings.notify_duration_decay.max(0.001) as f64);
-    let _ = g.set_target_at_time(0.0001f32, start, tc);
+        let tc = 1.0f64 / (settings.notify_duration_decay.max(0.001) as f64);
+        let _ = g.set_target_at_time(0.0001f32, start, tc);
     }
     // Stop oscillators after ~600ms
     let stop_at = now + 0.6_f64;
