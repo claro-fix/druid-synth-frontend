@@ -21,7 +21,7 @@ impl Default for AppSettings {
             show_recent_in_canvas: true,
             history_k: 8,
             version: 1,
-            audio_cues_enabled: false,
+            audio_cues_enabled: true,
             notify_duration_decay: 5.0,
             notify_f0_norm: 0.5,
             notify_dyn_range: 0.6,

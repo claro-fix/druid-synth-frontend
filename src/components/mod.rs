@@ -11,3 +11,4 @@ pub mod split_layout;
 pub mod toast;
 pub mod status_announcer;
 pub mod notification_boundary;
+pub mod test_cues_panel;

@@ -155,6 +155,8 @@ fn app() -> Html {
                     // Live region announcer for render start/finish (aria-live polite)
                     <crate::components::status_announcer::StatusAnnouncer />
                     <SplitLayout />
+                    // Dev/test control for audio cues; safe and tiny; disabled when cues are off.
+                    <crate::components::test_cues_panel::TestCuesPanel />
                 </crate::components::notification_boundary::NotificationBoundary>
             </crate::components::toast::ToastHost>
         </crate::settings::SettingsProvider>
