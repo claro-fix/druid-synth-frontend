@@ -18,3 +18,5 @@ pub mod test_cues_panel;
 pub mod region_anchor;
 pub mod settings_panel;
 pub mod presets_panel;
+pub mod render_scale_section;
+pub mod pf_synth_params_panel;

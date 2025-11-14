@@ -220,7 +220,7 @@ pub trait Clock: 'static {
 }
 
 #[allow(dead_code)] // TODO(Task: render-metrics-overlay) remove if metrics refactor eliminates direct RealClock usage
-struct RealClock;
+pub struct RealClock;
 impl Clock for RealClock {
     fn now_ms(&self) -> u64 {
         js_sys::Date::now() as u64

@@ -36,11 +36,98 @@ pub fn split_layout() -> Html {
         expected_l_len: 8,
         version: 1,
     });
-    let render_trigger = Callback::from(|t: crate::render_orchestrator::RenderTrigger| {
-        if matches!(t, crate::render_orchestrator::RenderTrigger::ExplicitUserRequest) {
-            // Refresh side-effects to be wired via shared context in a later task.
-        }
-    });
+    // Render parameters and orchestrator wiring
+    let include_label = use_state(|| true);
+    let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
+    // Activations and mute flags (UI for these lives elsewhere; initialize with small defaults)
+    let activations = use_state(|| vec![0.0_f32; 8]);
+    let muted = use_state(|| vec![false; 8]);
+    // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
+    let r_bias_px = use_state(|| 0.0_f64);
+    let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
+    let r_scale_px = {
+        let s = *scale_px_state as f64;
+        use_state(|| s)
+    };
+    // Size currently mirrors scale_px one-to-one; if/when decoupled, adjust here
+    let render_size = use_state(|| match *scale_px_state { s if s <= 512 => crate::core::RenderSize::Px512,
+                                                          s if s <= 700 => crate::core::RenderSize::Px700,
+                                                          s if s <= 1400 => crate::core::RenderSize::Px1400,
+                                                          s if s <= 2100 => crate::core::RenderSize::Px2100,
+                                                          s if s <= 2800 => crate::core::RenderSize::Px2800,
+                                                          _ => crate::core::RenderSize::Px5600 });
+    // Image/cache/state for orchestrator
+    let cache = std::rc::Rc::new(std::cell::RefCell::new(crate::LruCache::new(64)));
+    let object_url = use_state(|| None::<String>);
+    let loading = use_state(|| false);
+    let error = use_state(|| None::<String>);
+    let img_decoding = use_state(|| false);
+    let last_completed_id = std::rc::Rc::new(std::cell::RefCell::new(0_u64));
+    // Construct orchestrator once and keep Rc in a refcell for callbacks
+    let orchestrator_rc = {
+        let preset = preset.clone();
+        let render_size = render_size.clone();
+        let domain_mode = domain_mode.clone();
+        let include_label = include_label.clone();
+        let r_bias_px = r_bias_px.clone();
+        let r_scale_px = r_scale_px.clone();
+        let cache = cache.clone();
+        let object_url = object_url.clone();
+        let loading = loading.clone();
+        let error = error.clone();
+        let img_decoding = img_decoding.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let last_completed_id = last_completed_id.clone();
+        use_mut_ref(move || {
+            Some(crate::render_orchestrator::RenderOrchestrator::new_rc(
+                crate::render_orchestrator::RealClock,
+                250, // debounce
+                800, // initial max-wait; will recompute
+                preset,
+                render_size,
+                domain_mode,
+                include_label,
+                r_bias_px,
+                r_scale_px,
+                cache,
+                object_url,
+                loading,
+                error,
+                img_decoding,
+                activations,
+                muted,
+                last_completed_id,
+            ))
+        })
+    };
+    // Keep r_scale_px in sync when scale preset changes
+    {
+        let r_scale_px = r_scale_px.clone();
+        let scale_px_state = scale_px_state.clone();
+        let render_size = render_size.clone();
+        use_effect(move || {
+            r_scale_px.set(*scale_px_state as f64);
+            // Update RenderSize bucket deterministically
+            let s = *scale_px_state;
+            let rs = if s <= 512 { crate::core::RenderSize::Px512 }
+                     else if s <= 700 { crate::core::RenderSize::Px700 }
+                     else if s <= 1400 { crate::core::RenderSize::Px1400 }
+                     else if s <= 2100 { crate::core::RenderSize::Px2100 }
+                     else if s <= 2800 { crate::core::RenderSize::Px2800 }
+                     else { crate::core::RenderSize::Px5600 };
+            render_size.set(rs);
+            || ()
+        });
+    }
+    let render_trigger = {
+        let orchestrator_rc = orchestrator_rc.clone();
+        Callback::from(move |t: crate::render_orchestrator::RenderTrigger| {
+            if let Some(rc) = orchestrator_rc.borrow().as_ref() {
+                rc.borrow_mut().request(t);
+            }
+        })
+    };
     let on_sel = {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
@@ -54,7 +141,7 @@ pub fn split_layout() -> Html {
         },
         PageKind::Easel => html! {
             <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
-                <crate::components::evolyarn_panel::EvolYarnPanel preset={preset.clone()} render_trigger={render_trigger.clone()} />
+                <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
         },
