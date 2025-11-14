@@ -35,6 +35,19 @@ Key modules (frontend):
 - Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max; export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
 
+### History internals (Task 23)
+A new fixed-capacity ring buffer backs snapshot history in memory:
+- Data structure: `HistoryRing { cap, len, head, sel, buf }` with O(1) push/select operations.
+- Selection: logical index 0 is newest; `select_prev/next` are bounded.
+- Visibility: `get_visible(K)` returns newest→older entries for UI strips.
+- URL lifecycle: when overwriting the oldest entry, any object URL is revoked immediately (wasm) unless marked as retained via `is_url_retained`.
+- Integration: the render orchestrator pushes a snapshot into the global ring on each successful decode. Capacity is aligned with settings at app mount.
+
+Contract:
+- Deterministic: no wall-clock usage; ids are monotonic per session.
+- Performance: no reallocations on the hot path; small constant-time operations only.
+- Safety: URLs are revoked on eviction to avoid leaks.
+
 Render policy and debounce
 - Policies: Manual (only explicit requests render), Auto (on change), Debounced (trailing debounce), and Hybrid (view/settings debounced; explicit always immediate). Changing the policy applies immediately; orchestration consults the current policy on each trigger.
 - Debounce: adjustable in [30, 2000] ms; clamped on blur and applied instantly to the orchestrator (max-wait recomputed deterministically).

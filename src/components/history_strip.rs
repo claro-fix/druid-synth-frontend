@@ -1,22 +1,23 @@
 use yew::prelude::*;
-use crate::snapshots::SnapshotEntry;
 use web_sys::MouseEvent;
+use crate::history_ring::Entry as RingEntry;
 
 #[derive(Properties, PartialEq)]
 pub struct HistoryStripProps {
-    pub entries: Vec<SnapshotEntry>, // newest at end
+    // Entries are expected in presentation order (oldest → newest) for left→right layout.
+    pub entries: Vec<RingEntry>,
     pub show_recent: bool,
-    pub previous_id: Option<u32>,
-    pub selected_id: Option<u32>,
-    pub on_select: Callback<u32>,
+    pub previous_id: Option<u64>,
+    pub selected_id: Option<u64>,
+    pub on_select: Callback<u64>,
     #[prop_or_default]
     pub on_restore_previous: Option<Callback<MouseEvent>>,
 }
 
 #[function_component(HistoryStrip)]
 pub fn history_strip(props: &HistoryStripProps) -> Html {
-    let mut display: Vec<&SnapshotEntry> = props.entries.iter().collect();
-    // Exclude previous when show_recent to enforce K-1 rule (display newest-last)
+    let mut display: Vec<&RingEntry> = props.entries.iter().collect();
+    // Exclude previous when show_recent to enforce K-1 rule if a matching id is provided
     if props.show_recent {
         if let Some(pid) = props.previous_id {
             display.retain(|e| e.id != pid);
@@ -47,14 +48,14 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
         <div class="history-strip" data-testid="history-strip" role="listbox" aria-label="Snapshots history" style="display:flex; align-items:center; gap:6px; overflow-x:auto;">
             <button type="button" class="btn" data-testid="history-prev-btn" aria-label="Previous snapshot" onclick={on_prev.clone()} disabled={prev_sel.is_none()}>{"Prev"}</button>
             { for display.into_iter().map(|e| {
-                let short = &e.hash[..e.hash.len().min(8)];
+                let short = &e.hash8;
                 let selected = props.selected_id == Some(e.id);
                 let is_previous = props.show_recent && props.previous_id == Some(e.id);
                 let mut label = format!("Snapshot {} {}", e.id, short);
                 if is_previous {
                     label.push_str(" – Restore to Easel");
                 }
-                let src = if !e.url.is_empty() && e.url != "about:blank" { e.url.clone() } else { format!("https://via.placeholder.com/90x60?text={}", short) };
+                let src = if let Some(u) = e.url.as_ref() { if !u.is_empty() && u != "about:blank" { u.clone() } else { format!("https://via.placeholder.com/90x60?text={}", short) } } else { format!("https://via.placeholder.com/90x60?text={}", short) };
                 let on_click = {
                     let on_select = props.on_select.clone();
                     let on_restore = props.on_restore_previous.clone();

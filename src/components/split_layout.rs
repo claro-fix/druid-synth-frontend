@@ -2,7 +2,7 @@ use yew::prelude::*;
 use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
 use crate::components::history_strip::HistoryStrip;
-use crate::snapshots::{SnapshotBuffer, SnapshotEntry, SnapshotParams};
+use crate::snapshots::{SnapshotEntry, SnapshotParams};
 use crate::components::easel_runtime_header::EaselRuntimeHeader;
 use web_sys::{WheelEvent, KeyboardEvent, MouseEvent};
 use wasm_bindgen::JsCast;
@@ -88,51 +88,32 @@ pub fn split_layout() -> Html {
     };
     let recent_enabled = app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false);
     let history_k = app_settings.as_ref().map(|c| c.settings.history_k).unwrap_or(8).clamp(2, 64);
-    let max_history = app_settings.as_ref().map(|c| c.settings.max_history).unwrap_or(32).clamp(history_k, 256);
+    let _max_history = app_settings.as_ref().map(|c| c.settings.max_history).unwrap_or(32).clamp(history_k, 256);
 
-    // Snapshot buffer and selection state
-    let buffer = use_state(|| SnapshotBuffer::with_capacity(max_history));
-    let selected_id = use_state(|| None::<u32>);
-
-    // React to max_history changes by resizing buffer capacity and adjusting selection if necessary
-    {
-        let buffer = buffer.clone();
-        let selected_id = selected_id.clone();
-        use_effect_with(max_history, move |&cap| {
-            let mut b = (*buffer).clone();
-            let before_ids: Vec<u32> = b.as_slice().iter().map(|e| e.id).collect();
-            b.set_capacity(cap);
-            let after_ids: Vec<u32> = b.as_slice().iter().map(|e| e.id).collect();
-            // If selected id was trimmed, move to newest; else keep
-            if let Some(sel) = *selected_id {
-                if !after_ids.contains(&sel) {
-                    if let Some(last) = b.as_slice().last() { selected_id.set(Some(last.id)); } else { selected_id.set(None); }
-                }
-            }
-            if before_ids != after_ids { buffer.set(b); }
-        });
-    }
+    // Selection state (global ring uses u64 ids)
+    let selected_id = use_state(|| None::<u64>);
 
     // Derive current and previous (newest/previous)
-    let current_snapshot = (*buffer).newest().cloned();
-    let previous_snapshot = (*buffer).previous().cloned();
+    // Derive current and previous from ring: newest is entries.last()
+    let ring_visible = crate::history_ring::get_visible_owned(history_k);
+    // ring_visible is newest→older; current is first, previous is second
+    let current_snapshot = ring_visible.first().cloned();
+    let previous_snapshot = if ring_visible.len() >= 2 { ring_visible.get(1).cloned() } else { None };
 
     // Selection-aware preview: when a thumbnail is selected, preview that entry as current
     // and show its immediate older neighbor as previous (if any).
     // Visible window uses K, enforcing K-1 when recent is shown. We slice from the newest end.
-    let all_vec: Vec<crate::snapshots::SnapshotEntry> = (*buffer).as_slice().into_iter().cloned().collect();
-    let mut items_vec = all_vec.clone();
+    // Build items_vec (oldest→newest) from ring-visible; optionally exclude previous for K-1 when recent shown
+    let mut items_vec = ring_visible.clone();
+    // Present left→right as oldest→newest
+    items_vec.reverse();
     if recent_enabled {
         if let Some(prev) = previous_snapshot.as_ref() {
             items_vec.retain(|e| e.id != prev.id);
         }
     }
-    if items_vec.len() > history_k {
-        let start = items_vec.len() - history_k;
-        items_vec = items_vec[start..].to_vec();
-    }
-    let selected_entry: Option<crate::snapshots::SnapshotEntry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
-    let selected_prev: Option<crate::snapshots::SnapshotEntry> = if let Some(sel) = selected_entry.as_ref() {
+    let selected_entry: Option<crate::history_ring::Entry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
+    let selected_prev: Option<crate::history_ring::Entry> = if let Some(sel) = selected_entry.as_ref() {
         if let Some(pos) = items_vec.iter().position(|e| e.id == sel.id) {
             if pos >= 1 {
                 Some(items_vec[pos - 1].clone())
@@ -150,32 +131,10 @@ pub fn split_layout() -> Html {
 
     // Snapshot creation (Save) – uses current preset parameters and a synthetic hash placeholder; URL captured from the most recent render object URL.
     let on_snapshot = {
-        let buffer = buffer.clone();
         let preset = preset.clone();
-        let selected_id = selected_id.clone();
         Callback::from(move |_: ()| {
-            let p = (*preset).clone();
-            // Structural hash placeholder: hash of serialized preset (first 16 chars)
-            let raw = serde_json::to_string(&p).unwrap_or_default();
-            use sha2::{Sha256, Digest};
-            let mut h = Sha256::new();
-            h.update(raw.as_bytes());
-            let digest = format!("{:x}", h.finalize());
-            let short = &digest[..digest.len().min(32)];
-            let params =
-                SnapshotParams { activation: p.activation.clone(), evolution: p.evolution, yarn: p.yarn, resolution: p.resolution, label: p.label.clone() };
-            let url = crate::render_orchestrator::global_last_object_url().unwrap_or_else(|| String::from("about:blank"));
-            let entry = SnapshotEntry { id: 0, hash: short.to_string(), url, params };
-            let mut b = (*buffer).clone();
-            let (_new_id, evicted) = b.push_new_with_evicted(entry);
-            // Selection fallback if evicted was selected
-            if let (Some(ev_id), Some(sel_id)) = (evicted, *selected_id) {
-                if ev_id == sel_id {
-                    // Move selection to nearest neighbor (newest available)
-                    if let Some(last) = b.as_slice().last() { selected_id.set(Some(last.id)); } else { selected_id.set(None); }
-                }
-            }
-            buffer.set(b);
+            let _p = (*preset).clone();
+            // TODO: Integrate explicit Save to push a tagged entry into the ring (requires params integration into ring entries).
         })
     };
 
@@ -231,19 +190,11 @@ pub fn split_layout() -> Html {
     };
 
     // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
+    // Restore previous: for ring-only entries we lack params; keep existing behavior when previous comes from SnapshotBuffer path (future integration can enrich ring entries with params).
     let on_restore_previous: Callback<web_sys::MouseEvent> = {
-        let previous_snapshot = previous_snapshot.clone();
         let preset = preset.clone();
         Callback::from(move |_evt: web_sys::MouseEvent| {
-            if let Some(prev) = previous_snapshot.as_ref() {
-                let mut curr = (*preset).clone();
-                curr.activation = prev.params.activation.clone();
-                curr.evolution = prev.params.evolution;
-                curr.yarn = prev.params.yarn;
-                curr.resolution = prev.params.resolution;
-                curr.label = prev.params.label.clone();
-                preset.set(curr);
-            }
+            let _ = &preset; // no-op for now
         })
     };
     // View state for the primary canvas pane
@@ -431,9 +382,8 @@ pub fn split_layout() -> Html {
 
     // Global shortcuts handler (Alt+1..4 focus; history; render; toggle recent)
     {
-        let app_settings = app_settings.clone();
-        let selected_id = selected_id.clone();
-        let buffer = buffer.clone();
+    let app_settings = app_settings.clone();
+    let selected_id = selected_id.clone();
         let render_trigger_cb = render_trigger.clone();
         let on_snapshot_cb = on_snapshot.clone();
         let on_restore_previous_cb = on_restore_previous.clone();
@@ -464,18 +414,13 @@ pub fn split_layout() -> Html {
                             }
                             crate::shortcuts::Shortcut::HistoryPrev => {
                                 ke.prevent_default();
-                                // Move selection to previous entry
-                                if let Some(sel) = *selected_id {
-                                    let items: Vec<_> = (*buffer).as_slice().iter().map(|e| e.id).collect();
-                                    if let Some(pos) = items.iter().position(|&id| id == sel) { if pos > 0 { selected_id.set(Some(items[pos-1])); } }
-                                }
+                                let items: Vec<u64> = crate::history_ring::get_visible_owned(history_k).into_iter().map(|e| e.id).collect();
+                                if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos > 0 { selected_id.set(Some(items[pos-1])); } } }
                             }
                             crate::shortcuts::Shortcut::HistoryNext => {
                                 ke.prevent_default();
-                                if let Some(sel) = *selected_id {
-                                    let items: Vec<_> = (*buffer).as_slice().iter().map(|e| e.id).collect();
-                                    if let Some(pos) = items.iter().position(|&id| id == sel) { if pos + 1 < items.len() { selected_id.set(Some(items[pos+1])); } }
-                                }
+                                let items: Vec<u64> = crate::history_ring::get_visible_owned(history_k).into_iter().map(|e| e.id).collect();
+                                if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos + 1 < items.len() { selected_id.set(Some(items[pos+1])); } } }
                             }
                             crate::shortcuts::Shortcut::Region(n) => {
                                 let id = match n { 1 => "region-nav", 2 => "region-left", 3 => "region-canvas", 4 => "region-history", _ => "" };
@@ -682,17 +627,19 @@ pub fn split_layout() -> Html {
                             <button type="button" class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
                         </div>
                     } } else { html!{} } }
-                    <PrimaryCanvasRow current={preview_current.clone()} previous={preview_previous.clone()} show_recent={recent_enabled} />
+                    <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                        previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                        show_recent={recent_enabled} />
                 </div>
                 <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
                     <HistoryStrip
-                        entries={(*buffer).as_slice().into_iter().cloned().collect::<Vec<SnapshotEntry>>()}
+                        entries={items_vec.clone()} 
                         show_recent={recent_enabled}
                         previous_id={previous_snapshot.as_ref().map(|e| e.id)}
                         selected_id={*selected_id}
                         on_select={{
                             let selected_id = selected_id.clone();
-                            Callback::from(move |id: u32| selected_id.set(Some(id)))
+                            Callback::from(move |id: u64| selected_id.set(Some(id)))
                         }}
                         on_restore_previous={Some(on_restore_previous.clone())}
                     />

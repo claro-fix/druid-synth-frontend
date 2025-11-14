@@ -9,6 +9,7 @@ use js_sys::{Uint8Array, Array};
 use pf_synth_shared::PfSynthPreset;
 use crate::core::{next_delay_ms, RenderSize, build_params_from_v, request_params_hash_hex, render_request_params_payload};
 use crate::log;
+use crate::history_ring;
 
 /// Kind of trigger causing a render request.
 #[derive(Clone, Debug)]
@@ -511,15 +512,19 @@ impl<C: Clock> RenderOrchestrator<C> {
                     img_decoding.set(true);
                     let object_url2 = object_url.clone();
                     let img_decoding2 = img_decoding.clone();
+                    let url_for_async = url.clone();
                     wasm_bindgen_futures::spawn_local(async move {
                         let image = HtmlImageElement::new().unwrap();
-                        image.set_src(&url);
+                        image.set_src(&url_for_async);
                         let _ = JsFuture::from(image.decode()).await;
-                        object_url2.set(Some(url.clone()));
-                        crate::render_orchestrator::set_global_last_object_url(Some(url));
+                        object_url2.set(Some(url_for_async.clone()));
+                        crate::render_orchestrator::set_global_last_object_url(Some(url_for_async));
                         img_decoding2.set(false);
                     });
                     *last_completed_id.borrow_mut() = req_id;
+                    // Push to history ring (newest) with structural hash prefix and the freshly created object URL.
+                    // The decoded image URL will be identical; we push now to avoid races with the async decode.
+                    history_ring::push_snapshot(&req_hash, &url);
                 }
                 Err(e) => {
                     // Record error into metrics for observers (e.g., audio cues)

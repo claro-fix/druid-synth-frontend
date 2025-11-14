@@ -17,6 +17,7 @@ mod status_strings;
 pub mod audio_cues;
 mod a11y_audio_help;
 mod shortcuts;
+pub mod history_ring; // Task 23 history ring buffer
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -151,6 +152,14 @@ use yew::prelude::*;
 fn app() -> Html {
     // Legacy UI removed (Task 12b). Single shell mount.
     use crate::components::split_layout::SplitLayout;
+    // Align global history capacity with current settings on mount
+    {
+        let settings = use_context::<crate::settings::AppSettingsContext>();
+        if let Some(ctx) = settings.as_ref() {
+            let cap = ctx.settings.max_history;
+            crate::history_ring::set_global_capacity(cap);
+        }
+    }
     html! {
         <crate::settings::SettingsProvider>
             <crate::components::toast::ToastHost>
