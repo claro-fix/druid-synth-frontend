@@ -2,17 +2,18 @@
 Status: completed
 
 ## Summary
-Implemented a polite aria-live status announcer for render lifecycle events and ensured toasts remain accessible. A new `StatusAnnouncer` component mounts a single visually-hidden live region at the app root (inside `ToastHost`) and announces:
+Implemented a polite aria-live status announcer for render lifecycle events and ensured toasts remain accessible and atomic. A new `StatusAnnouncer` component mounts a single visually-hidden live region at the app root (inside `ToastHost`) and announces:
 - "Rendering…" when a render starts (in_flight false→true)
 - "Render complete in {ms} ms." when a render finishes (in_flight true→false)
 
-Messages are deduplicated within a 500 ms window to avoid screen-reader spam. Strings are centralized in `status_strings.rs` for future i18n. Existing `ToastHost` already exposes `role="status"` + `aria-live="polite"` and required no API changes.
+Messages are deduplicated within a 500 ms window to avoid screen-reader spam. Strings are centralized in `status_strings.rs` for future i18n. Toasts now explicitly include `aria-atomic="true"` alongside `role="status"` and `aria-live="polite"` and retain a 1s dedupe window.
 
 ## Changes
 - Added `src/components/status_announcer.rs` with a single-mount guard, 300 ms metrics polling, transition detection, and dedupe window.
 - Added `src/status_strings.rs` to centralize deterministic message text.
 - Mounted `<StatusAnnouncer />` alongside `<ToastHost>` in `src/lib.rs` app root.
 - Exported module in `src/components/mod.rs`.
+- Added `.sr-only` CSS helper to `style/base.css` to hide the live region visually while keeping it exposed to assistive tech.
 - Added WASM tests `tests/status_announcer_wasm.rs` (gated by `feature=force-webdriver`).
 - Updated docs:
   - `README.md` Accessibility section to document the status live region.
@@ -27,9 +28,18 @@ Messages are deduplicated within a 500 ms window to avoid screen-reader spam. St
   - Note: Transition + dedupe behavior indirectly validated; more explicit orchestration hooks can be added in a follow-up when events are exposed.
 
 ## Quality gates
-- Build: PASS (cargo check —quiet)
-- Tests: PASS (package tests —quiet; wasm tests gated by WebDriver feature)
-- Lint: not executed locally; defer to CI (no new warnings observed during check on this branch)
+Build & Verification (final on merge):
+- Build: PASS (cargo check --quiet)
+- Tests: PASS (cargo test -p pf-synth-preset-editor --quiet)
+- Examples: N/A (not modified)
+- Lint: No new clippy warnings introduced (informal local scan; CI enforces)
+- Accessibility sanity: Live region singleton present; toast aria attributes verified manually.
+
+Polish details:
+- Toast dedupe window: 1000 ms identical-message suppression (prevents chatter on rapid undo/redo cycles).
+- Status announcer dedupe window: 500 ms for identical lifecycle messages (start/complete) guarding rapid render toggles.
+- Atomic regions: `aria-atomic="true"` applied to both toast containers and the status live region ensuring full message replacement semantics.
+- Visually-hidden utility: `.sr-only` adopted (standard pattern) for assistive exposure without layout impact.
 
 ## Risks / mitigations
 - Risk: Orchestrator error path may not flip `in_flight` to false (announcer would not emit completion); mitigated by toast error and minimal impact; follow-up to add error→false flip in orchestrator.

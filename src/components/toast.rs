@@ -137,7 +137,7 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
                     let id = t.id;
                     let variant_class = class_for(t.kind);
                     html!{
-                        <div key={id} role="status" aria-live="polite" class={classes!("toast", variant_class)}>
+                        <div key={id} role="status" aria-live="polite" aria-atomic="true" class={classes!("toast", variant_class)}>
                             <span style="flex:0 1 auto;">{ t.message }</span>
                             <span style="flex:1 1 auto;" />
                             {
@@ -206,5 +206,11 @@ mod tests {
         assert_eq!(q.len(), 2);
         q.clear();
         assert_eq!(q.len(), 0);
+    }
+
+    #[test]
+    fn dedupe_window_is_positive() {
+        // Ensure dedupe window is a sane positive constant (ms)
+        assert!(DEDUPE_WINDOW_MS >= 250 && DEDUPE_WINDOW_MS <= 5000);
     }
 }

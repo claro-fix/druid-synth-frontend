@@ -3,6 +3,7 @@
 ### Added
 - Task 18 — Export metadata and DPI: Settings to request embedding deterministic tEXt metadata (preset, hash, size_px, include_label) and a DPI hint (pHYs). Download path builds metadata and shows a polite no-op toast when embedding is unavailable in the current build.
  - Task 20 — Recent-in-canvas split view: Deterministic layout switches to two-up (Current + Previous) when width ≥ 1100 px; below threshold it shows a single canvas with a subtle “Recent” overlay chip. No extra renders triggered by layout changes.
+ - Task 21 — ARIA live and toasts: Toasts now explicitly include `aria-atomic="true"` and retain a 1s dedupe window to prevent repeat announcements; StatusAnnouncer already uses a 500 ms dedupe window.
 
 ## Unreleased
 - Task 15 – History strip foundation: Prev/Next controls, ARIA roles (listbox/option), K/K-1 thumbnail logic, and selection wiring to canvas labels. Added wasm test `history_select_and_navigate_wasm.rs`.

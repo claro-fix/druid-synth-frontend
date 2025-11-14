@@ -12,6 +12,19 @@ html, body {
   font-family: var(--pfse-font-sans);
 }
 
+/* Visually-hidden utility: content is exposed to assistive tech but not visually rendered */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important; /* prevent line breaks */
+  border: 0 !important;
+}
+
 /* SplitLayout scaffolding */
 .splitlayout-root {
   display: grid;
