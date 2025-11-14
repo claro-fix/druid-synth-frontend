@@ -58,12 +58,28 @@ The History Strip now renders a window of K thumbnails sourced from the ring buf
 
 Tests: a wasm test asserts exactly K items render when history length ≥ K and recent-in-canvas is OFF, and that Alt+[ updates selection within the window.
 
+### Evolution & Yarn controls (Task 11 — evolyarn)
+The Easel panel exposes four sliders for evolution and yarn pairs: Eα, Eβ, Yα, Yβ.
+- Range: each value must be within [0, 1].
+- No clamping: attempting to set an out-of-range value results in an error and the value is rejected.
+- Debounced renders: changes are coalesced across all four sliders with a 250 ms debounce and trigger a SettingsChanged render (policy-respecting).
+
 Render policy and debounce
 - Policies: Manual (only explicit requests render), Auto (on change), Debounced (trailing debounce), and Hybrid (view/settings debounced; explicit always immediate). Changing the policy applies immediately; orchestration consults the current policy on each trigger.
 - Debounce: adjustable in [30, 2000] ms; clamped on blur and applied instantly to the orchestrator (max-wait recomputed deterministically).
 
 ### Settings: Audio Cues (Task 22)
 Optional WebAudio cues can play short tones on render start/complete/error/manual events when enabled. Toggle with Alt+A (polite toast confirms). The provider `NotificationBoundary` reads settings from `SettingsProvider`; audio is wasm-only and respects browser autoplay policies. Defaults: disabled; decay ≈ e^{-5 t}.
+
+### Evol/Yarn panel (Task 11)
+The Easel left panel exposes four parameters in [0, 1]:
+- Evolution: Eα (e_alpha), Eβ (e_beta)
+- Yarn: Yα (y_alpha), Yβ (y_beta)
+
+Rules
+- Defaults: all four are 1.0.
+- Validation: values must be in [0, 1]. No clamping; out-of-range edits are rejected with an error toast and state is unchanged.
+- Rendering: edits are debounced (250 ms); moving across multiple sliders coalesces into a single SettingsChanged render trigger.
 
 ### Accessibility (Task 19/21)
 The activation grid and related UI now expose richer ARIA semantics:

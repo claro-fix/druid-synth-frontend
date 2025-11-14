@@ -1,6 +1,7 @@
 pub mod activations_grid;
 pub mod easel_header;
 pub mod easel_runtime_header;
+pub mod evolyarn_panel;
 pub mod halves_debug_box;
 pub mod history_strip;
 pub mod gallery_grid;

@@ -54,7 +54,7 @@ pub fn split_layout() -> Html {
         },
         PageKind::Easel => html! {
             <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
-                <div class="panel">{"Easel (placeholder)"}</div>
+                <crate::components::evolyarn_panel::EvolYarnPanel preset={preset.clone()} render_trigger={render_trigger.clone()} />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
         },
