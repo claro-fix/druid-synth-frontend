@@ -20,7 +20,9 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_| {
-            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
@@ -38,7 +40,13 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                     Ok(px) if px >= MIN_SCALE && px <= MAX_SCALE => pending.set(Some(px)),
                     _ => {
                         if let Some(api) = toast_api.as_ref() {
-                            api.add.emit(crate::components::toast::ToastRequest { message: format!("Scale must be an integer in {}..{} px", MIN_SCALE, MAX_SCALE), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: None });
+                            api.add.emit(crate::components::toast::ToastRequest {
+                                message: format!("Scale must be an integer in {}..{} px", MIN_SCALE, MAX_SCALE),
+                                action_label: None,
+                                on_action: None,
+                                kind: Some(crate::components::toast::ToastKind::Error),
+                                duration_ms: None,
+                            });
                         }
                     }
                 }
@@ -50,7 +58,10 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         let scale_px = props.scale_px.clone();
         let schedule_render = schedule_render.clone();
         Callback::from(move |_e: FocusEvent| {
-            if let Some(px) = *pending { scale_px.set(px); schedule_render.emit(()); }
+            if let Some(px) = *pending {
+                scale_px.set(px);
+                schedule_render.emit(());
+            }
         })
     };
     let on_preset = {

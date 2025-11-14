@@ -14,9 +14,8 @@ fn polyphony_capped_and_mixed() {
     pf_synth_preset_editor::audio_cues::test_reset_audio_counters();
 
     // Request 9 voices (should clamp to 7)
-    let specs: Vec<pf_synth_preset_editor::audio_cues::VoiceSpec> = (0..9)
-        .map(|i| pf_synth_preset_editor::audio_cues::VoiceSpec { multiplier: 1.0 + i as f32 * 0.1, amplitude: 1.0, phase: 0.0 })
-        .collect();
+    let specs: Vec<pf_synth_preset_editor::audio_cues::VoiceSpec> =
+        (0..9).map(|i| pf_synth_preset_editor::audio_cues::VoiceSpec { multiplier: 1.0 + i as f32 * 0.1, amplitude: 1.0, phase: 0.0 }).collect();
     pf_synth_preset_editor::audio_cues::play_with(&s, 220.0, &specs);
 
     // Assert via snapshot

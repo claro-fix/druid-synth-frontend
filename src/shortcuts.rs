@@ -14,16 +14,24 @@ pub enum Shortcut {
 
 fn typing_target(e: &KeyboardEvent) -> bool {
     let tag = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()).map(|el| el.tag_name().to_uppercase()).unwrap_or_default();
-    if tag == "INPUT" || tag == "TEXTAREA" { return true; }
+    if tag == "INPUT" || tag == "TEXTAREA" {
+        return true;
+    }
     // contenteditable
     if let Some(el) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
-        if let Some(v) = el.get_attribute("contenteditable") { if v != "false" { return true; } }
+        if let Some(v) = el.get_attribute("contenteditable") {
+            if v != "false" {
+                return true;
+            }
+        }
     }
     false
 }
 
 pub fn parse_shortcut(e: &KeyboardEvent) -> Option<Shortcut> {
-    if typing_target(e) { return None; }
+    if typing_target(e) {
+        return None;
+    }
     let key = e.key();
     let ctrl = e.ctrl_key();
     let meta = e.meta_key();
@@ -34,9 +42,17 @@ pub fn parse_shortcut(e: &KeyboardEvent) -> Option<Shortcut> {
 
     // Region jumps Alt+1..4
     if alt && !ctrl && !meta {
-        if let Some(d) = key.chars().next() { if d >= '1' && d <= '4' { return Some(Shortcut::Region((d as u8) - b'0')); } }
-        if key == "[" { return Some(Shortcut::HistoryPrev); }
-        if key == "]" { return Some(Shortcut::HistoryNext); }
+        if let Some(d) = key.chars().next() {
+            if d >= '1' && d <= '4' {
+                return Some(Shortcut::Region((d as u8) - b'0'));
+            }
+        }
+        if key == "[" {
+            return Some(Shortcut::HistoryPrev);
+        }
+        if key == "]" {
+            return Some(Shortcut::HistoryNext);
+        }
     }
 
     if cmd_like && !alt && !shift {

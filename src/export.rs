@@ -32,7 +32,9 @@ impl Default for ExportOptions {
 pub fn nondeterministic_tokens(pattern: &str) -> Vec<String> {
     let mut out = Vec::new();
     for t in ["date", "time"] {
-        if pattern.contains(&format!("{{{}}}", t)) { out.push(t.to_string()); }
+        if pattern.contains(&format!("{{{}}}", t)) {
+            out.push(t.to_string());
+        }
     }
     out
 }
@@ -63,21 +65,31 @@ fn sanitize_component(s: &str) -> String {
         let c = if is_ok { ch } else { '-' };
         let is_sep = matches!(c, '-' | '_' | ' ');
         if is_sep {
-            if !prev_sep { out.push('-'); }
+            if !prev_sep {
+                out.push('-');
+            }
             prev_sep = true;
         } else {
             out.push(c);
             prev_sep = false;
         }
-        if out.len() > 120 { break; }
+        if out.len() > 120 {
+            break;
+        }
     }
     let trimmed = out.trim_matches('-');
-    if trimmed.is_empty() { "untitled".to_string() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        "untitled".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 fn replace_token(mut s: String, token: &str, value: &str) -> String {
     let needle = format!("{{{}}}", token);
-    if s.contains(&needle) { s = s.replace(&needle, value); }
+    if s.contains(&needle) {
+        s = s.replace(&needle, value);
+    }
     s
 }
 
@@ -92,11 +104,7 @@ pub fn resolve_filename(pattern: &str, inputs: &ExportInputs) -> String {
     let hash8 = hash_full.get(0..8).unwrap_or(&hash_full[..]).to_string();
 
     // Start with the pattern; if empty, use a deterministic default
-    let mut out = if pattern.trim().is_empty() {
-        "{label?}--{hash8}.png".to_string()
-    } else {
-        pattern.to_string()
-    };
+    let mut out = if pattern.trim().is_empty() { "{label?}--{hash8}.png".to_string() } else { pattern.to_string() };
 
     // Conditional label token
     if out.contains("{label?}") {
@@ -113,7 +121,11 @@ pub fn resolve_filename(pattern: &str, inputs: &ExportInputs) -> String {
     // Trim only leading/trailing hyphens possibly introduced by an empty {label?};
     // preserve interior separators exactly as authored in the pattern.
     let compact = out.trim_matches('-');
-    if compact.is_empty() { "export.png".to_string() } else { compact.to_string() }
+    if compact.is_empty() {
+        "export.png".to_string()
+    } else {
+        compact.to_string()
+    }
 }
 
 /// Build deterministic text key/value pairs and optional pHYs mapping for a PNG.
@@ -135,7 +147,9 @@ pub fn build_export_metadata(inputs: &ExportInputs, opts: &ExportOptions) -> (Ve
 pub fn dpi_to_pixels_per_meter(dpi: u32) -> Option<(u32, u32)> {
     // 1 inch = 0.0254 meters; ppm = dpi / 0.0254
     let ppm = (dpi as f64) / 0.0254_f64;
-    if !ppm.is_finite() || ppm <= 0.0 { return None; }
+    if !ppm.is_finite() || ppm <= 0.0 {
+        return None;
+    }
     let value = ppm.round() as u32; // integer as required by pHYs
     Some((value, value))
 }
@@ -197,8 +211,8 @@ mod tests {
         assert!(pairs.iter().any(|(k, v)| k == "hash" && v == &hash));
         assert!(pairs.iter().any(|(k, v)| k == "size_px" && v == "1400"));
         assert!(pairs.iter().any(|(k, v)| k == "include_label" && v == "true"));
-    let expected_ppm = dpi_to_pixels_per_meter(96).unwrap();
-    assert_eq!(phys, Some(expected_ppm));
+        let expected_ppm = dpi_to_pixels_per_meter(96).unwrap();
+        assert_eq!(phys, Some(expected_ppm));
     }
 
     #[test]

@@ -81,14 +81,26 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                         match crate::api2::presets_client::wasm::save(&name, &p, fail_on_conflict).await {
                             Ok(resp) => {
                                 if let Some(api) = toast_api.as_ref() {
-                                    api.add.emit(crate::components::toast::ToastRequest { message: format!("Saved '{}' (#{})", resp.name, &resp.hash[..8]), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Success), duration_ms: None });
+                                    api.add.emit(crate::components::toast::ToastRequest {
+                                        message: format!("Saved '{}' (#{})", resp.name, &resp.hash[..8]),
+                                        action_label: None,
+                                        on_action: None,
+                                        kind: Some(crate::components::toast::ToastKind::Success),
+                                        duration_ms: None,
+                                    });
                                 }
                                 selected.set(Some(resp.hash));
                                 refresh.emit(());
                             }
                             Err(err) => {
                                 if let Some(api) = toast_api.as_ref() {
-                                    api.add.emit(crate::components::toast::ToastRequest { message: format!("Save failed: {}", err), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: None });
+                                    api.add.emit(crate::components::toast::ToastRequest {
+                                        message: format!("Save failed: {}", err),
+                                        action_label: None,
+                                        on_action: None,
+                                        kind: Some(crate::components::toast::ToastKind::Error),
+                                        duration_ms: None,
+                                    });
                                 }
                             }
                         }
@@ -103,9 +115,15 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
         let toast_api = toast_api.clone();
         let refresh = refresh.clone();
         Callback::from(move |_e: web_sys::MouseEvent| {
-            let Some(hash) = (*selected).as_ref().cloned() else { return; };
-            let ok = web_sys::window().map(|w| w.confirm_with_message(&format!("Delete preset #{}? This cannot be undone.", &hash[..8])).ok().unwrap_or(false)).unwrap_or(false);
-            if !ok { return; }
+            let Some(hash) = (*selected).as_ref().cloned() else {
+                return;
+            };
+            let ok = web_sys::window()
+                .map(|w| w.confirm_with_message(&format!("Delete preset #{}? This cannot be undone.", &hash[..8])).ok().unwrap_or(false))
+                .unwrap_or(false);
+            if !ok {
+                return;
+            }
             let toast_api = toast_api.clone();
             let refresh = refresh.clone();
             let selected = selected.clone();
@@ -115,14 +133,26 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                     match crate::api2::presets_client::wasm::delete(&hash).await {
                         Ok(()) => {
                             if let Some(api) = toast_api.as_ref() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: format!("Deleted #{}", &hash[..8]), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Success), duration_ms: None });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: format!("Deleted #{}", &hash[..8]),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Success),
+                                    duration_ms: None,
+                                });
                             }
                             selected.set(None);
                             refresh.emit(());
                         }
                         Err(err) => {
                             if let Some(api) = toast_api.as_ref() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: format!("Delete failed: {}", err), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: None });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: format!("Delete failed: {}", err),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Error),
+                                    duration_ms: None,
+                                });
                             }
                         }
                     }
@@ -146,7 +176,13 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                         }
                         Err(err) => {
                             if let Some(api) = toast_api.as_ref() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: format!("Load failed: {}", err), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: None });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: format!("Load failed: {}", err),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Error),
+                                    duration_ms: None,
+                                });
                             }
                         }
                     }

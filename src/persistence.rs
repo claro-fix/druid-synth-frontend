@@ -96,17 +96,11 @@ impl RenderTriggerPolicy {
             _ => {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!(
-                        "unknown render policy code '{}' , defaulting to 'debounced'",
-                        s
-                    )));
+                    web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("unknown render policy code '{}' , defaulting to 'debounced'", s)));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    eprintln!(
-                        "[pfse] unknown render policy code '{}' , defaulting to 'debounced'",
-                        s
-                    );
+                    eprintln!("[pfse] unknown render policy code '{}' , defaulting to 'debounced'", s);
                 }
                 Self::AutoDebounced
             }
@@ -164,6 +158,12 @@ pub mod keys {
     pub const NOTIFY_DURATION_DECAY: &str = "notify_duration_decay"; // f32
     pub const NOTIFY_F0_NORM: &str = "notify_f0_norm"; // f32 in [0,1]
     pub const NOTIFY_DYN_RANGE: &str = "notify_dyn_range"; // f32 in [0,1]
+                                                           // Baseline (feature: persist) — PF Synth Params panel
+    pub const PRESET_SCALE_PX: &str = "preset_scale_px"; // number (12..5600)
+    pub const PRESET_EVOL_ALPHA: &str = "preset_evolution_alpha"; // f32 in [0,1]
+    pub const PRESET_EVOL_BETA: &str = "preset_evolution_beta"; // f32 in [0,1]
+    pub const PRESET_YARN_ALPHA: &str = "preset_yarn_alpha"; // f32 in [0,1]
+    pub const PRESET_YARN_BETA: &str = "preset_yarn_beta"; // f32 in [0,1]
 }
 
 // Note: All legacy migration/backup logic has been removed by policy. No purge is required.
@@ -195,6 +195,11 @@ pub mod keys {
     pub const EXPORT_EMBED_METADATA: &str = "";
     pub const EXPORT_DPI: &str = "";
     pub const AUDIO_CUES_ENABLED: &str = "";
+    pub const PRESET_SCALE_PX: &str = "";
+    pub const PRESET_EVOL_ALPHA: &str = "";
+    pub const PRESET_EVOL_BETA: &str = "";
+    pub const PRESET_YARN_ALPHA: &str = "";
+    pub const PRESET_YARN_BETA: &str = "";
 }
 
 // Typed helpers (JSON scalars/arrays where natural). When persistence is disabled, get_* return defaults and set_* are no-ops.
@@ -285,12 +290,7 @@ mod tests {
 
     #[test]
     fn render_policy_code_roundtrip() {
-        let policies = [
-            RenderTriggerPolicy::AutoOnChange,
-            RenderTriggerPolicy::AutoDebounced,
-            RenderTriggerPolicy::Manual,
-            RenderTriggerPolicy::Hybrid,
-        ];
+        let policies = [RenderTriggerPolicy::AutoOnChange, RenderTriggerPolicy::AutoDebounced, RenderTriggerPolicy::Manual, RenderTriggerPolicy::Hybrid];
         for p in policies.iter() {
             let code = p.code();
             let back = RenderTriggerPolicy::from_code(code);

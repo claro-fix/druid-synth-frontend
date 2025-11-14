@@ -17,7 +17,9 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_: ()| {
-            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
             let rt2 = rt.clone();
             let handle = gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
@@ -53,8 +55,14 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
                 return;
             }
             match which {
-                "evolution" => { p.evolution.alpha = new_a; p.evolution.beta = new_b; }
-                _ => { p.yarn.alpha = new_a; p.yarn.beta = new_b; }
+                "evolution" => {
+                    p.evolution.alpha = new_a;
+                    p.evolution.beta = new_b;
+                }
+                _ => {
+                    p.yarn.alpha = new_a;
+                    p.yarn.beta = new_b;
+                }
             }
             preset.set(p);
             schedule_render.emit(());
@@ -65,25 +73,33 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     let on_ea = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() { set_pair("evolution", Some(t.value_as_number() as f32), None); }
+            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                set_pair("evolution", Some(t.value_as_number() as f32), None);
+            }
         })
     };
     let on_eb = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() { set_pair("evolution", None, Some(t.value_as_number() as f32)); }
+            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                set_pair("evolution", None, Some(t.value_as_number() as f32));
+            }
         })
     };
     let on_ya = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() { set_pair("yarn", Some(t.value_as_number() as f32), None); }
+            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                set_pair("yarn", Some(t.value_as_number() as f32), None);
+            }
         })
     };
     let on_yb = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() { set_pair("yarn", None, Some(t.value_as_number() as f32)); }
+            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                set_pair("yarn", None, Some(t.value_as_number() as f32));
+            }
         })
     };
 

@@ -2,7 +2,7 @@
 //! Task 07 implementation scaffold; integrates with existing request code paths while keeping
 //! state transitions pure for testability. This starts as an internal module; later tasks will
 //! expose metrics UI.
-use yew::UseStateHandle;
+use yew::{UseStateHandle, Callback};
 use web_sys::{Blob, Url, HtmlImageElement};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
@@ -252,6 +252,8 @@ pub struct RenderOrchestrator<C: Clock> {
     muted: UseStateHandle<Vec<bool>>,
     // Track last completed id for staleness checks
     last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
+    // Optional callback invoked when a request begins execution (for args postbox/log UI)
+    on_execute: Option<Callback<crate::RenderArgs>>,
 }
 
 impl<C: Clock> RenderOrchestrator<C> {
@@ -274,6 +276,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         activations: UseStateHandle<Vec<f32>>,
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
+    on_execute: Option<Callback<crate::RenderArgs>>,
     ) -> std::rc::Rc<std::cell::RefCell<Self>> {
         let inner = Self::new(
             clock,
@@ -293,6 +296,7 @@ impl<C: Clock> RenderOrchestrator<C> {
             activations,
             muted,
             last_completed_id,
+            on_execute,
         );
         let rc = std::rc::Rc::new(std::cell::RefCell::new(inner));
         // Install weak self
@@ -318,6 +322,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         activations: UseStateHandle<Vec<f32>>,
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
+    on_execute: Option<Callback<crate::RenderArgs>>,
     ) -> Self {
         if max_wait_ms < debounce_ms {
             log("RenderOrchestrator: max_wait < debounce (clamped)");
@@ -343,6 +348,7 @@ impl<C: Clock> RenderOrchestrator<C> {
             activations,
             muted,
             last_completed_id,
+            on_execute,
         }
     }
 
@@ -432,8 +438,9 @@ impl<C: Clock> RenderOrchestrator<C> {
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
-        self.loading.set(true);
-        self.error.set(None);
+    self.loading.set(true);
+    self.error.set(None);
+    let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
@@ -444,6 +451,22 @@ impl<C: Clock> RenderOrchestrator<C> {
         let r_scale_val = *self.r_scale_px;
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
+        // Fire execution callback before async work begins (log render args)
+        if let Some(cb) = self.on_execute.as_ref() {
+            let args = crate::RenderArgs {
+                req_id,
+                hash: hash.clone(),
+                size_px: size_val.pixels(),
+                scale_px: r_scale_val as u32,
+                evol_alpha: preset_val.evolution.alpha,
+                evol_beta: preset_val.evolution.beta,
+                yarn_alpha: preset_val.yarn.alpha,
+                yarn_beta: preset_val.yarn.beta,
+                include_label: include_label_val,
+                policy_code: crate::persistence::get_render_trigger_policy().code().to_string(),
+            };
+            cb.emit(args);
+        }
         let cache = self.cache.clone();
         let object_url = self.object_url.clone();
         let loading = self.loading.clone();

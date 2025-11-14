@@ -7,13 +7,15 @@ pub fn sd_f64() -> f64 {
 }
 
 /// SD as f32 convenience.
-pub fn sd_f32() -> f32 { sd_f64() as f32 }
+pub fn sd_f32() -> f32 {
+    sd_f64() as f32
+}
 
 /// Theta window presets. Codes mirror SettingsPanel values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThetaWindow {
     HalfSdLeft,
-    HalfSdFull,  // centered half-range [-SD/2, SD/2]
+    HalfSdFull, // centered half-range [-SD/2, SD/2]
     HalfSdRight,
     FullSdLeft,  // [-SD, 0]
     FullSdFull,  // [-SD, SD]
@@ -67,13 +69,18 @@ pub fn normalize_custom_bounds(minv: f32, maxv: f32) -> ((f32, f32), bool, bool)
     let mut a = minv;
     let mut b = maxv;
     let mut swapped = false;
-    if a > b { std::mem::swap(&mut a, &mut b); swapped = true; }
+    if a > b {
+        std::mem::swap(&mut a, &mut b);
+        swapped = true;
+    }
     let mut clamped = false;
     let lo = -sd;
     let hi = sd;
     let ca = a.clamp(lo, hi);
     let cb = b.clamp(lo, hi);
-    if ca != a || cb != b { clamped = true; }
+    if ca != a || cb != b {
+        clamped = true;
+    }
     ((ca, cb), swapped, clamped)
 }
 

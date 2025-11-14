@@ -11,19 +11,35 @@ pub fn test_cues_panel() -> Html {
 
     let on_start = {
         let notif = notif.clone();
-        Callback::from(move |_| if let Some(api) = &notif { api.play_start.emit(()) })
+        Callback::from(move |_| {
+            if let Some(api) = &notif {
+                api.play_start.emit(())
+            }
+        })
     };
     let on_complete = {
         let notif = notif.clone();
-        Callback::from(move |_| if let Some(api) = &notif { api.play_complete.emit(()) })
+        Callback::from(move |_| {
+            if let Some(api) = &notif {
+                api.play_complete.emit(())
+            }
+        })
     };
     let on_error = {
         let notif = notif.clone();
-        Callback::from(move |_| if let Some(api) = &notif { api.play_error.emit(()) })
+        Callback::from(move |_| {
+            if let Some(api) = &notif {
+                api.play_error.emit(())
+            }
+        })
     };
     let on_manual = {
         let notif = notif.clone();
-        Callback::from(move |_| if let Some(api) = &notif { api.play_manual.emit(()) })
+        Callback::from(move |_| {
+            if let Some(api) = &notif {
+                api.play_manual.emit(())
+            }
+        })
     };
 
     html! {

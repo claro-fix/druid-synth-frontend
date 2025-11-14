@@ -19,14 +19,22 @@ pub struct PrimaryCanvasRowProps {
 
 #[function_component(PrimaryCanvasRow)]
 pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
-    let current_label = props.current.as_ref().map(|e| {
-        let short = &e.hash[..e.hash.len().min(8)];
-        format!("Current snapshot #{} {}", e.id, short)
-    }).unwrap_or_else(|| "Current (none)".into());
-    let previous_label = props.previous.as_ref().map(|e| {
-        let short = &e.hash[..e.hash.len().min(8)];
-        format!("Previous snapshot #{} {}", e.id, short)
-    }).unwrap_or_else(|| "Previous (none)".into());
+    let current_label = props
+        .current
+        .as_ref()
+        .map(|e| {
+            let short = &e.hash[..e.hash.len().min(8)];
+            format!("Current snapshot #{} {}", e.id, short)
+        })
+        .unwrap_or_else(|| "Current (none)".into());
+    let previous_label = props
+        .previous
+        .as_ref()
+        .map(|e| {
+            let short = &e.hash[..e.hash.len().min(8)];
+            format!("Previous snapshot #{} {}", e.id, short)
+        })
+        .unwrap_or_else(|| "Previous (none)".into());
 
     // Shared viewport state for the interactive canvas (current slot)
     let canvas_ref = use_node_ref();
@@ -84,9 +92,13 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         let cfg = cfg.clone();
         Callback::from(move |_: ()| {
             // Cancel previous
-            if let Some(t) = idle_timer.borrow_mut().take() { drop(t); }
+            if let Some(t) = idle_timer.borrow_mut().take() {
+                drop(t);
+            }
             // If in fit mode, don't round
-            if (*cfg).fit_mode { return; }
+            if (*cfg).fit_mode {
+                return;
+            }
             // Snapshot current values and capture clones for inner timeout closure
             let vs = *view_state;
             let snaps = (*cfg).snaps.clone();
@@ -111,7 +123,9 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         let view_state = view_state.clone();
         let schedule_idle_round = schedule_idle_round.clone();
         Callback::from(move |e: WheelEvent| {
-            if !e.ctrl_key() { return; }
+            if !e.ctrl_key() {
+                return;
+            }
             e.prevent_default();
             // Measure current box
             if let Some(el) = canvas_ref.cast::<web_sys::Element>() {
@@ -140,14 +154,16 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             if key == "+" || key == "=" {
                 let target = crate::view::next_snap(&(*cfg).snaps, view_state.zoom);
                 let vb = *view_box;
-                let cx = vb.width * 0.5; let cy = vb.height * 0.5;
+                let cx = vb.width * 0.5;
+                let cy = vb.height * 0.5;
                 let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
                 view_state.set(next);
                 schedule_idle_round.emit(());
             } else if key == "-" {
                 let target = crate::view::prev_snap(&(*cfg).snaps, view_state.zoom);
                 let vb = *view_box;
-                let cx = vb.width * 0.5; let cy = vb.height * 0.5;
+                let cx = vb.width * 0.5;
+                let cy = vb.height * 0.5;
                 let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
                 view_state.set(next);
                 schedule_idle_round.emit(());
@@ -195,7 +211,8 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         let dragging = dragging.clone();
         let last_pos = last_pos.clone();
         Callback::from(move |e: MouseEvent| {
-            if e.button() == 0 { // primary
+            if e.button() == 0 {
+                // primary
                 *dragging.borrow_mut() = true;
                 *last_pos.borrow_mut() = (e.client_x() as f64, e.client_y() as f64);
             }
@@ -206,10 +223,14 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         let last_pos = last_pos.clone();
         let view_state = view_state.clone();
         Callback::from(move |e: MouseEvent| {
-            if !*dragging.borrow() { return; }
+            if !*dragging.borrow() {
+                return;
+            }
             let (lx, ly) = *last_pos.borrow();
-            let cx = e.client_x() as f64; let cy = e.client_y() as f64;
-            let dx = cx - lx; let dy = cy - ly;
+            let cx = e.client_x() as f64;
+            let cy = e.client_y() as f64;
+            let dx = cx - lx;
+            let dy = cy - ly;
             *last_pos.borrow_mut() = (cx, cy);
             let vs = *view_state;
             let next = crate::view::ViewState { center_x: vs.center_x - dx * vs.zoom, center_y: vs.center_y - dy * vs.zoom, zoom: vs.zoom };
@@ -219,13 +240,18 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     };
     let end_drag = {
         let dragging = dragging.clone();
-        Callback::from(move |_e: MouseEvent| { *dragging.borrow_mut() = false; })
+        Callback::from(move |_e: MouseEvent| {
+            *dragging.borrow_mut() = false;
+        })
     };
 
     // Measure once on mount; subsequent resizes will be measured on wheel
     {
         let measure = measure.clone();
-        use_effect(move || { measure.emit(()); || {} });
+        use_effect(move || {
+            measure.emit(());
+            || {}
+        });
     }
 
     // Render interactive canvas element for the current slot
@@ -260,7 +286,11 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         }
     } else {
         // Single view; if show_recent but narrow, render a subtle overlay chip as a reminder
-        let chip = if props.show_recent { html!{<span class="recent-chip" aria-hidden="true" style="position:absolute; top:6px; right:8px; font-size:11px; background:#1a1d23; color:#9aa4b2; padding:2px 6px; border:1px solid #2a2f38; border-radius:3px;">{"Recent"}</span>} } else { html!{} };
+        let chip = if props.show_recent {
+            html! {<span class="recent-chip" aria-hidden="true" style="position:absolute; top:6px; right:8px; font-size:11px; background:#1a1d23; color:#9aa4b2; padding:2px 6px; border:1px solid #2a2f38; border-radius:3px;">{"Recent"}</span>}
+        } else {
+            html! {}
+        };
         html! {
             <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" style="position:relative; min-height:400px; background:#0d0f12; border:1px solid #222;">
                 { chip }

@@ -78,7 +78,8 @@ pub mod wasm {
         let q = if fail_on_conflict { "?fail_on_conflict=1" } else { "" };
         let url = format!("/api/presets{}", q);
         let body = SaveBody { preset, name };
-        let resp = Request::post(&url).json(&body).map_err(|e| ClientError::Decode(e.to_string()))?.send().await.map_err(|e| ClientError::Network(e.to_string()))?;
+        let resp =
+            Request::post(&url).json(&body).map_err(|e| ClientError::Decode(e.to_string()))?.send().await.map_err(|e| ClientError::Network(e.to_string()))?;
         map_json(resp).await
     }
 
@@ -139,6 +140,9 @@ mod tests {
     fn classify_uses_body_message() {
         let body = ApiErrorBody { code: "name_conflict".into(), message: "Name already exists".into(), trace_id: None };
         let e = classify_status(409, Some(body));
-        match e { ClientError::Conflict(msg) => assert!(msg.contains("name_conflict") && msg.contains("exists")), _ => panic!("wrong variant") }
+        match e {
+            ClientError::Conflict(msg) => assert!(msg.contains("name_conflict") && msg.contains("exists")),
+            _ => panic!("wrong variant"),
+        }
     }
 }

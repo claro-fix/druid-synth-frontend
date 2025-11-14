@@ -19,7 +19,8 @@ use http_body_util::BodyExt as _;
 use pf_synth_backend::{build_app, config::Config};
 use tower::ServiceExt;
 
-fn sd() -> f64 { // SD = 2 * pi^3
+fn sd() -> f64 {
+    // SD = 2 * pi^3
     let pi = std::f64::consts::PI;
     2.0 * pi * pi * pi
 }

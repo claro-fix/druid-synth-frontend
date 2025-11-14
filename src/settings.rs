@@ -44,7 +44,16 @@ fn load_settings() -> AppSettings {
         let decay = persistence::get_f32(persistence::keys::NOTIFY_DURATION_DECAY, AppSettings::default().notify_duration_decay).clamp(2.0, 10.0);
         let f0 = persistence::get_f32(persistence::keys::NOTIFY_F0_NORM, AppSettings::default().notify_f0_norm).clamp(0.0, 1.0);
         let dynr = persistence::get_f32(persistence::keys::NOTIFY_DYN_RANGE, AppSettings::default().notify_dyn_range).clamp(0.0, 1.0);
-        return AppSettings { show_recent_in_canvas: value, history_k: hk, max_history: mh, version: 1, audio_cues_enabled: audio_on, notify_duration_decay: decay, notify_f0_norm: f0, notify_dyn_range: dynr };
+        return AppSettings {
+            show_recent_in_canvas: value,
+            history_k: hk,
+            max_history: mh,
+            version: 1,
+            audio_cues_enabled: audio_on,
+            notify_duration_decay: decay,
+            notify_f0_norm: f0,
+            notify_dyn_range: dynr,
+        };
     }
 
     // Fallback (no persistence feature): do not touch storage; keep deterministic defaults.
@@ -60,8 +69,8 @@ fn save_settings(_s: &AppSettings) {
     {
         let s = _s; // use cfg-local binding to satisfy lints when feature enabled
         persistence::set_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, s.show_recent_in_canvas);
-    persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
-    persistence::set_u32(persistence::keys::MAX_HISTORY, s.max_history as u32);
+        persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
+        persistence::set_u32(persistence::keys::MAX_HISTORY, s.max_history as u32);
         persistence::set_bool(persistence::keys::AUDIO_CUES_ENABLED, s.audio_cues_enabled);
         persistence::set_f32(persistence::keys::NOTIFY_DURATION_DECAY, s.notify_duration_decay.clamp(2.0, 10.0));
         persistence::set_f32(persistence::keys::NOTIFY_F0_NORM, s.notify_f0_norm.clamp(0.0, 1.0));
@@ -112,7 +121,9 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
             let mut next = (*state).clone();
             next.history_k = k.clamp(2, 64);
             // Ensure max_history >= history_k
-            if next.max_history < next.history_k { next.max_history = next.history_k; }
+            if next.max_history < next.history_k {
+                next.max_history = next.history_k;
+            }
             state.set(next);
         })
     };

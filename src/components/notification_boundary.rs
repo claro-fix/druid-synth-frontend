@@ -18,7 +18,10 @@ pub struct NotificationBoundaryProps {
 #[function_component(NotificationBoundary)]
 pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
     let settings_ctx = use_context::<crate::settings::AppSettingsContext>();
-    let settings_ctx = match settings_ctx { Some(c) => c, None => return html! { for props.children.iter() } };
+    let settings_ctx = match settings_ctx {
+        Some(c) => c,
+        None => return html! { for props.children.iter() },
+    };
 
     // Toast API context (if mounted) captured once; don't call hooks inside handlers.
     let toast_api = use_context::<crate::components::toast::ToastApi>();
@@ -71,7 +74,10 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
         let settings_ctx = settings_ctx.clone();
         let toast_api = toast_api.clone();
         use_effect_with((), move |_| {
-            let Some(window) = web_sys::window() else { let cleanup: Box<dyn FnOnce()> = Box::new(|| {}); return cleanup; };
+            let Some(window) = web_sys::window() else {
+                let cleanup: Box<dyn FnOnce()> = Box::new(|| {});
+                return cleanup;
+            };
             let handler = gloo::events::EventListener::new(&window, "keydown", move |e| {
                 if let Some(ke) = e.dyn_ref::<web_sys::KeyboardEvent>() {
                     let alt = ke.alt_key();
@@ -82,7 +88,13 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
                         // Toast announce new state
                         if let Some(api) = toast_api.clone() {
                             let msg = if next { "Audio cues enabled" } else { "Audio cues disabled" };
-                            api.add.emit(crate::components::toast::ToastRequest { message: msg.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
+                            api.add.emit(crate::components::toast::ToastRequest {
+                                message: msg.into(),
+                                action_label: None,
+                                on_action: None,
+                                kind: Some(crate::components::toast::ToastKind::Info),
+                                duration_ms: None,
+                            });
                         }
                     }
                     if alt && shift && (ke.key() == "?") {
@@ -90,7 +102,13 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
                         let spoken = crate::a11y_audio_help::speak(help_text);
                         if !spoken {
                             if let Some(api) = toast_api.clone() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: help_text.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: help_text.into(),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Info),
+                                    duration_ms: None,
+                                });
                             }
                         }
                     }

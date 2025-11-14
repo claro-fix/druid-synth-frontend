@@ -25,7 +25,8 @@ pub fn split_layout() -> Html {
     const GUTTER_W: f64 = 8.0;
     let left_px = use_state(|| 320.0_f64);
     let container_ref = use_node_ref();
-    let page = use_state(|| PageKind::Gallery);
+    // Default to Easel so users immediately see parameter controls and render panel
+    let page = use_state(|| PageKind::Easel);
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Untitled".to_string()),
@@ -50,12 +51,14 @@ pub fn split_layout() -> Html {
         use_state(|| s)
     };
     // Size currently mirrors scale_px one-to-one; if/when decoupled, adjust here
-    let render_size = use_state(|| match *scale_px_state { s if s <= 512 => crate::core::RenderSize::Px512,
-                                                          s if s <= 700 => crate::core::RenderSize::Px700,
-                                                          s if s <= 1400 => crate::core::RenderSize::Px1400,
-                                                          s if s <= 2100 => crate::core::RenderSize::Px2100,
-                                                          s if s <= 2800 => crate::core::RenderSize::Px2800,
-                                                          _ => crate::core::RenderSize::Px5600 });
+    let render_size = use_state(|| match *scale_px_state {
+        s if s <= 512 => crate::core::RenderSize::Px512,
+        s if s <= 700 => crate::core::RenderSize::Px700,
+        s if s <= 1400 => crate::core::RenderSize::Px1400,
+        s if s <= 2100 => crate::core::RenderSize::Px2100,
+        s if s <= 2800 => crate::core::RenderSize::Px2800,
+        _ => crate::core::RenderSize::Px5600,
+    });
     // Image/cache/state for orchestrator
     let cache = std::rc::Rc::new(std::cell::RefCell::new(crate::LruCache::new(64)));
     let object_url = use_state(|| None::<String>);
@@ -63,6 +66,17 @@ pub fn split_layout() -> Html {
     let error = use_state(|| None::<String>);
     let img_decoding = use_state(|| false);
     let last_completed_id = std::rc::Rc::new(std::cell::RefCell::new(0_u64));
+    // Render args log (postbox): newest first, capped at 20
+    let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
+    let on_execute = {
+        let render_args_log = render_args_log.clone();
+    Callback::from(move |args: crate::RenderArgs| {
+            let mut v = (*render_args_log).clone();
+            v.insert(0, args); // newest at front
+            if v.len() > 20 { v.pop(); }
+            render_args_log.set(v);
+        })
+    };
     // Construct orchestrator once and keep Rc in a refcell for callbacks
     let orchestrator_rc = {
         let preset = preset.clone();
@@ -98,6 +112,7 @@ pub fn split_layout() -> Html {
                 activations,
                 muted,
                 last_completed_id,
+                Some(on_execute.clone()),
             ))
         })
     };
@@ -110,12 +125,19 @@ pub fn split_layout() -> Html {
             r_scale_px.set(*scale_px_state as f64);
             // Update RenderSize bucket deterministically
             let s = *scale_px_state;
-            let rs = if s <= 512 { crate::core::RenderSize::Px512 }
-                     else if s <= 700 { crate::core::RenderSize::Px700 }
-                     else if s <= 1400 { crate::core::RenderSize::Px1400 }
-                     else if s <= 2100 { crate::core::RenderSize::Px2100 }
-                     else if s <= 2800 { crate::core::RenderSize::Px2800 }
-                     else { crate::core::RenderSize::Px5600 };
+            let rs = if s <= 512 {
+                crate::core::RenderSize::Px512
+            } else if s <= 700 {
+                crate::core::RenderSize::Px700
+            } else if s <= 1400 {
+                crate::core::RenderSize::Px1400
+            } else if s <= 2100 {
+                crate::core::RenderSize::Px2100
+            } else if s <= 2800 {
+                crate::core::RenderSize::Px2800
+            } else {
+                crate::core::RenderSize::Px5600
+            };
             render_size.set(rs);
             || ()
         });
@@ -142,6 +164,7 @@ pub fn split_layout() -> Html {
         PageKind::Easel => html! {
             <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
                 <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
+                <crate::components::render_controls::RenderControls loading={*loading} last_object_url={(*object_url).clone()} trigger={render_trigger.clone()} args_log={(*render_args_log).clone()} />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
         },
@@ -159,7 +182,7 @@ pub fn split_layout() -> Html {
                     </ul>
                 </div>
             }
-        },
+        }
     };
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     let variant_class =
@@ -244,7 +267,15 @@ pub fn split_layout() -> Html {
         let app_settings = app_settings.clone();
         Callback::from(move |_: ()| {
             let Some(url) = crate::render_orchestrator::global_last_object_url() else {
-                if let Some(api) = toast_api.as_ref() { api.add.emit(crate::components::toast::ToastRequest { message: "No image to download yet".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None }); }
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "No image to download yet".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
+                    });
+                }
                 return;
             };
             // Inputs
@@ -259,20 +290,28 @@ pub fn split_layout() -> Html {
             let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
             let fname = crate::export::resolve_filename(&pattern, &inputs);
             // Build metadata and DPI mapping; current build does not rewrite PNG bytes.
-            let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val==0 { None } else { Some(dpi_val) } };
+            let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val == 0 { None } else { Some(dpi_val) } };
             let (pairs, phys) = crate::export::build_export_metadata(&inputs, &opts);
             if embed_meta || phys.is_some() {
                 if let Some(api) = toast_api.as_ref() {
-                    let note = if embed_meta && phys.is_some() { "Metadata and DPI hint requested; not embedded in this build." }
-                        else if embed_meta { "Metadata requested; not embedded in this build." }
-                        else { "DPI hint requested; not embedded in this build." };
+                    let note = if embed_meta && phys.is_some() {
+                        "Metadata and DPI hint requested; not embedded in this build."
+                    } else if embed_meta {
+                        "Metadata requested; not embedded in this build."
+                    } else {
+                        "DPI hint requested; not embedded in this build."
+                    };
                     api.add.emit(crate::components::toast::ToastRequest {
-                        message: note.into(), action_label: None, on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                        message: note.into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
                     });
                 }
                 // In future: fetch blob, rewrite PNG, then download. For now, continue with original URL.
-                let _ = pairs; let _ = phys;
+                let _ = pairs;
+                let _ = phys;
             }
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Ok(el) = doc.create_element("a") {
@@ -479,8 +518,8 @@ pub fn split_layout() -> Html {
 
     // Global shortcuts handler (Alt+1..4 focus; history; render; toggle recent)
     {
-    let app_settings = app_settings.clone();
-    let selected_id = selected_id.clone();
+        let app_settings = app_settings.clone();
+        let selected_id = selected_id.clone();
         let render_trigger_cb = render_trigger.clone();
         let on_snapshot_cb = on_snapshot.clone();
         let on_restore_previous_cb = on_restore_previous.clone();
@@ -499,7 +538,13 @@ pub fn split_layout() -> Html {
                         if !*first_shortcut_seen.borrow() {
                             *first_shortcut_seen.borrow_mut() = true;
                             if let Some(api) = toast_api.clone() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: "Shortcut active. See Info page for list.".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: "Shortcut active. See Info page for list.".into(),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Info),
+                                    duration_ms: None,
+                                });
                             }
                         }
                         match sc {
@@ -516,11 +561,22 @@ pub fn split_layout() -> Html {
                                 let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
                                 if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
-                                    if let Some(pid) = prev { vis.retain(|e| e.id != pid); }
+                                    if let Some(pid) = prev {
+                                        vis.retain(|e| e.id != pid);
+                                    }
                                 }
-                                if vis.len() > history_k { let start = vis.len() - history_k; vis = vis[start..].to_vec(); }
+                                if vis.len() > history_k {
+                                    let start = vis.len() - history_k;
+                                    vis = vis[start..].to_vec();
+                                }
                                 let items: Vec<u64> = vis.into_iter().map(|e| e.id).collect();
-                                if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos > 0 { selected_id.set(Some(items[pos-1])); } } }
+                                if let Some(sel) = *selected_id {
+                                    if let Some(pos) = items.iter().position(|&id| id == sel) {
+                                        if pos > 0 {
+                                            selected_id.set(Some(items[pos - 1]));
+                                        }
+                                    }
+                                }
                             }
                             crate::shortcuts::Shortcut::HistoryNext => {
                                 ke.prevent_default();
@@ -528,16 +584,35 @@ pub fn split_layout() -> Html {
                                 let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
                                 if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
-                                    if let Some(pid) = prev { vis.retain(|e| e.id != pid); }
+                                    if let Some(pid) = prev {
+                                        vis.retain(|e| e.id != pid);
+                                    }
                                 }
-                                if vis.len() > history_k { let start = vis.len() - history_k; vis = vis[start..].to_vec(); }
+                                if vis.len() > history_k {
+                                    let start = vis.len() - history_k;
+                                    vis = vis[start..].to_vec();
+                                }
                                 let items: Vec<u64> = vis.into_iter().map(|e| e.id).collect();
-                                if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos + 1 < items.len() { selected_id.set(Some(items[pos+1])); } } }
+                                if let Some(sel) = *selected_id {
+                                    if let Some(pos) = items.iter().position(|&id| id == sel) {
+                                        if pos + 1 < items.len() {
+                                            selected_id.set(Some(items[pos + 1]));
+                                        }
+                                    }
+                                }
                             }
                             crate::shortcuts::Shortcut::Region(n) => {
-                                let id = match n { 1 => "region-nav", 2 => "region-left", 3 => "region-canvas", 4 => "region-history", _ => "" };
+                                let id = match n {
+                                    1 => "region-nav",
+                                    2 => "region-left",
+                                    3 => "region-canvas",
+                                    4 => "region-history",
+                                    _ => "",
+                                };
                                 if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                                    if let Some(el) = doc.get_element_by_id(id) { let _ = el.dyn_into::<web_sys::HtmlElement>().map(|e| e.focus()); }
+                                    if let Some(el) = doc.get_element_by_id(id) {
+                                        let _ = el.dyn_into::<web_sys::HtmlElement>().map(|e| e.focus());
+                                    }
                                 }
                             }
                             crate::shortcuts::Shortcut::RenderNow => {
@@ -600,7 +675,9 @@ pub fn split_layout() -> Html {
             let clamp_left_cb2 = clamp_left_cb.clone();
             let drag_flag_move = drag_flag.clone();
             let move_listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "mousemove", move |ev| {
-                if !*drag_flag_move.borrow() { return; }
+                if !*drag_flag_move.borrow() {
+                    return;
+                }
                 if let Some(me) = ev.dyn_ref::<web_sys::MouseEvent>() {
                     if let Some(el) = container_ref2.cast::<web_sys::HtmlElement>() {
                         let rect = el.get_bounding_client_rect();
@@ -627,10 +704,22 @@ pub fn split_layout() -> Html {
         Callback::from(move |e: KeyboardEvent| {
             let step = if e.shift_key() { 24.0 } else { 12.0 };
             match e.key().as_str() {
-                "ArrowLeft" => { e.prevent_default(); left_px.set(clamp_left_cb.emit((*left_px) - step)); }
-                "ArrowRight" => { e.prevent_default(); left_px.set(clamp_left_cb.emit((*left_px) + step)); }
-                "Home" => { e.prevent_default(); left_px.set(clamp_left_cb.emit(MIN_LEFT_PX)); }
-                "End" => { e.prevent_default(); left_px.set(clamp_left_cb.emit(f64::INFINITY)); }
+                "ArrowLeft" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit((*left_px) - step));
+                }
+                "ArrowRight" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit((*left_px) + step));
+                }
+                "Home" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit(MIN_LEFT_PX));
+                }
+                "End" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit(f64::INFINITY));
+                }
                 _ => {}
             }
         })
@@ -745,7 +834,7 @@ pub fn split_layout() -> Html {
                 </div>
                 <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
                     <HistoryStrip
-                        entries={items_vec.clone()} 
+                        entries={items_vec.clone()}
                         show_recent={recent_enabled}
                         previous_id={previous_snapshot.as_ref().map(|e| e.id)}
                         selected_id={*selected_id}
