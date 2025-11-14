@@ -1,13 +1,18 @@
 # X — PF Synth Params: Scale UI + Panels
-Status: proposal (awaiting approval)
+Status: in-progress
 Milestone: R1 (core authoring)
-Owner: claro-fix (implementation: agentic-llm)
+Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: src/components/{evolyarn_panel.rs,activations_grid.rs,render_orchestrator.rs,split_layout.rs}
 Depends on: SplitLayout shell; Orchestrator debounce/policy; Toast/Status infra
 
 Branch: x-pfsynth-params-scale-ui-and-panels
 Task file: tasks/x-pfsynth-params-scale-ui-and-panels.md
 Outcome file (on completion): task-outcomes/x-pfsynth-params-scale-ui-and-panels.md
+Next:
+- Implement RenderScaleSection and integrate into PfSynthParamsPanel
+- Wire orchestrator payload to use r_scale_px and r_bias_px=0
+- Add baseline Save/Reset controls and persistence (feature-gated)
+- Add unit + wasm tests; update README/CHANGELOG snippets
 
 ## Purpose
 Introduce a unified, accessible UI for PF Synth parameters with a specific focus on:
@@ -15,6 +20,22 @@ Introduce a unified, accessible UI for PF Synth parameters with a specific focus
 - Grouped Evolution/Yarn editors.
 - Integration with the Activation Grid (existing) in a single Parameters area.
 - Strict input validation (reject, do not silently clamp), debounced renders.
+
+## Assumptions & constraints
+- Assumption: Backend remains params-only for rendering; no preset CRUD needed for this task.
+- Constraint: Bias is fixed at 0.0 and must not be editable.
+- Constraint: Debounce interval 250 ms shared across params; Manual policy requires explicit render.
+
+## Invariants & contracts
+- Determinism: UI changes trigger deterministic payloads; no time-based inputs.
+- Performance budget: Keep event handlers lightweight; no allocations in hot paths beyond UI state.
+- Error handling: Invalid inputs show toasts and are rejected; do not silently clamp.
+- Public API surface: No new public Rust APIs; UI component props/types contained in crate.
+
+## Deliverables
+- Code: `src/components/render_scale_section.rs`, `src/components/pf_synth_params_panel.rs` (if new), wiring in existing panels.
+- Tests: unit (validation helpers) and wasm (debounced renders, Save/Reset behavior).
+- Docs: README snippets updated if UI changes are user-visible; CHANGELOG Unreleased line.
 
 ## Scope
 - Left column (Parameters):
@@ -33,6 +54,14 @@ Introduce a unified, accessible UI for PF Synth parameters with a specific focus
   - Never renders/accepts Bias (always 0.0 in payload).
 - Existing `EvolYarnPanel` kept, with validation toast on out-of-range.
 - Optional wrapper `PfSynthParamsPanel` aggregates sections under one `.panel`.
+
+## Acceptance (verifier checklist)
+- [ ] A single Parameters panel shows Evolution, Yarn, and Scale (px). Bias is not visible.
+- [ ] Scale editor supports quick-pick presets and direct number entry (12..5600 px).
+- [ ] Edits coalesce into debounced renders; Manual policy requires explicit Render.
+- [ ] Activation Grid remains present and performant.
+- [ ] A11y roles and labels are present and consistent.
+- [ ] Save/Reset present: Save updates the in-session (and optionally persisted) baseline; Reset fully restores baseline across all edited areas and clears grid undo/redo.
 
 ## Validation
 - Scale (px): finite number, integerish display, bounds [12, 5600]. On invalid input → error toast, value rejected.
@@ -71,13 +100,16 @@ Introduce a unified, accessible UI for PF Synth parameters with a specific focus
 - Wasm: editing Scale via input and via preset dropdown coalesces into a single debounced render; invalid input → toast; sliders behaviour unchanged.
 - Wasm: Save then Reset returns state exactly; Manual policy does not render on Save; Reset triggers a single render via SettingsChanged.
 
-## Acceptance Criteria
-- A single Parameters panel shows Evolution, Yarn, and Scale (px). Bias is not visible.
-- Scale editor supports quick-pick presets and direct number entry (12..5600 px).
-- Edits coalesce into debounced renders; Manual policy requires explicit Render.
-- Activation Grid remains present and performant.
-- A11y roles and labels are present and consistent.
-- Save/Reset present: Save updates the in-session (and optionally persisted) baseline; Reset fully restores baseline across all edited areas and clears grid undo/redo.
+## Edge cases
+- Zero-length activation lists (empty v) — UI remains stable; no render flood.
+- Slider precise inputs at 0/1 boundaries — accepted; rounded display consistent.
+- Persisted baseline older schema (missing fields) — defaults applied safely.
+
+## Quality gates (to be filled before merge)
+- Build: cargo check — PASS
+- Examples (if touched): cargo check --examples — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? yes/no with TODO if allowed
 
 ## Risks & Mitigations
 - Slider drag floods → shared 250 ms debounce (already in orchestrator policy).
@@ -95,3 +127,14 @@ Introduce a unified, accessible UI for PF Synth parameters with a specific focus
 - Add tests (unit + wasm).
 - Add Save/Reset controls to the Parameters panel with the baseline semantics above.
 - (Follow-up) Add repo-baseline picker backed by static JSONs.
+
+## Docs impact
+- README.md — brief note on Scale editor and baseline controls
+- CHANGELOG.md — Unreleased: “UI: Parameters panel adds Scale editor with presets; Save/Reset baseline”
+
+## Definition of Done
+- [ ] Quality gates PASS
+- [ ] Tests added/updated and green
+- [ ] Docs/CHANGELOG updated
+- [ ] Outcome file authored with summary/rationale
+- [ ] “Next” reflects no pending items or follow-ups created

@@ -1,4 +1,5 @@
-mod api;
+pub mod api2;
+pub use api2 as api;
 mod components;
 mod core;
 mod events;

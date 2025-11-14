@@ -48,7 +48,7 @@ pub fn split_layout() -> Html {
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" style="display:flex; flex-direction:column; gap:12px;">
-                <div class="panel">{"Gallery (placeholder)"}</div>
+                <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
         },

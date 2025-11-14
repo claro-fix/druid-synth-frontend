@@ -34,6 +34,7 @@ Key modules (frontend):
 - Optional persistence (`--features persist`) for view state & activation edits.
 - Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max; export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
+ - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
 ### History internals (Task 23)
 A new fixed-capacity ring buffer backs snapshot history in memory:

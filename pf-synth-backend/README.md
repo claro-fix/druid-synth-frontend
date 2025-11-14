@@ -2,6 +2,16 @@
 
 This service provides a simple filesystem-backed API for managing PfSynth presets.
 
+## Presets API (filesystem-backed)
+
+- GET `/api/presets` → `{ entries: [{ name, hash }] }`
+- GET `/api/presets/{hash}` → PfSynthPreset JSON
+- POST `/api/presets` with body `{ preset, name }` and optional `?fail_on_conflict=1`
+  - 201 `{ hash, name }` (idempotent also 201)
+  - Conflict without flag → timestamp-suffixed `name-YYYYMMDD-HHMMSS`
+  - Conflict with `fail_on_conflict=1` → 409 `{ code: "name_conflict" }`
+- DELETE `/api/presets/{hash}` → 200 OK (no body); 404 if not found
+
 ## SDIF export
 
 - Endpoint: `GET /api/presets/{hash}/sdif`

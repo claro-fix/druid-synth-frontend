@@ -4,14 +4,14 @@ pub mod middleware;
 pub mod routes;
 pub mod storage;
 
-use axum::{Router, routing::get, extract::State, Json};
+use axum::{Router, routing::get, extract::{State, Path, Query}, Json};
 use axum::routing::post;
 use axum::response::IntoResponse;
 use tower_http::trace::TraceLayer;
 use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
 use tower_http::cors::{CorsLayer, Any, AllowOrigin};
-use routes::{health, list_presets};
+use routes::health;
 use std::sync::Arc;
 use crate::errors::ApiError;
 // South North rendering API (params-only)
@@ -41,7 +41,9 @@ pub fn build_app(cfg: &config::Config) -> Router {
     let router = Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
-        .route("/api/presets", get(list_presets))
+        // presets API
+        .route("/api/presets", get(list_presets_handler).post(post_preset))
+        .route("/api/presets/:hash", get(get_preset_by_hash).delete(delete_preset_by_hash))
         .route("/api/limits", get(get_limits))
         .route("/api/render", post(render_png))
         // test helpers
@@ -668,7 +670,74 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
 
 type SnPfSynthArgs = south_north::pf_synth_core::PfSynthArgs;
 
-// Removed preset CRUD endpoints entirely.
+// Read-only preset endpoints (list + get by hash)
+async fn list_presets_handler(State(state): State<AppState>) -> Result<Json<crate::storage::PresetsList>, ApiError> {
+    match crate::storage::list_presets(&state.cfg) {
+        Ok(list) => Ok(Json(list)),
+        Err(e) => Err(storage_err_to_api(e)),
+    }
+}
+
+async fn get_preset_by_hash(State(state): State<AppState>, Path(hash): Path<String>) -> Result<Json<pf_synth_shared::PfSynthPreset>, ApiError> {
+    match crate::storage::read_preset(&state.cfg, &hash) {
+        Ok(p) => Ok(Json(p)),
+        Err(e) => Err(storage_err_to_api(e)),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PostPresetBody {
+    preset: pf_synth_shared::PfSynthPreset,
+    name: String,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct PostPresetQuery {
+    #[serde(default)]
+    fail_on_conflict: Option<u8>,
+}
+
+async fn post_preset(
+    State(state): State<AppState>,
+    Query(q): Query<PostPresetQuery>,
+    Json(body): Json<PostPresetBody>,
+) -> Result<axum::response::Response, ApiError> {
+    let fail = matches!(q.fail_on_conflict, Some(v) if v != 0);
+    match crate::storage::write_preset(&state.cfg, &body.name, &body.preset, fail) {
+        Ok((hash, final_name)) => {
+            let resp_body = serde_json::json!({"hash": hash, "name": final_name});
+            let resp = axum::http::Response::builder()
+                .status(axum::http::StatusCode::CREATED)
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(axum::body::Body::from(serde_json::to_vec(&resp_body).unwrap()))
+                .unwrap();
+            Ok(resp)
+        }
+        Err(e) => Err(storage_err_to_api(e)),
+    }
+}
+
+async fn delete_preset_by_hash(State(state): State<AppState>, Path(hash): Path<String>) -> Result<axum::response::Response, ApiError> {
+    match crate::storage::delete_preset(&state.cfg, &hash) {
+        Ok(true) => Ok(axum::http::Response::builder().status(axum::http::StatusCode::OK).body(axum::body::Body::empty()).unwrap()),
+        Ok(false) => Err(ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() }),
+        Err(e) => Err(storage_err_to_api(e)),
+    }
+}
+
+fn storage_err_to_api(e: crate::storage::StorageError) -> ApiError {
+    use crate::storage::StorageError as SE;
+    match e {
+        SE::NotFound => ApiError::NotFound { code: "not_found".into(), message: "preset not found".into() },
+        SE::NameConflict => ApiError::Conflict { code: "name_conflict".into(), message: "conflicting preset name".into() },
+        SE::InvalidPreset(msg) => ApiError::Invalid { code: "invalid_preset".into(), message: msg.into() },
+        SE::PresetCorrupt(msg) => ApiError::Invalid { code: "preset_corrupt".into(), message: msg.into() },
+        SE::IndexCorrupt(msg) => ApiError::Invalid { code: "index_corrupt".into(), message: msg.into() },
+        SE::Io(msg) => ApiError::Internal { detail: Some(format!("storage io: {}", msg)) },
+    }
+}
+
+// Removed preset write endpoints entirely.
 
 // Test routes used by config tests
 async fn force_error() -> Result<axum::response::Response, ApiError> {

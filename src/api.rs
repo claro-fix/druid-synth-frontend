@@ -1,3 +1,4 @@
+pub mod presets_client;
 use gloo::net::http::Request;
 
 // Active render endpoint: posts parameter payloads (modern path).

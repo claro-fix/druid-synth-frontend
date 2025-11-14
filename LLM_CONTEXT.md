@@ -13,10 +13,9 @@ Scope
 - API
   - GET /api/presets → { entries: [{ name, hash }] }
   - GET /api/presets/:hash → PfSynthPreset JSON
-  - POST /api/presets { preset, name } → 201 { hash, path, name } (200 idempotent)
-  - DELETE /api/presets/:hash → { ok: true }
-  - POST /api/render { preset, size: "small|medium|large", show_label? } → image/png
-  - GET /api/render/:hash?size=<S|M|L>&show_label=<0|1> → image/png (optional)
+  - POST /api/presets { preset, name } → 201 { hash, name } (idempotent also 201)
+  - DELETE /api/presets/:hash → 200 OK (no body)
+  - POST /api/render … (see backend docs for current body shape)
 - Rendering
   - Deterministic; square black background; orange stroke; sizes: 512/1080/2160; label overlay toggle.
 - Storage

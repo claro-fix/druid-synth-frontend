@@ -91,8 +91,8 @@ E2E:
 As an Editor, I can save the current preset under a chosen name.
 
 Acceptance:
-- POST /api/presets `{ preset, name }` returns 201 `{ hash, path, name }` on first save.  
-- If `name` exists with same hash: 200 idempotent.  
+- POST /api/presets `{ preset, name }` returns 201 `{ hash, name }` on first save.  
+- If `name` exists with same hash: 201 idempotent with same `{ hash, name }`.  
 - If conflict: server either appends timestamp suffix or returns 409 if `?fail_on_conflict=1`.  
 - Index updates and list refreshes.
 
@@ -130,7 +130,7 @@ E2E:
 As an Editor, I can delete a preset by hash.
 
 Acceptance:
-- DELETE /api/presets/:hash returns `{ ok: true }`.  
+- DELETE /api/presets/:hash returns 200 OK (no body).  
 - Entry removed from index and UI list; editor clears if the active preset was deleted.
 
 E2E:
