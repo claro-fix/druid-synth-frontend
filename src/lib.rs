@@ -190,10 +190,17 @@ fn app() -> Html {
     }
 }
 
-#[cfg(all(target_arch = "wasm32", not(feature = "test-api")))]
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
+// Always provide a run_app function for wasm tests and examples.
+#[cfg(target_arch = "wasm32")]
 pub fn run_app() {
     yew::Renderer::<App>::new().render();
+}
+
+// In non-test builds, expose run_app as the JS start entrypoint.
+#[cfg(all(target_arch = "wasm32", not(feature = "test-api")))]
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+pub fn _start() {
+    run_app();
 }
 
 // Test-only: allow wasm tests to mount the app explicitly without relying on the start attribute.

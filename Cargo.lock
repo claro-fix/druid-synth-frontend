@@ -2828,6 +2828,7 @@ dependencies = [
  "axum",
  "gloo 0.6.1",
  "gloo-file 0.3.0",
+ "gloo-net 0.4.0",
  "gloo-timers 0.2.6",
  "hex",
  "http-body-util",

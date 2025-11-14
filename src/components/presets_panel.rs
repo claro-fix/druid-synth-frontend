@@ -90,7 +90,9 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                                     });
                                 }
                                 selected.set(Some(resp.hash));
-                                refresh.emit(());
+                                // Synthesize a MouseEvent for the callback type
+                                let evt = web_sys::MouseEvent::new("click").ok();
+                                if let Some(e) = evt { refresh.emit(e); }
                             }
                             Err(err) => {
                                 if let Some(api) = toast_api.as_ref() {
@@ -142,7 +144,8 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                                 });
                             }
                             selected.set(None);
-                            refresh.emit(());
+                            let evt = web_sys::MouseEvent::new("click").ok();
+                            if let Some(e) = evt { refresh.emit(e); }
                         }
                         Err(err) => {
                             if let Some(api) = toast_api.as_ref() {
@@ -167,15 +170,18 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
         let toast_api = toast_api.clone();
         Callback::from(move |hash: String| {
             selected.set(Some(hash.clone()));
+            // Clone handles for use inside async block to avoid moving them out of the outer closure
+            let preset2 = preset.clone();
+            let toast_api2 = toast_api.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
                     match crate::api2::presets_client::wasm::get(&hash).await {
                         Ok(p) => {
-                            preset.set(p);
+                            preset2.set(p);
                         }
                         Err(err) => {
-                            if let Some(api) = toast_api.as_ref() {
+                            if let Some(api) = toast_api2.as_ref() {
                                 api.add.emit(crate::components::toast::ToastRequest {
                                     message: format!("Load failed: {}", err),
                                     action_label: None,

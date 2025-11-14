@@ -21,6 +21,7 @@ wasm-bindgen = "=0.2.100"
 gloo = "0.6" # for File/Storage/Timers etc.
 gloo-timers = { version = "0.2", features = ["futures"] }
 gloo-file = { version = "0.3", features = ["futures"] }
+gloo-net = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 pf-synth-shared = { path = "./pf-synth-shared" }
@@ -32,6 +33,7 @@ web-sys = { version = "0.3", features = [
 	"HtmlAnchorElement", "HtmlInputElement", "HtmlSelectElement",
 	"HtmlDivElement", "HtmlImageElement",
 	"KeyboardEvent", "KeyboardEventInit", "WheelEvent", "WheelEventInit", "MouseEvent",
+	"DomTokenList",
 	"CssStyleDeclaration", "Storage", "DomRect",
 	"Url", "Blob", "File", "FileList",
 	# Audio

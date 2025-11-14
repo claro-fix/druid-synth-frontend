@@ -69,7 +69,8 @@ async fn history_select_and_navigate() {
 
     // Click the last thumb (newest)
     let last = buttons.item(buttons.length() - 1).unwrap();
-    click(&last);
+    let last_el: Element = last.dyn_into().expect("Node should be an Element");
+    click(&last_el);
     gloo::timers::future::TimeoutFuture::new(30).await;
 
     // Current canvas aria-label should reflect selected id
