@@ -48,6 +48,16 @@ Contract:
 - Performance: no reallocations on the hot path; small constant-time operations only.
 - Safety: URLs are revoked on eviction to avoid leaks.
 
+### History window K (Task 24)
+The History Strip now renders a window of K thumbnails sourced from the ring buffer:
+- K comes from Settings → History (default 8; clamped to [2, 64]).
+- When "Show Recent in Canvas" is ON, the strip shows K-1 items (the most recent is already visible as Previous in the canvas row).
+- When OFF, the strip shows K items.
+- Navigation (Prev/Next buttons or Alt+[ / Alt+]) is confined to the currently displayed slice so focus and selection remain stable.
+- Focus management: when selection changes, the corresponding thumbnail receives focus to support keyboard users.
+
+Tests: a wasm test asserts exactly K items render when history length ≥ K and recent-in-canvas is OFF, and that Alt+[ updates selection within the window.
+
 Render policy and debounce
 - Policies: Manual (only explicit requests render), Auto (on change), Debounced (trailing debounce), and Hybrid (view/settings debounced; explicit always immediate). Changing the policy applies immediately; orchestration consults the current policy on each trigger.
 - Debounce: adjustable in [30, 2000] ms; clamped on blur and applied instantly to the orchestrator (max-wait recomputed deterministically).

@@ -1,4 +1,5 @@
 use yew::prelude::*;
+use wasm_bindgen::JsCast;
 use web_sys::MouseEvent;
 use crate::history_ring::Entry as RingEntry;
 
@@ -16,6 +17,22 @@ pub struct HistoryStripProps {
 
 #[function_component(HistoryStrip)]
 pub fn history_strip(props: &HistoryStripProps) -> Html {
+    let container_ref = use_node_ref();
+    // Focus the selected item when selection changes to preserve keyboard context
+    {
+        let container_ref = container_ref.clone();
+        let sel = props.selected_id;
+        use_effect_with(sel, move |&sid| {
+            if let Some(id) = sid {
+                if let Some(el) = container_ref.cast::<web_sys::Element>() {
+                    let selector = format!("[data-snapshot-id='{}']", id);
+                    if let Ok(Some(node)) = el.query_selector(&selector) {
+                        if let Ok(btn) = node.dyn_into::<web_sys::HtmlElement>() { let _ = btn.focus(); }
+                    }
+                }
+            }
+        });
+    }
     let mut display: Vec<&RingEntry> = props.entries.iter().collect();
     // Exclude previous when show_recent to enforce K-1 rule if a matching id is provided
     if props.show_recent {
@@ -45,7 +62,8 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
         Callback::from(move |_| { if let Some(id) = next_sel { on_select.emit(id); } })
     };
     html! {
-        <div class="history-strip" data-testid="history-strip" role="listbox" aria-label="Snapshots history" style="display:flex; align-items:center; gap:6px; overflow-x:auto;">
+        <div ref={container_ref}
+            class="history-strip" data-testid="history-strip" role="listbox" aria-label="Snapshots history" style="display:flex; align-items:center; gap:6px; overflow-x:auto;">
             <button type="button" class="btn" data-testid="history-prev-btn" aria-label="Previous snapshot" onclick={on_prev.clone()} disabled={prev_sel.is_none()}>{"Prev"}</button>
             { for display.into_iter().map(|e| {
                 let short = &e.hash8;

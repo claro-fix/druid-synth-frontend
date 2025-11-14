@@ -107,6 +107,16 @@ pub fn split_layout() -> Html {
     let mut items_vec = ring_visible.clone();
     // Present left→right as oldest→newest
     items_vec.reverse();
+    // Enforce K or K-1 window deterministically from the right (newest side)
+    if recent_enabled {
+        if let Some(prev) = previous_snapshot.as_ref() {
+            items_vec.retain(|e| e.id != prev.id);
+        }
+    }
+    if items_vec.len() > history_k {
+        let start = items_vec.len() - history_k;
+        items_vec = items_vec[start..].to_vec();
+    }
     if recent_enabled {
         if let Some(prev) = previous_snapshot.as_ref() {
             items_vec.retain(|e| e.id != prev.id);
@@ -414,12 +424,27 @@ pub fn split_layout() -> Html {
                             }
                             crate::shortcuts::Shortcut::HistoryPrev => {
                                 ke.prevent_default();
-                                let items: Vec<u64> = crate::history_ring::get_visible_owned(history_k).into_iter().map(|e| e.id).collect();
+                                // Recompute the current display window (oldest→newest)
+                                let mut vis = crate::history_ring::get_visible_owned(history_k);
+                                let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
+                                vis.reverse();
+                                if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
+                                    if let Some(pid) = prev { vis.retain(|e| e.id != pid); }
+                                }
+                                if vis.len() > history_k { let start = vis.len() - history_k; vis = vis[start..].to_vec(); }
+                                let items: Vec<u64> = vis.into_iter().map(|e| e.id).collect();
                                 if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos > 0 { selected_id.set(Some(items[pos-1])); } } }
                             }
                             crate::shortcuts::Shortcut::HistoryNext => {
                                 ke.prevent_default();
-                                let items: Vec<u64> = crate::history_ring::get_visible_owned(history_k).into_iter().map(|e| e.id).collect();
+                                let mut vis = crate::history_ring::get_visible_owned(history_k);
+                                let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
+                                vis.reverse();
+                                if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
+                                    if let Some(pid) = prev { vis.retain(|e| e.id != pid); }
+                                }
+                                if vis.len() > history_k { let start = vis.len() - history_k; vis = vis[start..].to_vec(); }
+                                let items: Vec<u64> = vis.into_iter().map(|e| e.id).collect();
                                 if let Some(sel) = *selected_id { if let Some(pos) = items.iter().position(|&id| id == sel) { if pos + 1 < items.len() { selected_id.set(Some(items[pos+1])); } } }
                             }
                             crate::shortcuts::Shortcut::Region(n) => {

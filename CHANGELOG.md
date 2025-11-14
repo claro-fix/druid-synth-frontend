@@ -6,6 +6,7 @@
  - Task 21 — ARIA live and toasts: Toasts now explicitly include `aria-atomic="true"` and retain a 1s dedupe window to prevent repeat announcements; StatusAnnouncer already uses a 500 ms dedupe window.
 	- Task 22 — Audio cues (in progress): Optional WebAudio tones for render start/complete/error/manual events with deterministic envelope and polyphony (≤7 voices), gated by user setting and feature/environment; provider `NotificationBoundary` wires orchestrator metrics and Alt+A toggle.
 	- Task 23 — History ring core: Introduced `HistoryRing` (fixed-capacity, O(1) push/select) with URL revocation on overwrite and integration into the render orchestrator; capacity synced from Settings at app mount. README documents the history internals.
+	- Task 24 — History window K UI: History Strip renders a K-item window (K-1 when Recent is shown alongside Current). Keyboard (Alt+[ / Alt+]) and Prev/Next navigation are confined to the visible slice; selection focus is preserved. Added wasm test `history_k_window_wasm.rs`.
 
 ## Unreleased
 - Task 15 – History strip foundation: Prev/Next controls, ARIA roles (listbox/option), K/K-1 thumbnail logic, and selection wiring to canvas labels. Added wasm test `history_select_and_navigate_wasm.rs`.

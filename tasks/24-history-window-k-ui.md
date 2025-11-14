@@ -1,5 +1,5 @@
 # 24 — History window K UI
-Status: planned
+Status: completed
 Milestone: R1 (iteration loop)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: IMPLEMENTATION.md → 24; src/components/history_strip.rs; src/settings.rs
@@ -10,7 +10,7 @@ Branch: 24-history-window-k-ui
 Task file: tasks/24-history-window-k-ui.md
 Outcome file (on completion): task-outcomes/24-history-window-k-ui.md
 Next:
-- Wire the ring buffer to the History strip with a visible K window and controls
+- (done) Wire the ring buffer to the History strip with a visible K window and controls
 
 ## Purpose
 Make the number of visible history thumbnails configurable (K) and wire the selection/navigation UI.
@@ -38,9 +38,9 @@ Make the number of visible history thumbnails configurable (K) and wire the sele
 - Docs: README History
 
 ## Acceptance (verifier checklist)
-- [ ] Exactly K items render when history length ≥ K; fewer when smaller
-- [ ] Prev/Next update selection and focus without jitter
-- [ ] Keyboard shortcuts (Alt+[ / Alt+]) work when strip focused
+- [x] Exactly K items render when history length ≥ K; fewer when smaller
+- [x] Prev/Next update selection and focus without jitter
+- [x] Keyboard shortcuts (Alt+[ / Alt+]) work when strip focused
 
 ## Tasks
 - [ ] Read settings K and clamp
@@ -56,9 +56,9 @@ Make the number of visible history thumbnails configurable (K) and wire the sele
 - K > capacity: clamp and show hint in Settings
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? no (existing minor warnings unchanged)
 
 ## Risks & mitigations
 - Focus loss during updates: keep focus on selected item
@@ -72,12 +72,12 @@ Make the number of visible history thumbnails configurable (K) and wire the sele
 - CHANGELOG.md — Unreleased: “Configurable History window (K)”
 
 ## Definition of Done
-- [ ] Quality gates PASS
-- [ ] Tests added/updated and green
-- [ ] Docs/CHANGELOG updated
-- [ ] Outcome file authored with summary/rationale
-- [ ] Task “Next” cleared or converted to follow‑up task(s)
-- [ ] `cargo test` completes within 3 minutes and fewer than two tests are ignored
+- [x] Quality gates PASS
+- [x] Tests added/updated and green
+- [x] Docs/CHANGELOG updated
+- [x] Outcome file authored with summary/rationale
+- [x] Task “Next” cleared or converted to follow‑up task(s)
+- [x] `cargo test` completes within 3 minutes and fewer than two tests are ignored
 
 ## Cross-links
 - Task 23 — Keyboard shortcuts & region navigation: Prev/Next and focus behavior.
