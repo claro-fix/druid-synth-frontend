@@ -1,6 +1,12 @@
 ## Unreleased
 
 ### Added
+- Task: Render Controls & Live Update — Delivered per spec without scope additions:
+	- Render Now button with in-flight disabled state and spinner.
+	- Debounced auto renders aligned with policy (Auto/Debounced/Hybrid); Manual blocks auto.
+	- Image preview swaps placeholder→image on first render.
+	- Render Args postbox (max 20, newest first) with request id, hash8, size, scale, Eα/Eβ, Yα/Yβ, policy, label flag.
+	- Accessible labels and role="log" for postbox.
 - Editor: Presets panel (Gallery) — list, Save (optional strict conflict), and Delete, wired to backend CRUD. Added typed WASM client (`api2::presets_client`) and error mapping. Docs updated.
 - Task 18 — Export metadata and DPI: Settings to request embedding deterministic tEXt metadata (preset, hash, size_px, include_label) and a DPI hint (pHYs). Download path builds metadata and shows a polite no-op toast when embedding is unavailable in the current build.
  - Task 20 — Recent-in-canvas split view: Deterministic layout switches to two-up (Current + Previous) when width ≥ 1100 px; below threshold it shows a single canvas with a subtle “Recent” overlay chip. No extra renders triggered by layout changes.

@@ -603,6 +603,23 @@ mod core_tests {
     }
 
     #[test]
+    fn policy_manual_blocks_settings_changed() {
+        // Manual policy should only allow ExplicitUserRequest; SettingsChanged should be filtered by should_trigger
+        let manual = crate::persistence::RenderTriggerPolicy::Manual;
+        assert!(!should_trigger(&manual, &RenderTrigger::SettingsChanged));
+        assert!(should_trigger(&manual, &RenderTrigger::ExplicitUserRequest));
+    }
+
+    #[test]
+    fn policy_hybrid_allows_settings_changed() {
+        let hybrid = crate::persistence::RenderTriggerPolicy::Hybrid;
+        assert!(should_trigger(&hybrid, &RenderTrigger::SettingsChanged));
+        assert!(should_trigger(&hybrid, &RenderTrigger::ExplicitUserRequest));
+        // AutoIntervalTick is false under Hybrid for now
+        assert!(!should_trigger(&hybrid, &RenderTrigger::AutoIntervalTick));
+    }
+
+    #[test]
     fn max_wait_forces_execution() {
         let mut core = OrchestratorCore::new(200, 400);
         core.request(0, RenderTrigger::ViewChanged, "x".into());

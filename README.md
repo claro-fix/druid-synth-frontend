@@ -36,6 +36,15 @@ Key modules (frontend):
 - SDIF import/export stubs (toward deeper integration with `south_north`).
  - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
+### Render Controls & Live Update (Task: x-pfsynth-render-controls-and-live-update)
+- Panel includes a Render Now button (id="render-now"), a loading spinner, an image preview, and a "Render Args" postbox.
+- Behavior:
+	- Debounced auto renders (250 ms) on parameter edits when policy permits (Auto/Debounced/Hybrid).
+	- Manual policy disables auto renders; Render Now still triggers an immediate render.
+	- Spinner shows during in-flight requests and hides on completion; image placeholder is shown until first render.
+	- Postbox lists up to 20 recent render argument summaries (newest first) with request id, hash8, size px, scale px, Eα/Eβ, Yα/Yβ, policy, and label flag.
+	- Accessibility: role="group" and aria-labels for controls; postbox has role="log"; live hints use aria-live="polite".
+
 ### History internals (Task 23)
 A new fixed-capacity ring buffer backs snapshot history in memory:
 - Data structure: `HistoryRing { cap, len, head, sel, buf }` with O(1) push/select operations.
