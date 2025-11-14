@@ -24,7 +24,7 @@ async fn render_and_save(v: &[f64], name: &str) {
             "e_alpha": 1.0,
             "e_beta": 1.0,
             "r_bias_px": 0.0,
-            "r_scale_px": 0.72_f64 * 1400.0
+            "r_scale_px": 1400.0
         },
         "size_px": 1400
     });
