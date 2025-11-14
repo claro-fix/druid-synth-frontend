@@ -1,5 +1,5 @@
 # x-backend-presets-crud-restoration — Restore preset CRUD endpoints (read/list now; create/delete next)
-Status: in-progress
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: PLAN.md → Backend service; IMPLEMENTATION.md → API; AGENTS.md → dev console hooks; LLM_CONTEXT.md → API cheat sheet
@@ -9,9 +9,7 @@ Branch: x-backend-presets-crud-restoration
 Task file: tasks/x-backend-presets-crud-restoration.md
 Outcome file (on completion): task-outcomes/x-backend-presets-crud-restoration.md
 Next:
-- Add POST /api/presets with conflict policy + tests
-- Add DELETE /api/presets/:hash + tests
-- Align docs (OpenAPI/README/USER_STORIES) with exact response bodies
+- None
 
 ## Purpose
 Reintroduce the presets HTTP API that was previously removed, starting with safe read-only endpoints and then restoring create/delete semantics compatible with existing storage behavior and historical tests. This unblocks the editor’s preset list/load flows and enables saving/deleting presets again.
@@ -68,11 +66,11 @@ Reintroduce the presets HTTP API that was previously removed, starting with safe
 - [x] Implement read-only endpoints: GET list/get-by-hash (storage-backed)
 - [x] Remove stub list handler; wire routes
 - [x] Add minimal read-only tests (empty list + 404)
-- [ ] Implement POST /api/presets with conflict policy
-- [ ] Implement DELETE /api/presets/:hash (200 OK, no body; 404 when not found)
-- [ ] Add tests for POST idempotency and conflict cases, and DELETE behavior
-- [ ] Update docs/openapi.json and README
-- [ ] Add CHANGELOG Unreleased line
+- [x] Implement POST /api/presets with conflict policy
+- [x] Implement DELETE /api/presets/:hash (200 OK, no body; 404 when not found)
+- [x] Add tests for POST idempotency and conflict cases, and DELETE behavior
+- [x] Update docs/openapi.json and README
+- [x] Add CHANGELOG Unreleased line
 
 ## Tests
 - Unit/integration:

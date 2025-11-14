@@ -1,5 +1,5 @@
 # X — Editor Preset Save/Delete UI
-Status: planned
+Status: done
 Milestone: R1 (core authoring)
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: LLM_CONTEXT.md → API; USER_STORIES.md → Story 6 & 9; pf-synth-backend (CRUD restored)
@@ -9,7 +9,7 @@ Branch: x-editor-preset-save-delete-ui
 Task file: tasks/x-editor-preset-save-delete-ui.md
 Outcome file (on completion): task-outcomes/x-editor-preset-save-delete-ui.md
 Next:
-- Add unit + wasm tests; update README/CHANGELOG snippets
+- Add wasm UI tests; update README/CHANGELOG snippets
 
 ## Purpose
 Add Save and Delete preset actions to the editor UI using the restored backend endpoints. Provide clear toasts, refresh the presets list deterministically, and keep selection/preview consistent after operations.

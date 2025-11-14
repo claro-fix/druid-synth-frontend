@@ -9,9 +9,7 @@ Branch: x-pfsynth-params-scale-ui-and-panels
 Task file: tasks/x-pfsynth-params-scale-ui-and-panels.md
 Outcome file (on completion): task-outcomes/x-pfsynth-params-scale-ui-and-panels.md
 Next:
-- Implement RenderScaleSection and integrate into PfSynthParamsPanel
-- Wire orchestrator payload to use r_scale_px and r_bias_px=0
-- Add baseline Save/Reset controls and persistence (feature-gated)
+- Add baseline persistence (feature-gated) and unify Save/Reset across sections
 - Add unit + wasm tests; update README/CHANGELOG snippets
 
 ## Purpose
