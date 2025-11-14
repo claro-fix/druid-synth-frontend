@@ -14,16 +14,20 @@ fn test_app() -> Html {
         let api = use_context::<pf_synth_preset_editor::components::toast::ToastApi>().expect("toast api context");
         let fire = {
             let api = api.clone();
-            Callback::from(move |_| api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest { message: "Hello".into(), action_label: None, on_action: None }))
+            Callback::from(move |_| {
+                api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest { message: "Hello".into(), action_label: None, on_action: None })
+            })
         };
         html! { <button id="fire" onclick={fire}>{"Fire"}</button> }
     }
-    html!{ <PublicSettingsProvider><PublicToastHost><Child /></PublicToastHost></PublicSettingsProvider> }
+    html! { <PublicSettingsProvider><PublicToastHost><Child /></PublicToastHost></PublicSettingsProvider> }
 }
 
 #[wasm_bindgen_test(async)]
 async fn toasts_render_and_dedupe() {
-    if std::env::var("NO_HEADLESS").is_err() { return; } // soft skip in headless CI
+    if std::env::var("NO_HEADLESS").is_err() {
+        return;
+    } // soft skip in headless CI
     yew::Renderer::<TestApp>::new().render();
     let doc = window().unwrap().document().unwrap();
     let fire_btn = doc.get_element_by_id("fire").unwrap();
@@ -36,6 +40,10 @@ async fn toasts_render_and_dedupe() {
 
     let mut count = 0;
     let list = doc.query_selector_all("div.toast").unwrap();
-    for i in 0..list.length() { if list.item(i).is_some() { count += 1; } }
+    for i in 0..list.length() {
+        if list.item(i).is_some() {
+            count += 1;
+        }
+    }
     assert_eq!(count, 1, "expected dedupe to keep one toast");
 }

@@ -7,7 +7,12 @@ const AUTO_HIDE_MS_WITH_ACTION: u32 = 8000; // longer when action is available
 
 /// Toast variants (severity)
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ToastKind { Info, Success, Warn, Error }
+pub enum ToastKind {
+    Info,
+    Success,
+    Warn,
+    Error,
+}
 
 /// Public request to enqueue a toast. Backwards-compatible fields retain Option<...> so
 /// existing call sites do not need to change.
@@ -20,8 +25,8 @@ pub struct ToastRequest {
     pub message: String,
     pub action_label: Option<&'static str>,
     pub on_action: Option<Callback<()>>, // invoked when action button clicked
-    pub kind: Option<ToastKind>,          // default: Info
-    pub duration_ms: Option<u32>,         // overrides auto-dismiss
+    pub kind: Option<ToastKind>,         // default: Info
+    pub duration_ms: Option<u32>,        // overrides auto-dismiss
 }
 
 #[derive(Clone)]
@@ -88,7 +93,9 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
                 let toasts = toasts.clone();
                 Callback::from(move |id: u64| {
                     let mut v = (*toasts).clone();
-                    if let Some(pos) = v.iter().position(|t| t.id == id) { v.remove(pos); }
+                    if let Some(pos) = v.iter().position(|t| t.id == id) {
+                        v.remove(pos);
+                    }
                     toasts.set(v);
                 })
             };

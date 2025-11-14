@@ -3,9 +3,9 @@
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
-    pub id: u64,           // Monotonic snapshot id
-    pub hash8: String,     // Short hash label for UI
-    pub url: Option<String> // Object URL (wasm-only usage)
+    pub id: u64,             // Monotonic snapshot id
+    pub hash8: String,       // Short hash label for UI
+    pub url: Option<String>, // Object URL (wasm-only usage)
 }
 
 impl Entry {
@@ -18,7 +18,7 @@ pub struct HistoryRing {
     buf: Vec<Option<Entry>>, // fixed capacity slots
     cap: usize,
     len: usize,
-    head: usize, // next write position (also count of writes mod cap)
+    head: usize,        // next write position (also count of writes mod cap)
     sel: Option<usize>, // selection index in logical order [0..len-1]; 0=newest
 }
 
@@ -28,9 +28,15 @@ impl HistoryRing {
         Self { buf: vec![None; cap], cap, len: 0, head: 0, sel: None }
     }
 
-    pub fn capacity(&self) -> usize { self.cap }
-    pub fn len(&self) -> usize { self.len }
-    pub fn is_empty(&self) -> bool { self.len == 0 }
+    pub fn capacity(&self) -> usize {
+        self.cap
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 
     // Map logical index (0=newest ... len-1=oldest) to buffer slot
     fn slot_for(&self, logical_idx: usize) -> usize {
@@ -70,20 +76,36 @@ impl HistoryRing {
 
     /// Move selection to previous (older). Returns true if moved.
     pub fn select_prev(&mut self) -> bool {
-        if self.len == 0 { return false; }
+        if self.len == 0 {
+            return false;
+        }
         let cur = self.sel.unwrap_or(0);
-        if cur + 1 < self.len { self.sel = Some(cur + 1); true } else { false }
+        if cur + 1 < self.len {
+            self.sel = Some(cur + 1);
+            true
+        } else {
+            false
+        }
     }
 
     /// Move selection to next (newer). Returns true if moved.
     pub fn select_next(&mut self) -> bool {
-        if self.len == 0 { return false; }
+        if self.len == 0 {
+            return false;
+        }
         let cur = self.sel.unwrap_or(0);
-        if cur > 0 { self.sel = Some(cur - 1); true } else { false }
+        if cur > 0 {
+            self.sel = Some(cur - 1);
+            true
+        } else {
+            false
+        }
     }
 
     /// Get selection logical index (0=newest) if any.
-    pub fn selection(&self) -> Option<usize> { self.sel }
+    pub fn selection(&self) -> Option<usize> {
+        self.sel
+    }
 
     /// Returns up to K visible entries ordered newest→older.
     pub fn get_visible(&self, k: usize) -> Vec<&Entry> {
@@ -91,7 +113,9 @@ impl HistoryRing {
         let mut out = Vec::with_capacity(take_n);
         for i in 0..take_n {
             let slot = self.slot_for(i);
-            if let Some(ref e) = self.buf[slot] { out.push(e); }
+            if let Some(ref e) = self.buf[slot] {
+                out.push(e);
+            }
         }
         out
     }
@@ -149,13 +173,7 @@ pub fn push_snapshot(hash_full: &str, url: &str) -> u64 {
 /// Get up to K visible entries (owned clones) ordered newest→older.
 pub fn get_visible_owned(k: usize) -> Vec<Entry> {
     ensure_installed(8);
-    GLOBAL_RING.with(|g| {
-        if let Some(state) = g.borrow().as_ref() {
-            state.ring.get_visible(k).into_iter().cloned().collect()
-        } else {
-            Vec::new()
-        }
-    })
+    GLOBAL_RING.with(|g| if let Some(state) = g.borrow().as_ref() { state.ring.get_visible(k).into_iter().cloned().collect() } else { Vec::new() })
 }
 
 #[cfg(test)]
@@ -173,7 +191,7 @@ mod tests {
         // Overwrite oldest by pushing d; visible newest→older should be d,c,b
         r.push(Entry::new(4, "d", None));
         let v = r.get_visible(10);
-        assert_eq!(v.iter().map(|e| e.hash8.as_str()).collect::<Vec<_>>(), vec!["d","c","b"]);
+        assert_eq!(v.iter().map(|e| e.hash8.as_str()).collect::<Vec<_>>(), vec!["d", "c", "b"]);
         // Selection resets to newest
         assert_eq!(r.selection(), Some(0));
         // Move prev twice then next once => selection at 1

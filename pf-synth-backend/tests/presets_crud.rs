@@ -79,13 +79,7 @@ async fn create_idempotent_conflict_and_delete() {
     // delete existing hash -> 200 OK, then 404 on GET
     let resp = app
         .clone()
-        .oneshot(
-            axum::http::Request::builder()
-                .method("DELETE")
-                .uri(&format!("/api/presets/{}", hash1))
-                .body(axum::body::Body::empty())
-                .unwrap(),
-        )
+        .oneshot(axum::http::Request::builder().method("DELETE").uri(&format!("/api/presets/{}", hash1)).body(axum::body::Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(resp.status(), axum::http::StatusCode::OK);

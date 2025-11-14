@@ -27,7 +27,9 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
                 if let Some(el) = container_ref.cast::<web_sys::Element>() {
                     let selector = format!("[data-snapshot-id='{}']", id);
                     if let Ok(Some(node)) = el.query_selector(&selector) {
-                        if let Ok(btn) = node.dyn_into::<web_sys::HtmlElement>() { let _ = btn.focus(); }
+                        if let Ok(btn) = node.dyn_into::<web_sys::HtmlElement>() {
+                            let _ = btn.focus();
+                        }
                     }
                 }
             }
@@ -55,11 +57,19 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
     };
     let on_prev = {
         let on_select = props.on_select.clone();
-        Callback::from(move |_| { if let Some(id) = prev_sel { on_select.emit(id); } })
+        Callback::from(move |_| {
+            if let Some(id) = prev_sel {
+                on_select.emit(id);
+            }
+        })
     };
     let on_next = {
         let on_select = props.on_select.clone();
-        Callback::from(move |_| { if let Some(id) = next_sel { on_select.emit(id); } })
+        Callback::from(move |_| {
+            if let Some(id) = next_sel {
+                on_select.emit(id);
+            }
+        })
     };
     html! {
         <div ref={container_ref}

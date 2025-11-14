@@ -17,5 +17,5 @@ fn envelope_monotonic_and_bounds() {
 fn mixer_scales_per_voice() {
     assert!((pf_synth_preset_editor::audio_cues::per_voice_gain(1) - 0.6).abs() < 1e-6);
     assert!((pf_synth_preset_editor::audio_cues::per_voice_gain(3) - 0.2).abs() < 1e-6);
-    assert!((pf_synth_preset_editor::audio_cues::per_voice_gain(7) - (0.6/7.0)).abs() < 1e-6);
+    assert!((pf_synth_preset_editor::audio_cues::per_voice_gain(7) - (0.6 / 7.0)).abs() < 1e-6);
 }

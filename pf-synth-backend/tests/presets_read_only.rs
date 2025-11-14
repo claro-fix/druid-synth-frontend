@@ -24,31 +24,13 @@ async fn list_empty_and_get_404() {
     let app = build_app(&cfg);
 
     // list is empty
-    let resp = app
-        .clone()
-        .oneshot(
-            axum::http::Request::builder()
-                .uri("/api/presets")
-                .body(axum::body::Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let resp = app.clone().oneshot(axum::http::Request::builder().uri("/api/presets").body(axum::body::Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), axum::http::StatusCode::OK);
     let body = axum::body::to_bytes(resp.into_body(), 16 * 1024).await.unwrap();
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(v, serde_json::json!({"entries": []}));
 
     // get missing hash -> 404
-    let resp = app
-        .clone()
-        .oneshot(
-            axum::http::Request::builder()
-                .uri("/api/presets/does-not-exist")
-                .body(axum::body::Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let resp = app.clone().oneshot(axum::http::Request::builder().uri("/api/presets/does-not-exist").body(axum::body::Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), axum::http::StatusCode::NOT_FOUND);
 }

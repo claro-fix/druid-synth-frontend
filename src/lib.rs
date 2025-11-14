@@ -1,24 +1,38 @@
 pub mod api2;
 pub use api2 as api;
+mod a11y_audio_help;
+pub mod audio_cues;
 mod components;
 mod core;
 mod events;
+pub mod export; // export filename resolver
 pub mod filters;
+pub mod history_ring;
 mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
+// Render arguments summary for UI postbox (new)
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderArgs {
+    pub req_id: u64,
+    pub hash: String,
+    pub size_px: u32,
+    pub scale_px: u32,
+    pub evol_alpha: f32,
+    pub evol_beta: f32,
+    pub yarn_alpha: f32,
+    pub yarn_beta: f32,
+    pub include_label: bool,
+    pub policy_code: String,
+}
 mod settings;
-mod snapshots;
-pub mod export; // export filename resolver
-mod view;
-pub mod theta; // theta presets and Shadow Domain helpers
-pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer
-mod status_strings;
-pub mod audio_cues;
-mod a11y_audio_help;
 mod shortcuts;
-pub mod history_ring; // Task 23 history ring buffer
+mod snapshots;
+mod status_strings;
+pub mod theta; // theta presets and Shadow Domain helpers
+mod view;
+pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer // Task 23 history ring buffer
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;

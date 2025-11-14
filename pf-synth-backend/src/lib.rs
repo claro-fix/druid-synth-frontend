@@ -4,7 +4,12 @@ pub mod middleware;
 pub mod routes;
 pub mod storage;
 
-use axum::{Router, routing::get, extract::{State, Path, Query}, Json};
+use axum::{
+    Router,
+    routing::get,
+    extract::{State, Path, Query},
+    Json,
+};
 use axum::routing::post;
 use axum::response::IntoResponse;
 use tower_http::trace::TraceLayer;

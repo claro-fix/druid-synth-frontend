@@ -10,14 +10,18 @@ fn webdriver_present() -> bool {
     std::env::var("GECKODRIVER").is_ok() || std::env::var("CHROMEDRIVER").is_ok() || std::env::var("NO_HEADLESS").is_ok()
 }
 
-fn doc() -> Document { window().unwrap().document().unwrap() }
+fn doc() -> Document {
+    window().unwrap().document().unwrap()
+}
 
 fn click(el: &Element) {
     let evt = MouseEvent::new("click").unwrap();
     el.dispatch_event(&evt).unwrap();
 }
 
-fn q(sel: &str) -> Element { doc().query_selector(sel).unwrap().expect(sel) }
+fn q(sel: &str) -> Element {
+    doc().query_selector(sel).unwrap().expect(sel)
+}
 
 async fn wait_for_selector(sel: &str, tries: u32) -> Option<Element> {
     for _ in 0..tries {
@@ -41,7 +45,9 @@ async fn history_select_and_navigate() {
 
     // Switch to Easel page if not already
     // Click Easel tab by data-testid
-    if let Ok(Some(pip)) = doc().query_selector("[data-testid=pip-easel]") { click(&pip); }
+    if let Ok(Some(pip)) = doc().query_selector("[data-testid=pip-easel]") {
+        click(&pip);
+    }
 
     // Ensure history strip is present
     wait_for_selector("[data-testid=history-strip]", 200).await.expect("history strip present");
@@ -62,7 +68,7 @@ async fn history_select_and_navigate() {
     assert!(buttons.length() >= 3, "expected at least 3 history thumbs");
 
     // Click the last thumb (newest)
-    let last = buttons.item(buttons.length()-1).unwrap();
+    let last = buttons.item(buttons.length() - 1).unwrap();
     click(&last);
     gloo::timers::future::TimeoutFuture::new(30).await;
 

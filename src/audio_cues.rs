@@ -68,7 +68,9 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
         static CTX: std::cell::RefCell<Option<AudioContext>> = std::cell::RefCell::new(None);
         static ACTIVE: std::cell::RefCell<Vec<(OscillatorNode, GainNode)>> = std::cell::RefCell::new(Vec::new());
     }
-    let Some(_win) = window() else { return; };
+    let Some(_win) = window() else {
+        return;
+    };
     // Get or create a shared AudioContext
     let ctx = CTX.with(|c| {
         let mut b = c.borrow_mut();
@@ -77,7 +79,9 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
         }
         b.clone()
     });
-    let Some(ctx) = ctx else { return; };
+    let Some(ctx) = ctx else {
+        return;
+    };
     // Cancel any previous active cue to avoid overlap
     ACTIVE.with(|a| {
         let mut v = a.borrow_mut();
@@ -87,7 +91,9 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
         }
     });
     let count = specs.len().min(7);
-    if count == 0 { return; }
+    if count == 0 {
+        return;
+    }
     let per = per_voice_gain(count);
     let master = ctx.create_gain().ok();
     if let Some(master_gain) = &master {
@@ -112,7 +118,8 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
             if spec.phase != 0.0 {
                 let real = js_sys::Float32Array::new_with_length(2);
                 let imag = js_sys::Float32Array::new_with_length(2);
-                real.set_index(0, 0.0); imag.set_index(0, 0.0);
+                real.set_index(0, 0.0);
+                imag.set_index(0, 0.0);
                 real.set_index(1, spec.phase.cos());
                 imag.set_index(1, spec.phase.sin());
                 let opts = PeriodicWaveOptions::new();
@@ -138,9 +145,11 @@ pub fn play_with(settings: &crate::settings::AppSettings, base_f0_hz: f32, specs
     }
     // Start oscillators and schedule decay using a gain envelope on master
     let now = ctx.current_time();
-    for (osc, _) in voices.iter() { let _ = osc.start(); }
+    for (osc, _) in voices.iter() {
+        let _ = osc.start();
+    }
     if let Some(master_gain) = master {
-    let g = master_gain.gain();
+        let g = master_gain.gain();
         let start = now;
         let _ = g.cancel_scheduled_values(start);
         g.set_value_at_time(1.0f32, start).ok();
@@ -217,6 +226,6 @@ mod tests {
     fn mixer_scales_per_voice() {
         assert!((per_voice_gain(1) - 0.6).abs() < 1e-6);
         assert!((per_voice_gain(3) - 0.2).abs() < 1e-6);
-        assert!((per_voice_gain(7) - (0.6/7.0)).abs() < 1e-6);
+        assert!((per_voice_gain(7) - (0.6 / 7.0)).abs() < 1e-6);
     }
 }
