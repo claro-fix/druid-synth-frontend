@@ -10,12 +10,7 @@ async fn render_controls_presence_and_placeholder() {
     if std::env::var("NO_HEADLESS").is_err() {
         return;
     }
-    use yew::prelude::*;
-    #[function_component(App)]
-    fn app() -> Html {
-        html! { <pf_synth_preset_editor::components::split_layout::SplitLayout /> }
-    }
-    yew::Renderer::<App>::new().render();
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = window().unwrap().document().unwrap();
     // Render Now button exists and has correct id
     let btn = doc.get_element_by_id("render-now").expect("render-now button");
@@ -30,20 +25,12 @@ async fn debounce_coalesces_settings_changes_into_one_execution() {
     if std::env::var("NO_HEADLESS").is_err() {
         return;
     }
-    use yew::prelude::*;
-    #[function_component(App)]
-    fn app() -> Html {
-        // Ensure auto policy so SettingsChanged will schedule
-        pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::AutoDebounced);
-        html! { <pf_synth_preset_editor::components::split_layout::SplitLayout /> }
-    }
-    yew::Renderer::<App>::new().render();
+    // Ensure auto policy so SettingsChanged will schedule
+    pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::AutoDebounced);
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = window().unwrap().document().unwrap();
     // Change scale preset quickly 3x within UI debounce window (250ms)
-    let sel = doc
-        .query_selector("select[aria-label='Scale preset']")
-        .unwrap()
-        .expect("scale preset select");
+    let sel = doc.query_selector("select[aria-label='Scale preset']").unwrap().expect("scale preset select");
     let sel: web_sys::HtmlSelectElement = sel.dyn_into().unwrap();
     sel.set_value("512");
     sel.dispatch_event(&web_sys::Event::new("change").unwrap()).unwrap();
@@ -56,9 +43,7 @@ async fn debounce_coalesces_settings_changes_into_one_execution() {
     // Wait long enough for: UI debounce (250ms) + orchestrator debounce (250ms) + scheduling overhead
     gloo::timers::future::TimeoutFuture::new(900).await;
     // Count args log entries; should be exactly 1 due to coalescing
-    let list = doc
-        .query_selector_all(".postbox .args-entry")
-        .unwrap();
+    let list = doc.query_selector_all(".postbox .args-entry").unwrap();
     assert_eq!(list.length(), 1, "debounce should coalesce to a single execution");
 }
 
@@ -67,19 +52,11 @@ async fn manual_policy_blocks_auto_and_allows_explicit() {
     if std::env::var("NO_HEADLESS").is_err() {
         return;
     }
-    use yew::prelude::*;
-    #[function_component(App)]
-    fn app() -> Html {
-        pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::Manual);
-        html! { <pf_synth_preset_editor::components::split_layout::SplitLayout /> }
-    }
-    yew::Renderer::<App>::new().render();
+    pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::Manual);
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = window().unwrap().document().unwrap();
     // Change a setting (scale) — should NOT auto-execute under Manual
-    let sel = doc
-        .query_selector("select[aria-label='Scale preset']")
-        .unwrap()
-        .expect("scale preset select");
+    let sel = doc.query_selector("select[aria-label='Scale preset']").unwrap().expect("scale preset select");
     let sel: web_sys::HtmlSelectElement = sel.dyn_into().unwrap();
     sel.set_value("512");
     sel.dispatch_event(&web_sys::Event::new("change").unwrap()).unwrap();
@@ -101,18 +78,10 @@ async fn postbox_caps_at_20_entries() {
     if std::env::var("NO_HEADLESS").is_err() {
         return;
     }
-    use yew::prelude::*;
-    #[function_component(App)]
-    fn app() -> Html {
-        pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::Manual);
-        html! { <pf_synth_preset_editor::components::split_layout::SplitLayout /> }
-    }
-    yew::Renderer::<App>::new().render();
+    pf_synth_preset_editor::persistence::set_render_trigger_policy(&pf_synth_preset_editor::persistence::RenderTriggerPolicy::Manual);
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = window().unwrap().document().unwrap();
-    let sel = doc
-        .query_selector("select[aria-label='Scale preset']")
-        .unwrap()
-        .expect("scale preset select");
+    let sel = doc.query_selector("select[aria-label='Scale preset']").unwrap().expect("scale preset select");
     let sel: web_sys::HtmlSelectElement = sel.dyn_into().unwrap();
     let btn = doc.get_element_by_id("render-now").expect("render-now button");
     let btn: web_sys::HtmlButtonElement = btn.dyn_into().unwrap();

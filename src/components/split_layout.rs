@@ -70,10 +70,12 @@ pub fn split_layout() -> Html {
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     let on_execute = {
         let render_args_log = render_args_log.clone();
-    Callback::from(move |args: crate::RenderArgs| {
+        Callback::from(move |args: crate::RenderArgs| {
             let mut v = (*render_args_log).clone();
             v.insert(0, args); // newest at front
-            if v.len() > 20 { v.pop(); }
+            if v.len() > 20 {
+                v.pop();
+            }
             render_args_log.set(v);
         })
     };
@@ -157,15 +159,25 @@ pub fn split_layout() -> Html {
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" style="display:flex; flex-direction:column; gap:12px;">
-                <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
-                <crate::components::settings_panel::SettingsPanel />
+                <div class="panel" role="region" aria-label="Presets">
+                    <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
+                </div>
+                <div class="panel" role="region" aria-label="Settings">
+                    <crate::components::settings_panel::SettingsPanel />
+                </div>
             </div>
         },
         PageKind::Easel => html! {
             <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
-                <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
-                <crate::components::render_controls::RenderControls loading={*loading} last_object_url={(*object_url).clone()} trigger={render_trigger.clone()} args_log={(*render_args_log).clone()} />
-                <crate::components::settings_panel::SettingsPanel />
+                <div class="panel" role="region" aria-label="PF Synth Parameters">
+                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
+                </div>
+                <div class="panel" role="region" aria-label="Render Controls">
+                    <crate::components::render_controls::RenderControls loading={*loading} last_object_url={(*object_url).clone()} trigger={render_trigger.clone()} args_log={(*render_args_log).clone()} />
+                </div>
+                <div class="panel" role="region" aria-label="Settings">
+                    <crate::components::settings_panel::SettingsPanel />
+                </div>
             </div>
         },
         PageKind::Info => {
@@ -732,8 +744,8 @@ pub fn split_layout() -> Html {
             <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
             <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
             <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
-            <div class="splitlayout-body" ref={container_ref}>
-                <div class="splitlayout-left" style={format!("width: {:.2}px; min-width: {:.0}px;", *left_px, MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
+            <div class="splitlayout-body" ref={container_ref} style={format!("grid-template-columns: {:.2}px {:.2}px 1fr;", *left_px, GUTTER_W)}>
+                <div class="splitlayout-left" style={format!("min-width: {:.0}px;", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
                         <PipNav current={*page} on_change={on_sel} />
                     </div>

@@ -1,4 +1,45 @@
-/* Design tokens are provided via theme classes (.theme-dark / .theme-light). */
+/* Design tokens live under theme classes (.theme-dark / .theme-light). No utility classes here. */
+
+/* Shared, non-color tokens */
+:root {
+  /* Typography */
+  --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
+  --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --pfse-font-size-h1: 21px;
+  --pfse-font-size-h2: 18px;
+  --pfse-font-size-h3: 16px;
+  --pfse-font-size-body: 14px;
+  --pfse-line-height-body: 1.45;
+
+  /* Radii */
+  --pfse-radius-sm: 4px;
+  --pfse-radius-md: 6px;
+  --pfse-radius-lg: 10px;
+
+  /* Spacing (8px rhythm) */
+  --pfse-spacing-1: 4px;
+  --pfse-spacing-2: 8px;
+  --pfse-spacing-3: 12px;
+  --pfse-spacing-4: 16px;
+  --pfse-spacing-5: 24px;
+  --pfse-spacing-6: 32px;
+
+  /* Controls */
+  --pfse-control-height-sm: 32px;
+  --pfse-control-height-md: 36px;
+  --pfse-control-height-lg: 40px;
+
+  /* Z-index map */
+  --pfse-z-base: 0;
+  --pfse-z-raised-1: 1;
+  --pfse-z-raised-2: 2;
+  --pfse-z-overlay: 20;
+  --pfse-z-toast: 30;
+
+  /* Misc */
+  --pfse-panel-width-left: 30vw;
+  --pfse-panel-width-right: 70vw;
+}
 
 /* Dark Theme Variables */
 .theme-dark {
@@ -14,21 +55,9 @@
   --pfse-success: #2EA043;
   --pfse-warning: #F5A524;
   --pfse-danger: #FF5A5F;
-  --pfse-overlay-scrim: rgba(0,0,0,0.6);
-  --pfse-focus-ring: 2px solid var(--pfse-accent-primary);
-  --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
-  --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  --pfse-radius-sm: 4px;
-  --pfse-radius-md: 6px;
-  --pfse-radius-lg: 10px;
-  --pfse-spacing-1: 4px;
-  --pfse-spacing-2: 8px;
-  --pfse-spacing-3: 12px;
-  --pfse-spacing-4: 16px;
-  --pfse-spacing-5: 24px;
-  --pfse-spacing-6: 32px;
-  --pfse-panel-width-left: 30vw; /* guidance */
-  --pfse-panel-width-right: 70vw;
+  --pfse-overlay-scrim: rgba(0,0,0,0.60);
+  --pfse-focus-ring-width: 2px;
+  --pfse-focus-ring-color: #3DA9FF;
 }
 
 /* Light Theme Variables */
@@ -43,46 +72,9 @@
   --pfse-accent-primary: #006DCC;
   --pfse-accent-secondary: #CC5E00;
   --pfse-success: #2F8F41;
-  --pfse-warning: #F5A524; /* same */
+  --pfse-warning: #F5A524;
   --pfse-danger: #D92D3A;
   --pfse-overlay-scrim: rgba(0,0,0,0.35);
-  --pfse-focus-ring: 2px solid var(--pfse-accent-primary);
-  --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
-  --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  --pfse-radius-sm: 4px;
-  --pfse-radius-md: 6px;
-  --pfse-radius-lg: 10px;
-  --pfse-spacing-1: 4px;
-  --pfse-spacing-2: 8px;
-  --pfse-spacing-3: 12px;
-  --pfse-spacing-4: 16px;
-  --pfse-spacing-5: 24px;
-  --pfse-spacing-6: 32px;
-  --pfse-panel-width-left: 30vw;
-  --pfse-panel-width-right: 70vw;
+  --pfse-focus-ring-width: 2px;
+  --pfse-focus-ring-color: #006DCC;
 }
-
-/* Utility examples (can be expanded later) */
-.pfse-panel {
-  background: var(--pfse-surface-primary);
-  color: var(--pfse-text-high);
-  border: 1px solid var(--pfse-border-primary);
-  border-radius: var(--pfse-radius-md);
-  padding: var(--pfse-spacing-3);
-  font-family: var(--pfse-font-sans);
-}
-
-.pfse-btn {
-  background: var(--pfse-accent-primary);
-  color: var(--pfse-bg);
-  border: none;
-  border-radius: var(--pfse-radius-sm);
-  padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
-  cursor: pointer;
-  font-family: var(--pfse-font-sans);
-}
-.pfse-btn:focus { outline: var(--pfse-focus-ring); }
-
-/* Placeholder hook for active pip styling */
-.pip-nav .pip { background: transparent; color: var(--pfse-text-muted); border: none; padding: var(--pfse-spacing-2); }
-.pip-nav .pip.pip--active { color: var(--pfse-text-high); font-weight: 600; }

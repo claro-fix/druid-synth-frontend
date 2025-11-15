@@ -184,6 +184,8 @@ trunk serve --features persist --open
 - Start with `AGENTS.md` for scope, invariants, and quality gates.
 - Follow `TASK_OPENING_CLOSING_WORKFLOW.md` to open a task (strategy approval), work agentically, and close with an outcome file.
 - Skim `LLM_CONTEXT.md` for a compact API and flow reference.
+ - UI and Accessibility: see `docs/UI_STYLE_GUIDE.md` for the dark-first style guide, theme toggle, and accessibility rules.
+ - Layout: see `docs/UI_LAYOUT_SPEC.md` for shell appearance, interaction, and composition contracts.
 
 Production build:
 ```bash

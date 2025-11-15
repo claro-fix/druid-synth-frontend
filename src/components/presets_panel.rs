@@ -92,7 +92,9 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                                 selected.set(Some(resp.hash));
                                 // Synthesize a MouseEvent for the callback type
                                 let evt = web_sys::MouseEvent::new("click").ok();
-                                if let Some(e) = evt { refresh.emit(e); }
+                                if let Some(e) = evt {
+                                    refresh.emit(e);
+                                }
                             }
                             Err(err) => {
                                 if let Some(api) = toast_api.as_ref() {
@@ -145,7 +147,9 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                             }
                             selected.set(None);
                             let evt = web_sys::MouseEvent::new("click").ok();
-                            if let Some(e) = evt { refresh.emit(e); }
+                            if let Some(e) = evt {
+                                refresh.emit(e);
+                            }
                         }
                         Err(err) => {
                             if let Some(api) = toast_api.as_ref() {

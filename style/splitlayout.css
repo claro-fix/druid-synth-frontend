@@ -5,10 +5,11 @@
 /* Left pane */
 .splitlayout-left { display: flex; flex-direction: column; min-width: 240px; max-width: 50vw; border-right: 1px solid var(--border-weak, #2b2b2b); background: var(--panel-bg, #111); }
 .splitlayout-left-header { padding: 8px; border-bottom: 1px solid var(--border-weak, #2b2b2b); }
-.splitlayout-left-scroll { overflow: auto; padding: 8px; }
+.splitlayout-left-scroll { overflow: auto; padding: 8px; box-sizing: border-box; }
 
 /* Gutter */
 .splitlayout-gutter { width: 8px; cursor: col-resize; background: linear-gradient(90deg, transparent 0, rgba(255,255,255,0.06) 50%, transparent 100%); }
+.splitlayout-gutter:hover { background: linear-gradient(90deg, transparent 0, rgba(255,255,255,0.12) 50%, transparent 100%); }
 .splitlayout-gutter:focus { outline: 2px solid var(--accent, #ff9900); outline-offset: -2px; }
 
 /* Right pane */

@@ -276,7 +276,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         activations: UseStateHandle<Vec<f32>>,
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
-    on_execute: Option<Callback<crate::RenderArgs>>,
+        on_execute: Option<Callback<crate::RenderArgs>>,
     ) -> std::rc::Rc<std::cell::RefCell<Self>> {
         let inner = Self::new(
             clock,
@@ -322,7 +322,7 @@ impl<C: Clock> RenderOrchestrator<C> {
         activations: UseStateHandle<Vec<f32>>,
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
-    on_execute: Option<Callback<crate::RenderArgs>>,
+        on_execute: Option<Callback<crate::RenderArgs>>,
     ) -> Self {
         if max_wait_ms < debounce_ms {
             log("RenderOrchestrator: max_wait < debounce (clamped)");
@@ -438,9 +438,9 @@ impl<C: Clock> RenderOrchestrator<C> {
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
-    self.loading.set(true);
-    self.error.set(None);
-    let preset_val = (*self.preset).clone();
+        self.loading.set(true);
+        self.error.set(None);
+        let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();

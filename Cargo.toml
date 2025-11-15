@@ -31,7 +31,7 @@ hex = "0.4"
 web-sys = { version = "0.3", features = [
 	"Window", "Document", "Element", "HtmlElement",
 	"HtmlAnchorElement", "HtmlInputElement", "HtmlSelectElement",
-	"HtmlDivElement", "HtmlImageElement",
+	"HtmlDivElement", "HtmlImageElement", "HtmlButtonElement",
 	"KeyboardEvent", "KeyboardEventInit", "WheelEvent", "WheelEventInit", "MouseEvent",
 	"DomTokenList",
 	"CssStyleDeclaration", "Storage", "DomRect",
