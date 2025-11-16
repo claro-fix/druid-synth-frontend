@@ -190,6 +190,10 @@ pub struct Props {
     pub activations_edit: UseStateHandle<Vec<String>>, // string mirror
     pub muted: UseStateHandle<Vec<bool>>,
     pub on_change: Callback<()>, // trigger refresh
+    /// When this token changes value, internal undo/redo stacks and per-cell histories are cleared.
+    /// Parents should bump this on external restore to avoid mixing history across states.
+    #[prop_or_default]
+    pub reset_token: Option<u64>,
 }
 
 #[function_component(ActivationsGrid)]
@@ -209,6 +213,20 @@ pub fn activations_grid(props: &Props) -> Html {
     let redo_stack = use_state(|| Vec::<BatchDiff>::new());
     let last_change = use_state(|| None::<ChangeKind>);
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
+    // Clear undo/redo stacks and per-cell histories whenever reset_token changes
+    {
+        let undo_stack = undo_stack.clone();
+        let redo_stack = redo_stack.clone();
+        let cell_histories = cell_histories.clone();
+        let res = curr_res;
+        let token = props.reset_token.unwrap_or(0);
+        use_effect_with(token, move |_| {
+            undo_stack.set(Vec::new());
+            redo_stack.set(Vec::new());
+            cell_histories.set(vec![CellHistory::default(); res as usize]);
+            || ()
+        });
+    }
     // Access global toast API (if host mounted)
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     // Filters & mode state

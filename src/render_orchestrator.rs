@@ -556,6 +556,9 @@ impl<C: Clock> RenderOrchestrator<C> {
                         core.metrics.last_error_count = core.metrics.last_error_count.saturating_add(1);
                         core.metrics.last_error_message = Some(format!("{}", e));
                     }
+                    // Ensure in-flight flag is cleared so UI observers (StatusAnnouncer) can announce completion
+                    // even on error. Use None latency to indicate failure path.
+                    core_rc.borrow_mut().complete(req_id, req_hash.clone(), None);
                     error.set(Some(format!("request error: {}", e)));
                 }
             }

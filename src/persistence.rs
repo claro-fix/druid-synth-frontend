@@ -164,6 +164,9 @@ pub mod keys {
     pub const PRESET_EVOL_BETA: &str = "preset_evolution_beta"; // f32 in [0,1]
     pub const PRESET_YARN_ALPHA: &str = "preset_yarn_alpha"; // f32 in [0,1]
     pub const PRESET_YARN_BETA: &str = "preset_yarn_beta"; // f32 in [0,1]
+    // Consolidated params task additions
+    pub const PARAM_C: &str = "param_c"; // u32 in [1,12]
+    pub const BASELINE_SNAPSHOT: &str = "baseline_snapshot"; // JSON blob
 }
 
 // Note: All legacy migration/backup logic has been removed by policy. No purge is required.
@@ -200,6 +203,8 @@ pub mod keys {
     pub const PRESET_EVOL_BETA: &str = "";
     pub const PRESET_YARN_ALPHA: &str = "";
     pub const PRESET_YARN_BETA: &str = "";
+    pub const PARAM_C: &str = "";
+    pub const BASELINE_SNAPSHOT: &str = "";
 }
 
 // Typed helpers (JSON scalars/arrays where natural). When persistence is disabled, get_* return defaults and set_* are no-ops.

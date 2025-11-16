@@ -1,118 +1,75 @@
+//! Parameters panel for PF Synth.
+//!
+//! Responsibilities:
+//! - Hosts Evol/Yarn controls (delegated to `EvolYarnPanel`).
+//! - Hosts Render Scale control (delegated to `RenderScaleSection`).
+//! - Exposes an Intensity C numeric input (1..12) that is not part of the preset.
+//! - Surfaces Baseline Save/Reset via lifted callbacks; no persistence performed here.
+//!
+//! Contract:
+//! - Inputs: preset state handle, scale_px state handle, C value state handle.
+//! - Outputs: debounced render trigger on changes; baseline callbacks invoked as-is.
+//! - Validation: C input validated via `params_validation::validate_c` before state update.
 use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct PfSynthParamsPanelProps {
+    /// Active preset state handle (Evol/Yarn are read by child panels).
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
+    /// Render trigger callback; invoked in a debounced fashion on C changes.
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    /// Render scale in pixels (delegated subpanel controls it; mirrored here for consistency).
     pub scale_px: UseStateHandle<u32>,
+    /// Intensity C state (1..12). Not part of the preset; lifted to parent shell.
+    pub c_value: UseStateHandle<u32>,
+    /// Save current parameters as baseline (parent handles serialization/persistence).
+    pub on_save_baseline: Callback<()>,
+    /// Reset state to previously saved baseline.
+    pub on_reset_baseline: Callback<()>,
 }
 
 #[function_component(PfSynthParamsPanel)]
 pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
-    // Local state for scale px; default from persistence or fallback 1400
     let scale_px = props.scale_px.clone();
-    let baseline = use_state(|| (*props.preset).clone());
-    // Keep a separate baseline for scale (px) since it's not part of PfSynthPreset
-    let baseline_scale_px = {
-        let s = *props.scale_px;
-        use_state(move || s)
-    };
+    let c_state = props.c_value.clone();
     let toast_api = use_context::<crate::components::toast::ToastApi>();
 
-    // On mount, seed baseline from persistence (feature-gated helpers are safe no-ops when disabled)
-    {
-        let baseline = baseline.clone();
-        let baseline_scale_px = baseline_scale_px.clone();
-        use_effect_with((), move |_: &()| {
-            // Read persisted scale px if present and valid
-            if let Some(raw) = crate::persistence::get_str(crate::persistence::keys::PRESET_SCALE_PX) {
-                if let Ok(px) = raw.parse::<u32>() {
-                    if (12..=5600).contains(&px) {
-                        baseline_scale_px.set(px);
-                    }
-                }
-            }
-            // Read persisted Evol/Yarn parts if present; if any present, override in the baseline copy
-            let mut seeded = (*baseline).clone();
-            let mut any = false;
-            if let Some(raw) = crate::persistence::get_str(crate::persistence::keys::PRESET_EVOL_ALPHA) {
-                if let Ok(v) = raw.parse::<f32>() {
-                    seeded.evolution.alpha = v;
-                    any = true;
-                }
-            }
-            if let Some(raw) = crate::persistence::get_str(crate::persistence::keys::PRESET_EVOL_BETA) {
-                if let Ok(v) = raw.parse::<f32>() {
-                    seeded.evolution.beta = v;
-                    any = true;
-                }
-            }
-            if let Some(raw) = crate::persistence::get_str(crate::persistence::keys::PRESET_YARN_ALPHA) {
-                if let Ok(v) = raw.parse::<f32>() {
-                    seeded.yarn.alpha = v;
-                    any = true;
-                }
-            }
-            if let Some(raw) = crate::persistence::get_str(crate::persistence::keys::PRESET_YARN_BETA) {
-                if let Ok(v) = raw.parse::<f32>() {
-                    seeded.yarn.beta = v;
-                    any = true;
-                }
-            }
-            if any {
-                baseline.set(seeded);
-            }
-            || ()
-        });
-    }
-
-    let on_save_baseline = {
-        let baseline = baseline.clone();
-        let p = props.preset.clone();
-        let scale_px = scale_px.clone();
-        let baseline_scale_px = baseline_scale_px.clone();
-        let toast_api = toast_api.clone();
-        Callback::from(move |_e: web_sys::MouseEvent| {
-            baseline.set((*p).clone());
-            baseline_scale_px.set(*scale_px);
-            // Persist (no-op when persistence feature is disabled)
-            let snap = (*p).clone();
-            crate::persistence::set_u32(crate::persistence::keys::PRESET_SCALE_PX, *scale_px);
-            crate::persistence::set_f32(crate::persistence::keys::PRESET_EVOL_ALPHA, snap.evolution.alpha);
-            crate::persistence::set_f32(crate::persistence::keys::PRESET_EVOL_BETA, snap.evolution.beta);
-            crate::persistence::set_f32(crate::persistence::keys::PRESET_YARN_ALPHA, snap.yarn.alpha);
-            crate::persistence::set_f32(crate::persistence::keys::PRESET_YARN_BETA, snap.yarn.beta);
-            if let Some(api) = toast_api.as_ref() {
-                api.add.emit(crate::components::toast::ToastRequest {
-                    message: "Baseline saved".into(),
-                    action_label: None,
-                    on_action: None,
-                    kind: Some(crate::components::toast::ToastKind::Info),
-                    duration_ms: None,
-                });
-            }
+    // Debounced render trigger used by C input updates
+    let debounce = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
+    let schedule_render = {
+        let debounce = debounce.clone();
+        let rt = props.render_trigger.clone();
+        Callback::from(move |_: ()| {
+            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            let rt2 = rt.clone();
+            let handle = gloo::timers::callback::Timeout::new(250, move || {
+                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            });
+            *debounce.borrow_mut() = Some(handle);
         })
     };
 
-    let on_reset_baseline = {
-        let baseline = baseline.clone();
-        let p = props.preset.clone();
-        let baseline_scale_px = baseline_scale_px.clone();
-        let scale_px = scale_px.clone();
-        let render_trigger = props.render_trigger.clone();
+    // Intensity C input handler with validation and debounced render
+    let on_c_input = {
+        let c_state = c_state.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |_e: web_sys::MouseEvent| {
-            p.set((*baseline).clone());
-            scale_px.set(*baseline_scale_px);
-            render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
-            if let Some(api) = toast_api.as_ref() {
-                api.add.emit(crate::components::toast::ToastRequest {
-                    message: "Baseline restored".into(),
-                    action_label: None,
-                    on_action: None,
-                    kind: Some(crate::components::toast::ToastKind::Info),
-                    duration_ms: None,
-                });
+        let schedule_render = schedule_render.clone();
+        Callback::from(move |e: InputEvent| {
+            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                let raw = t.value();
+                if let Ok(cv) = raw.parse::<u32>() {
+                    match crate::params_validation::validate_c(cv) {
+                        Ok(v) => { c_state.set(v); schedule_render.emit(()); }
+                        Err(msg) => {
+                            if let Some(api) = toast_api.as_ref() {
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: msg.into(), action_label: None, on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(2500)
+                                });
+                            }
+                        }
+                    }
+                }
             }
         })
     };
@@ -121,9 +78,19 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
         <div class="panel" role="region" aria-label="Parameters" style="display:flex; flex-direction:column; gap:12px;">
             <crate::components::evolyarn_panel::EvolYarnPanel preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
             <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
+            <div role="group" aria-label="Intensity C" class="row cols-center">
+                <label for="param-c" class="label-xs">{"C"}</label>
+                <input id="param-c" data-testid="param-c" type="number" min="1" max="12" step="1" value={format!("{}", *c_state)} oninput={on_c_input} class="input-lg" />
+            </div>
             <div role="group" aria-label="Baseline controls" style="display:flex; gap:8px;">
-                <button class="btn" aria-label="Save Parameters Baseline" onclick={on_save_baseline}>{"Save Baseline"}</button>
-                <button class="btn" aria-label="Reset Parameters to Baseline" onclick={on_reset_baseline}>{"Reset to Baseline"}</button>
+                <button class="btn" aria-label="Save Parameters Baseline" onclick={
+                    let cb = props.on_save_baseline.clone();
+                    Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
+                }>{"Save Baseline"}</button>
+                <button class="btn" aria-label="Reset Parameters to Baseline" onclick={
+                    let cb = props.on_reset_baseline.clone();
+                    Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
+                }>{"Reset to Baseline"}</button>
             </div>
         </div>
     }

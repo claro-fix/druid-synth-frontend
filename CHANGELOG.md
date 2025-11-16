@@ -1,5 +1,21 @@
 ## Unreleased
 
+### Changed
+- Snapshots module consolidated to a directory module. Removed legacy `src/snapshots.rs` to prevent drift and keep `snapshots::baseline` available via `snapshots/mod.rs`.
+- SplitLayout tokens normalized; small stylistic cleanup (no behavior change).
+
+### Added
+- StatusAnnouncer: a single polite aria-live status region at app root announcing "Rendering…" and "Render complete in {ms} ms." with short dedupe.
+- Baseline snapshot: typed capture/apply helper (deterministic JSON). Unit test covers JSON roundtrip.
+- Parameters & Render Controls: consolidated panel; added Intensity C input with strict validation, debounce, and persistence key (feature-gated).
+- Wasm tests: `status_announcer_wasm.rs` and `activations_reset.rs` verifying live region announcements and reset token behavior.
+
+### Fixed
+- Parameters panel onclick typing/braces corrected (MouseEvent→unit mapping) to satisfy Yew event types.
+- Render orchestrator clears in_flight on error to ensure completion announcements fire and UI returns to idle.
+
+## Unreleased
+
 ### Added
 - Task: Render Controls & Live Update — Delivered per spec without scope additions:
 	- Render Now button with in-flight disabled state and spinner.

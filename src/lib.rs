@@ -20,6 +20,7 @@ mod pages; // gallery, easel, info pages module
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
+pub mod params_validation;
 // Render arguments summary for UI postbox (new)
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
@@ -36,6 +37,7 @@ pub struct RenderArgs {
 }
 mod settings;
 mod shortcuts;
+#[path = "snapshots/mod.rs"]
 mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers

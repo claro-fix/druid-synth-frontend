@@ -10,6 +10,25 @@ pub struct RenderControlsProps {
 
 #[function_component(RenderControls)]
 pub fn render_controls(props: &RenderControlsProps) -> Html {
+    // Live region announcing newest postbox entry; updates when top entry changes
+    let live_text = use_state(|| String::new());
+    {
+        let live_text = live_text.clone();
+        let top = props.args_log.first().cloned();
+        let latest_id = props.args_log.first().map(|a| a.req_id).unwrap_or(0);
+        use_effect_with(latest_id, move |id| {
+            if *id != 0 {
+                if let Some(a) = top.as_ref() {
+                    let short = &a.hash[..a.hash.len().min(8)];
+                    live_text.set(format!(
+                        "Render #{} {} ready (size {} scale {} policy {})",
+                        a.req_id, short, a.size_px, a.scale_px, a.policy_code
+                    ));
+                }
+            }
+            || ()
+        });
+    }
     let on_render = {
         let trigger = props.trigger.clone();
         Callback::from(move |_e: MouseEvent| {
@@ -27,7 +46,7 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
         html! { <span class="hint">{"No render yet"}</span> }
     };
     let preview = if let Some(url) = props.last_object_url.as_ref() {
-        html! { <img src={url.clone()} alt="PF Synth render" class="render-preview" /> }
+        let alt_txt = if let Some(first) = props.args_log.first() { let short = &first.hash[..first.hash.len().min(8)]; format!("PF Synth render hash={} size={} scale={} policy={}", short, first.size_px, first.scale_px, first.policy_code) } else { "PF Synth render".to_string() }; html! { <img src={url.clone()} alt={alt_txt} class="render-preview" /> }
     } else {
         html! { <div class="render-placeholder">{"Render output placeholder"}</div> }
     };
@@ -52,6 +71,7 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
                 { status_text }
             </div>
             { preview }
+            <div id="postbox-live" aria-live="polite" class="sr-only">{ (*live_text).clone() }</div>
             <div class="postbox" role="log" aria-label="Recent render arguments">
                 { for args_entries }
                 { postbox_tail }

@@ -43,6 +43,8 @@ pub fn split_layout() -> Html {
     // Activations and mute flags (UI for these lives elsewhere; initialize with small defaults)
     let activations = use_state(|| vec![0.0_f32; 8]);
     let muted = use_state(|| vec![false; 8]);
+    // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
+    let acts_reset_token = use_state(|| 0_u64);
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
     let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
@@ -68,6 +70,52 @@ pub fn split_layout() -> Html {
     let last_completed_id = std::rc::Rc::new(std::cell::RefCell::new(0_u64));
     // Render args log (postbox): newest first, capped at 20
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
+    let c_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::PARAM_C, 1).clamp(1, 12));
+    let baseline_snapshot = use_state(|| None::<crate::snapshots::baseline::BaselineSnapshot>);
+    {
+        let baseline_snapshot = baseline_snapshot.clone();
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let c_state_mount = c_state.clone();
+        use_effect(move || {
+            if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(crate::persistence::keys::BASELINE_SNAPSHOT) {
+                bs.apply(&preset, &scale_px_state, &c_state_mount, &activations, &muted);
+                baseline_snapshot.set(Some(bs));
+            }
+            || ()
+        });
+    }
+    let on_save_baseline = {
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let c_state_local = c_state.clone();
+        let baseline_snapshot = baseline_snapshot.clone();
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        Callback::from(move |_: ()| {
+            let snap = crate::snapshots::baseline::BaselineSnapshot::capture(
+                &preset,
+                *scale_px_state,
+                *c_state_local,
+                &activations,
+                &muted,
+            );
+            baseline_snapshot.set(Some(snap.clone()));
+            crate::persistence::set_json(crate::persistence::keys::BASELINE_SNAPSHOT, &snap);
+            if let Some(api) = toast_api.as_ref() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "Baseline snapshot saved".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Info),
+                    duration_ms: None,
+                });
+            }
+        })
+    };
     let on_execute = {
         let render_args_log = render_args_log.clone();
         Callback::from(move |args: crate::RenderArgs| {
@@ -152,6 +200,45 @@ pub fn split_layout() -> Html {
             }
         })
     };
+    // Restore baseline: apply saved snapshot (if any), bump activations reset token,
+    // and trigger a settings-changed render; announce via toast.
+    let on_reset_baseline = {
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let c_state_local = c_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let acts_reset_token = acts_reset_token.clone();
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        let render_trigger_cb = render_trigger.clone();
+        Callback::from(move |_: ()| {
+            if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(
+                crate::persistence::keys::BASELINE_SNAPSHOT,
+            ) {
+                bs.apply(&preset, &scale_px_state, &c_state_local, &activations, &muted);
+                let next = (*acts_reset_token).wrapping_add(1);
+                acts_reset_token.set(next);
+                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Baseline snapshot restored".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
+                    });
+                }
+            } else if let Some(api) = toast_api.as_ref() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "No baseline snapshot saved yet".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Warn),
+                    duration_ms: None,
+                });
+            }
+        })
+    };
     let on_sel = {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
@@ -170,7 +257,7 @@ pub fn split_layout() -> Html {
         PageKind::Easel => html! {
             <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
+                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} c_value={c_state.clone()} on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))} on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))} />
                 </div>
                 <div class="panel" role="region" aria-label="Render Controls">
                     <crate::components::render_controls::RenderControls loading={*loading} last_object_url={(*object_url).clone()} trigger={render_trigger.clone()} args_log={(*render_args_log).clone()} />
