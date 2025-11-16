@@ -7,6 +7,15 @@ use web_sys::{window, HtmlElement, KeyboardEvent, KeyboardEventInit};
 wasm_bindgen_test_configure!(run_in_browser);
 
 fn webdriver_present() -> bool {
+    // Allow manual browser runs with ?manual=1 or localStorage.NO_HEADLESS="1"
+    if let Some(win) = window() {
+        if let Ok(href) = win.location().href() {
+            if href.contains("manual=1") { return true; }
+        }
+        if let Ok(Some(storage)) = win.local_storage() {
+            if storage.get_item("NO_HEADLESS").ok().flatten().as_deref() == Some("1") { return true; }
+        }
+    }
     std::env::var("GECKODRIVER").is_ok() || std::env::var("CHROMEDRIVER").is_ok() || std::env::var("NO_HEADLESS").is_ok()
 }
 
@@ -80,7 +89,7 @@ async fn thumbnail_preview_selection_updates_current() {
     assert!(thumbs.length() >= 3, "expected at least 3 thumbnails for preview test");
     // Choose a middle (non-newest) thumbnail: index 1 if length >=2 (DOM reversed newest-first)
     let target_index = if thumbs.length() >= 2 { 1 } else { 0 };
-    let target = thumbs.item(target_index).unwrap();
+    let target = thumbs.item(target_index).unwrap().dyn_into::<web_sys::Element>().expect("Element");
     let target_id = target.get_attribute("data-snapshot-id").unwrap_or_default();
     click(&target);
     gloo::timers::future::TimeoutFuture::new(40).await;
@@ -119,7 +128,7 @@ async fn previous_thumbnail_has_tooltip_and_restores() {
     let thumbs = doc.query_selector_all(".history-thumb").unwrap();
     let mut found = None;
     for i in 0..thumbs.length() {
-        let el = thumbs.item(i).unwrap();
+        let el = thumbs.item(i).unwrap().dyn_into::<web_sys::Element>().expect("Element");
         if el.get_attribute("data-is-previous").unwrap_or_default() == "true" {
             found = Some(el);
             break;
@@ -154,7 +163,6 @@ async fn restore_previous_applies_parameters() {
     gloo::timers::future::TimeoutFuture::new(30).await;
     // Restore previous
     let restore_btn = wait("button[aria-label='Restore previous snapshot']", 200, 25).await.expect("restore present");
-    let preset_before = pf_synth_preset_editor::PublicSplitLayout; // placeholder: would query state via exposed test hooks in future
     click(&restore_btn);
     // No crash indicates success; detailed state assertion would require additional hooks.
     assert!(true);

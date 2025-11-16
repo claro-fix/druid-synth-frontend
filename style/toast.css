@@ -35,3 +35,15 @@
 .toast .btn--ghost {
   border-color: var(--pfse-border-primary);
 }
+
+/* Host container */
+.toast-host {
+  position: fixed;
+  bottom: var(--pfse-spacing-3);
+  left: var(--pfse-spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pfse-spacing-2);
+  z-index: var(--pfse-z-toast);
+}
+.toast-msg { flex: 0 1 auto; }

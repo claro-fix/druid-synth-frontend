@@ -213,6 +213,8 @@ pub fn mount_app_for_tests() {
 pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
 pub use crate::settings::SettingsProvider as PublicSettingsProvider;
 pub use crate::components::toast::ToastHost as PublicToastHost;
+pub use crate::components::toast::{ToastApi as PublicToastApi, ToastRequest as PublicToastRequest};
+pub use crate::components::toast::ToastKind as PublicToastKind;
 pub use crate::components::notification_boundary::NotificationBoundary as PublicNotificationBoundary;
 
 // Test-only mount that wraps SplitLayout with providers and toast host to enable UI interactions.

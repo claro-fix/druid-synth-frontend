@@ -87,9 +87,9 @@ pub fn pfsynth_params_panel(props: &ParamsProps) -> Html {
     let p = (*props.preset).clone();
     let c_placeholder = "1".to_string();
     html! {
-        <div class="panel" data-testid="panel-pfsynth-params" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="panel column" data-testid="panel-pfsynth-params">
             <h3>{"PF Synth Parameters"}</h3>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items:center;">
+            <div class="grid-2 cols-center">
                 // Evol/Yarn
                 <label for="p-e-a">{"Eα"}</label>
                 <input id="p-e-a" type="range" min="0" max="1" step="0.001" value={format!("{:.3}", p.evolution.alpha)} oninput={Callback::from({ let set_pair=set_pair.clone(); move |e: InputEvent| { if let Some(t)=e.target_dyn_into::<web_sys::HtmlInputElement>(){ set_pair("evolution", Some(t.value_as_number() as f32), None); } } })} />

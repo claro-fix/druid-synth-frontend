@@ -266,7 +266,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             data-center-x={format!("{:.3}", view_state.center_x)}
             data-center-y={format!("{:.3}", view_state.center_y)}
             data-zoom={format!("{:.6}", view_state.zoom)}
-            style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222; outline:none;"
+            class="canvas-slot current"
             onwheel={on_wheel}
             onkeydown={on_keydown}
             ondblclick={on_dblclick}
@@ -279,20 +279,20 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     if props.show_recent && *container_width >= TWO_UP_THRESHOLD_PX {
         // Side-by-side when wide enough; reuse previous snapshot label; no extra renders
         html! {
-            <div ref={container_ref.clone()} class="primary-canvas-row two-up" data-testid="primary-canvas-row-two" style="display:flex; gap:12px;">
+            <div ref={container_ref.clone()} class="primary-canvas-row two-up">
                 { canvas_el }
-                <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} style="flex:1; min-height:400px; background:#0d0f12; border:1px solid #222;" />
+                <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} />
             </div>
         }
     } else {
         // Single view; if show_recent but narrow, render a subtle overlay chip as a reminder
         let chip = if props.show_recent {
-            html! {<span class="recent-chip" aria-hidden="true" style="position:absolute; top:6px; right:8px; font-size:11px; background:#1a1d23; color:#9aa4b2; padding:2px 6px; border:1px solid #2a2f38; border-radius:3px;">{"Recent"}</span>}
+            html! {<span class="recent-chip" aria-hidden="true">{"Recent"}</span>}
         } else {
             html! {}
         };
         html! {
-            <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" style="position:relative; min-height:400px; background:#0d0f12; border:1px solid #222;">
+            <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
                 { chip }
                 { canvas_el }
             </div>

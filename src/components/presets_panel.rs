@@ -202,11 +202,11 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
     };
 
     html! {
-        <div class="panel" aria-label="Presets" data-testid="presets-panel" style="display:flex; flex-direction:column; gap:8px;">
-            <div style="display:flex; align-items:center; gap:8px;">
+        <div class="panel column" aria-label="Presets" data-testid="presets-panel">
+            <div class="toolbar">
                 <strong>{"Presets"}</strong>
-                <span style="flex:1"></span>
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.9em;">
+                <span class="spacer"></span>
+                <label class="inline label-sm">
                     <input type="checkbox" checked={*strict} oninput={{
                         let strict = strict.clone();
                         Callback::from(move |e: InputEvent| {
@@ -220,7 +220,7 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                 <button class="btn" onclick={on_save} aria-label="Save current as preset">{"Save"}</button>
                 <button class="btn" onclick={on_delete} aria-label="Delete selected preset" disabled={(*selected).is_none()}> {"Delete"} </button>
             </div>
-            <div role="listbox" aria-label="Preset list" style="display:flex; flex-direction:column; gap:4px; max-height: 240px; overflow:auto;">
+            <div role="listbox" aria-label="Preset list" class="list-vert">
                 { for entries.iter().map(|e| {
                     let is_sel = (*selected).as_ref().map(|h| h==&e.hash).unwrap_or(false);
                     let cb = {
@@ -231,7 +231,7 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                     html!{
                         <button class={classes!("list-item", if is_sel {"selected"} else {""})} role="option" aria-selected={is_sel.to_string()} onclick={cb} title={format!("{} — #{}", e.name, &e.hash[..8])}>
                             {format!("{}", e.name)}
-                            <span style="opacity:0.66; font-family:monospace; margin-left:auto;">{format!("#{}", &e.hash[..8])}</span>
+                            <span class="monospace dim push-right">{format!("#{}", &e.hash[..8])}</span>
                         </button>
                     }
                 }) }

@@ -15,18 +15,18 @@ fn click(el: &Element) {
 
 #[function_component(TestApp)]
 fn test_app() -> Html {
-    use pf_synth_preset_editor::{PublicSettingsProvider, PublicToastHost};
+    use pf_synth_preset_editor::{PublicSettingsProvider, PublicToastHost, PublicToastApi, PublicToastRequest, PublicToastKind};
     #[function_component(Child)]
     fn child() -> Html {
-        let api = use_context::<pf_synth_preset_editor::components::toast::ToastApi>().expect("toast api context");
+    let api = use_context::<PublicToastApi>().expect("toast api context");
         let fire_info = {
             let api = api.clone();
             Callback::from(move |_| {
-                api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
+                api.add.emit(PublicToastRequest {
                     message: "Info".into(),
                     action_label: None,
                     on_action: None,
-                    kind: Some(pf_synth_preset_editor::components::toast::ToastKind::Info),
+                    kind: Some(PublicToastKind::Info),
                     duration_ms: Some(2000),
                 })
             })
@@ -34,11 +34,11 @@ fn test_app() -> Html {
         let fire_success = {
             let api = api.clone();
             Callback::from(move |_| {
-                api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
+                api.add.emit(PublicToastRequest {
                     message: "Success".into(),
                     action_label: None,
                     on_action: None,
-                    kind: Some(pf_synth_preset_editor::components::toast::ToastKind::Success),
+                    kind: Some(PublicToastKind::Success),
                     duration_ms: Some(2000),
                 })
             })
@@ -46,11 +46,11 @@ fn test_app() -> Html {
         let fire_warn = {
             let api = api.clone();
             Callback::from(move |_| {
-                api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
+                api.add.emit(PublicToastRequest {
                     message: "Warn".into(),
                     action_label: None,
                     on_action: None,
-                    kind: Some(pf_synth_preset_editor::components::toast::ToastKind::Warn),
+                    kind: Some(PublicToastKind::Warn),
                     duration_ms: Some(2000),
                 })
             })
@@ -58,11 +58,11 @@ fn test_app() -> Html {
         let fire_error = {
             let api = api.clone();
             Callback::from(move |_| {
-                api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
+                api.add.emit(PublicToastRequest {
                     message: "Error".into(),
                     action_label: None,
                     on_action: None,
-                    kind: Some(pf_synth_preset_editor::components::toast::ToastKind::Error),
+                    kind: Some(PublicToastKind::Error),
                     duration_ms: Some(2000),
                 })
             })
@@ -81,9 +81,9 @@ fn test_app() -> Html {
 
 #[wasm_bindgen_test(async)]
 async fn toast_variants_have_classes() {
-    if std::env::var("NO_HEADLESS").is_err() {
-        return;
-    } // soft skip in headless
+    let manual = std::env::var("NO_HEADLESS").is_ok()
+        || window().unwrap().location().href().ok().map(|h| h.contains("manual=1")).unwrap_or(false);
+    if !manual { return; }
     yew::Renderer::<TestApp>::new().render();
     let d = doc();
     let info = d.get_element_by_id("info").unwrap();
@@ -100,10 +100,11 @@ async fn toast_variants_have_classes() {
     let expect_has = |cls: &str| -> bool {
         let list = d.query_selector_all("div.toast").unwrap();
         for i in 0..list.length() {
-            if let Some(el) = list.item(i) {
-                if el.class_list().contains(cls) {
+            if let Some(node) = list.item(i) {
+                let el = node.dyn_into::<Element>().ok();
+                if let Some(el) = el { if el.class_list().contains(cls) {
                     return true;
-                }
+                }}
             }
         }
         false

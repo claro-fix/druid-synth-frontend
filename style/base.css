@@ -25,35 +25,16 @@ html, body {
   border: 0 !important;
 }
 
-/* SplitLayout scaffolding */
-.splitlayout-root {
-  display: grid;
-  grid-template-columns: 30% 70%;
-  height: 100vh;
-}
-.splitlayout-left {
-  overflow: hidden;
-  border-right: 1px solid var(--pfse-border-primary);
-  background: var(--pfse-surface-secondary);
-}
-.splitlayout-left-header {
-  position: sticky;
-  top: 0;
-  background: var(--pfse-surface-primary);
-  border-bottom: 1px solid var(--pfse-border-primary);
-}
-.splitlayout-left-scroll {
-  overflow: auto;
-  height: calc(100vh - 48px);
-  padding: var(--pfse-spacing-3);
-}
-.splitlayout-right {
-  display: grid;
-  grid-template-rows: 1fr 1fr; /* 50/50 */
-  background: var(--pfse-surface-primary);
-}
-.splitlayout-right-top, .splitlayout-right-bottom {
-  border-bottom: 1px solid var(--pfse-border-secondary);
-  padding: var(--pfse-spacing-3);
-}
-.splitlayout-right-bottom { border-bottom: none; }
+/* SplitLayout scaffolding moved to style/splitlayout.css (tokenized). */
+
+/* Toolbar and panel defaults (tokenized) */
+.toolbar { height: var(--pfse-control-height-md); display: flex; align-items: center; gap: var(--pfse-spacing-2); }
+.panel { background: var(--pfse-surface-primary); border: 1px solid var(--pfse-border-primary); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-3); }
+
+/* Shell layout utilities */
+.stack-col { display: flex; flex-direction: column; gap: var(--pfse-spacing-3); }
+.previous-restore { margin: var(--pfse-spacing-1) 0; }
+/* Text rhythm helpers */
+.lh-relaxed { line-height: 1.6; }
+/* Right pane positioning helper */
+.position-relative { position: relative; }

@@ -102,12 +102,12 @@ pub fn easel_header(props: &EaselHeaderProps) -> Html {
     };
 
     html! {
-        <div class="easel-header" style="display:flex; align-items:center; gap:12px;">
-            <div style="display:flex; flex-direction:column;">
-                <label for="preset-label" style="font-size:12px;">{"Label"}</label>
-                <input id="preset-label" type="text" value={(*edit_value).clone()} oninput={on_input} style="min-width:220px;" aria-label="Preset label" />
+        <div class="easel-header toolbar">
+            <div class="col">
+                <label for="preset-label" class="label-sm">{"Label"}</label>
+                <input id="preset-label" type="text" value={(*edit_value).clone()} oninput={on_input} class="input-lg" aria-label="Preset label" />
             </div>
-            <div style="font-size:11px; color:#888; max-width:240px;" aria-live="polite">{format!("Sanitized: {}", (*sanitized_preview))}</div>
+            <div class="label-hint" aria-live="polite">{format!("Sanitized: {}", (*sanitized_preview))}</div>
             <button class="btn" onclick={on_save.clone()} disabled={!dirty}>{"Save"}</button>
             <button class="btn" onclick={on_discard} disabled={!dirty}>{"Discard"}</button>
         </div>

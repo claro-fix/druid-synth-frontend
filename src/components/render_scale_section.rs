@@ -79,9 +79,9 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     html! {
         <div class="panel" role="group" aria-label="Scale">
             <h3 id="scale-h3">{"Scale (px)"}</h3>
-            <div class="row" style="display:flex; gap:8px; align-items:center;">
+            <div class="row">
                 <label for="scale-input" aria-describedby="scale-help">{"Size"}</label>
-                <input id="scale-input" ref={input_ref} r#type="number" min={MIN_SCALE.to_string()} max={MAX_SCALE.to_string()} value={props.scale_px.to_string()} oninput={on_input} onblur={on_commit} aria-labelledby="scale-h3" aria-describedby="scale-help" style="width:120px;" />
+                <input id="scale-input" ref={input_ref} r#type="number" min={MIN_SCALE.to_string()} max={MAX_SCALE.to_string()} value={props.scale_px.to_string()} oninput={on_input} onblur={on_commit} aria-labelledby="scale-h3" aria-describedby="scale-help" class="scale-input" />
                 <select aria-label="Scale preset" onchange={on_preset}>
                     <option value="">{"Preset"}</option>
                     { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px==*props.scale_px}>{ format!("{} px", px) }</option> }) }

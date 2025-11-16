@@ -73,8 +73,8 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
     };
     html! {
         <div ref={container_ref}
-            class="history-strip" data-testid="history-strip" role="listbox" aria-label="Snapshots history" style="display:flex; align-items:center; gap:6px; overflow-x:auto;">
-            <button type="button" class="btn" data-testid="history-prev-btn" aria-label="Previous snapshot" onclick={on_prev.clone()} disabled={prev_sel.is_none()}>{"Prev"}</button>
+            class="history-strip" data-testid="history-strip" role="listbox" aria-label="Snapshots history">
+            <button class="btn" data-testid="history-prev-btn" aria-label="Previous snapshot" onclick={on_prev.clone()} disabled={prev_sel.is_none()}>{"Prev"}</button>
             { for display.into_iter().map(|e| {
                 let short = &e.hash8;
                 let selected = props.selected_id == Some(e.id);
@@ -100,7 +100,7 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
                     })
                 };
                 html! {
-                    <button type="button"
+                    <button
                         class={classes!("history-thumb", if selected {"history-thumb--selected"} else {""})}
                         role="option"
                         aria-label={label.clone()}
@@ -108,17 +108,15 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
                         onclick={on_click}
                         data-snapshot-id={e.id.to_string()}
                         data-is-previous={if is_previous {"true"} else {"false"}}
-                        title={if is_previous {"Restore to Easel"} else {"Open snapshot preview"}}
-                        style="min-width:90px; height:60px; background:#111; border:1px solid #222; padding:0; display:inline-flex; align-items:center; justify-content:center; overflow:hidden;">
-                        <img src={src}
-                             alt={label.clone()}
-                             width={90.to_string()}
-                             height={60.to_string()}
-                             style="display:block; width:90px; height:60px; object-fit:cover;" />
+                        title={if is_previous {"Restore to Easel"} else {"Open snapshot preview"}}>
+                    <img src={src}
+                        alt={label.clone()}
+                        width={90.to_string()}
+                        height={60.to_string()} />
                     </button>
                 }
             }) }
-            <button type="button" class="btn" data-testid="history-next-btn" aria-label="Next snapshot" onclick={on_next.clone()} disabled={next_sel.is_none()}>{"Next"}</button>
+            <button class="btn" data-testid="history-next-btn" aria-label="Next snapshot" onclick={on_next.clone()} disabled={next_sel.is_none()}>{"Next"}</button>
         </div>
     }
 }

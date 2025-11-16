@@ -25,7 +25,6 @@ pub fn thumbnail(props: &ThumbnailProps) -> Html {
             onclick={on_click}
             data-testid={format!("thumb-{}", props.index)}
             title={props.name.clone()}
-            style="display:block; width:100%; height:120px; border:1px solid #222; background:#0d0f12; color:#ddd; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; padding:8px;"
         >
             { &props.name }
         </button>

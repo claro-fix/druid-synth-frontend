@@ -24,8 +24,8 @@ pub fn gallery_grid(props: &GalleryGridProps) -> Html {
     if props.loading {
         // Loading skeletons
         return html! {
-            <div class="gallery-grid" role="listbox" aria-label="Presets (loading)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px;">
-                { (0..8).map(|i| html!{ <div key={i} class="skeleton" style="height:120px; background:#111; border:1px solid #222;" aria-hidden="true" /> }).collect::<Html>() }
+            <div class="gallery-grid grid-auto" role="listbox" aria-label="Presets (loading)">
+                { (0..8).map(|i| html!{ <div key={i} class="skeleton" aria-hidden="true" /> }).collect::<Html>() }
             </div>
         };
     }
@@ -84,8 +84,7 @@ pub fn gallery_grid(props: &GalleryGridProps) -> Html {
     };
 
     html! {
-        <div class="gallery-grid" role="listbox" aria-label="Presets" tabindex="0" onkeydown={on_keydown}
-             style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px;">
+        <div class="gallery-grid grid-auto" role="listbox" aria-label="Presets" tabindex="0" onkeydown={on_keydown}>
             { for items.iter().enumerate().map(|(i, it)| {
                 let is_sel = (*selected)==Some(i);
                 let selected_setter = selected.clone();

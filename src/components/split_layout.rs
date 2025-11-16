@@ -20,7 +20,7 @@ pub enum PageKind {
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {
     // Layout sizing state: left pane width in pixels (not persisted)
-    const MIN_LEFT_PX: f64 = 240.0;
+    const MIN_LEFT_PX: f64 = 280.0;
     const MAX_LEFT_FRACTION: f64 = 0.5; // clamp to 50% of container
     const GUTTER_W: f64 = 8.0;
     let left_px = use_state(|| 320.0_f64);
@@ -158,7 +158,7 @@ pub fn split_layout() -> Html {
     };
     let left_content = match *page {
         PageKind::Gallery => html! {
-            <div data-testid="panel-gallery" style="display:flex; flex-direction:column; gap:12px;">
+            <div data-testid="panel-gallery" class="stack-col">
                 <div class="panel" role="region" aria-label="Presets">
                     <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
                 </div>
@@ -168,7 +168,7 @@ pub fn split_layout() -> Html {
             </div>
         },
         PageKind::Easel => html! {
-            <div data-testid="panel-easel" style="display:flex; flex-direction:column; gap:12px;">
+            <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
                     <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} />
                 </div>
@@ -184,7 +184,7 @@ pub fn split_layout() -> Html {
             html! {
                 <div class="panel" data-testid="panel-info">
                     <h3>{"Keyboard Shortcuts"}</h3>
-                    <ul style="line-height:1.6;">
+                    <ul class="lh-relaxed">
                         <li>{"Ctrl/Cmd+Enter — Render now"}</li>
                         <li>{"Ctrl/Cmd+S — Save snapshot (Easel)"}</li>
                         <li>{"Esc — Discard (Easel, confirm)"}</li>
@@ -744,8 +744,13 @@ pub fn split_layout() -> Html {
             <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
             <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
             <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
-            <div class="splitlayout-body" ref={container_ref} style={format!("grid-template-columns: {:.2}px {:.2}px 1fr;", *left_px, GUTTER_W)}>
-                <div class="splitlayout-left" style={format!("min-width: {:.0}px;", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
+            <div
+                class="splitlayout-body"
+                ref={container_ref}
+                data-layout-cols={format!("{:.0}px,{},1fr", *left_px as f64, GUTTER_W)}
+                style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", *left_px as f64, GUTTER_W)}
+            >
+                <div class="splitlayout-left" data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
                         <PipNav current={*page} on_change={on_sel} />
                     </div>
@@ -764,7 +769,7 @@ pub fn split_layout() -> Html {
                     onkeydown={on_gutter_keydown}
                     data-testid="splitlayout-gutter"
                 />
-                <div class={classes!("splitlayout-right", variant_class)} style="position: relative;" role="main" aria-label="Workspace Area">
+                <div class={classes!("splitlayout-right", variant_class, "position-relative")} role="main" aria-label="Workspace Area">
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                     { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader
                         preset={preset.clone()}
@@ -836,8 +841,9 @@ pub fn split_layout() -> Html {
                         }}
                     /> } } else { html!{"Primary Canvas Row"} } }
                     { if matches!(*page, PageKind::Easel) { html!{
-                        <div class="previous-restore" style="margin:6px 0;">
-                            <button type="button" class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
+                        <div class="previous-restore">
+                            // Removed explicit type="button" to avoid raw identifier mapping edge cases in wasm test harness.
+                            <button class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
                         </div>
                     } } else { html!{} } }
                     <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
@@ -858,7 +864,8 @@ pub fn split_layout() -> Html {
                     />
                 </div>
                 <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">
-                    <button type="button" onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{
+                    // Removed explicit type="button" (not needed outside forms) to mitigate r#type attribute panic in browser tests.
+                    <button onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{
                         if recent_enabled {"Disable Recent Canvas"} else {"Enable Recent Canvas"}
                     }</button>
                 </div>

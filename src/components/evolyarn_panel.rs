@@ -106,7 +106,7 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     html! {
         <div class="panel" data-testid="panel-evolyarn">
             <h3>{"Evolution & Yarn"}</h3>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items:center;">
+            <div class="grid-2 cols-center">
                 <label for="slider-e-a">{"Eα"}</label>
                 <input id="slider-e-a" data-testid="slider-e-a" type="range" min="0" max="1" step="0.001"
                     value={format!("{:.3}", p.evolution.alpha)} oninput={on_ea} />

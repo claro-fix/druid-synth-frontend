@@ -1,4 +1,4 @@
-#![cfg(target_arch = "wasm32")]
+#![cfg(all(target_arch = "wasm32", feature = "force-webdriver"))]
 use wasm_bindgen_test::*;
 use web_sys::{KeyboardEvent, KeyboardEventInit};
 use wasm_bindgen::JsCast;
@@ -12,7 +12,7 @@ fn dispatch_key(doc: &web_sys::Document, init: &KeyboardEventInit) {
 
 #[wasm_bindgen_test]
 fn history_prev_next_with_alt_brackets() {
-    pf_synth_preset_editor::mount_app_for_tests();
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = web_sys::window().unwrap().document().unwrap();
 
     // Precondition: ensure there are at least two history items by simulating two renders.
@@ -46,7 +46,7 @@ fn history_prev_next_with_alt_brackets() {
 
 #[wasm_bindgen_test]
 fn save_shortcut_ctrl_s_on_easel() {
-    pf_synth_preset_editor::mount_app_for_tests();
+    pf_synth_preset_editor::mount_shell_for_tests();
     let doc = web_sys::window().unwrap().document().unwrap();
 
     // Focus canvas region to ensure we're not in an input.

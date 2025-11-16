@@ -5,39 +5,51 @@ use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
 use crate::virtualization::{VIRTUALIZE_THRESHOLD, EST_ROW_HEIGHT_PX, OVERSCAN_ROWS, compute_row_window, window_indices, page_stride, total_rows};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CellState {
-    Inactive,
-    Active,
-    Muted,
-    SoloCandidate, // purely visual; not persisted
+// NOTE: A previous corrupted merge left an enum here expanding directly to HTML and stray range logic.
+// That structure prevented the file from compiling (macros cannot expand to enum variants).
+// Removed the bogus enum. Any range selection helper will be defined explicitly if needed.
+
+#[inline]
+fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
+    let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
+    (a..=b).collect()
 }
 
-impl CellState {
-    pub fn css_class(&self) -> &'static str {
+// Visual state classification for a cell value + muted flag.
+// Reintroduced after prior merge corruption removed original logic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CellVisualState {
+    Muted,
+    Active,
+    Inactive,
+}
+
+impl CellVisualState {
+    fn css_class(&self) -> &'static str {
         match self {
-            CellState::Inactive => "cell--inactive",
-            CellState::Active => "cell--active",
-            CellState::Muted => "cell--muted",
-            CellState::SoloCandidate => "cell--solo",
+            CellVisualState::Muted => "cell--muted",
+            CellVisualState::Active => "cell--active",
+            CellVisualState::Inactive => "cell--inactive",
         }
     }
 }
 
-fn derive_state(val: f32, muted: bool) -> CellState {
+#[inline]
+fn derive_state(val: f32, muted: bool) -> CellVisualState {
     if muted {
-        CellState::Muted
+        CellVisualState::Muted
     } else if val > 0.0 {
-        CellState::Active
+        CellVisualState::Active
     } else {
-        CellState::Inactive
+        CellVisualState::Inactive
     }
 }
 
-// Selection helpers kept pure for unit tests
+// Shift-click selection expansion: inclusive range between anchor and target.
+// Tests rely on range ordering being ascending irrespective of anchor order.
+#[inline]
 fn expand_selection(_current: &Vec<usize>, anchor: usize, to: usize) -> Vec<usize> {
-    let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
-    (a..=b).collect()
+    inclusive_range(anchor, to)
 }
 fn toggle_in_selection(current: &mut Vec<usize>, idx: usize) {
     if let Some(pos) = current.iter().position(|&i| i == idx) {
@@ -746,7 +758,6 @@ pub fn activations_grid(props: &Props) -> Html {
         let anchor = last_anchor.clone();
         let is_muted = (*m_state)[i];
         let val_display = (*edit_state)[i].clone();
-        let cell_style = if is_muted { "opacity:0.6;" } else { "" };
         let is_selected = sel.iter().any(|&k| k == i);
         let is_focused = *focused_pos < (*visible_indices).len() && (*visible_indices)[*focused_pos] == i;
         let mut classes = vec!["cell".to_string()];
@@ -778,7 +789,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 aria-valuemax={if *activation_mode == ActivationMode::Counts { format!("{}", global_max) } else { "1".into() }}
                 aria-valuenow={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "1".into() } else { "0".into() } }}
                 aria-valuetext={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "active".into() } else { "inactive".into() } }}
-                style={format!("padding:8px; border:1px solid #222; background:#111; {}", cell_style)}
+                
                 onclick={{
                     let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
                     Callback::from(move |e: MouseEvent| {
@@ -799,11 +810,11 @@ pub fn activations_grid(props: &Props) -> Html {
                     })
                 }}
             >
-                <div style="display:flex; justify-content:space-between; color:#aaa; font-size:12px;">
+                <div class="row-between text-muted text-sm">
                     <span>{format!("#{}", idx1)}</span>
                     <span>{format!("prime={} ", prime)}</span>
                 </div>
-                <div style="display:flex; gap:8px; margin-top:6px; align-items:stretch;">
+                <div class="row gap-2 mt-2 align-stretch">
                     <input aria-label={format!("Activation value {}", idx1)} type="text" value={val_display.clone()} disabled={*activation_mode == ActivationMode::Binary}
                         onkeydown={{
                             let activation_mode = activation_mode.clone(); let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone(); Callback::from(move |ke: KeyboardEvent| {
@@ -837,8 +848,8 @@ pub fn activations_grid(props: &Props) -> Html {
                                 }
                             }
                         })
-                    }} style="flex:1; min-width:0;" />
-                    <div style="display:flex; flex-direction:column; gap:4px;">
+                    }} class="flex-1 minw-0" />
+                    <div class="column gap-1">
                         <button aria-label={format!("Increase {}", idx1)} onclick={{
                             let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
                                 let mut a = (*a_state).clone();
@@ -863,7 +874,7 @@ pub fn activations_grid(props: &Props) -> Html {
                             })
                         }}>{"-"}</button>
                     </div>
-                    <div style="display:flex; flex-direction:column; gap:4px;">
+                    <div class="column gap-1">
                         <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
                             let m_state = m_state.clone(); let refresh = refresh.clone(); let cell_index=i; Callback::from(move |_| {
                                 let mut m = (*m_state).clone(); m[cell_index] = !m[cell_index]; m_state.set(m.clone());
@@ -887,11 +898,11 @@ pub fn activations_grid(props: &Props) -> Html {
     }
 
     let toolbar = html! {
-        <div class="toolbar" style="margin-bottom:8px;">
+    <div class="toolbar mb-2">
             // Filters UI
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end; margin-bottom:4px;">
-                <div style="display:flex; flex-direction:column;">
-                    <label style="font-size:11px; color:#888;">{"Value min"}</label>
+            <div class="row gap-2 wrap align-end mb-1">
+                <div class="column">
+                    <label class="label-xs">{"Value min"}</label>
                     <input type="text" value={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
                         onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
                             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
@@ -902,8 +913,8 @@ pub fn activations_grid(props: &Props) -> Html {
                             filters_state.set(f);
                         }) }} />
                 </div>
-                <div style="display:flex; flex-direction:column;">
-                    <label style="font-size:11px; color:#888;">{"Value max"}</label>
+                <div class="column">
+                    <label class="label-xs">{"Value max"}</label>
                     <input type="text" value={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
                         onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
                             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
@@ -914,8 +925,8 @@ pub fn activations_grid(props: &Props) -> Html {
                             filters_state.set(f);
                         }) }} />
                 </div>
-                <div style="display:flex; flex-direction:column;">
-                    <label style="font-size:11px; color:#888;">{"Prime min"}</label>
+                <div class="column">
+                    <label class="label-xs">{"Prime min"}</label>
                     <input type="text" value={filters_state.prime_min.map(|v| v.to_string()).unwrap_or_default()}
                         onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
                             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
@@ -926,8 +937,8 @@ pub fn activations_grid(props: &Props) -> Html {
                             filters_state.set(f);
                         }) }} />
                 </div>
-                <div style="display:flex; flex-direction:column;">
-                    <label style="font-size:11px; color:#888;">{"Prime max"}</label>
+                <div class="column">
+                    <label class="label-xs">{"Prime max"}</label>
                     <input type="text" value={filters_state.prime_max.map(|v| v.to_string()).unwrap_or_default()}
                         onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
                             let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
@@ -967,7 +978,7 @@ pub fn activations_grid(props: &Props) -> Html {
                     }
                 })
             }}>{"Counts→Binary"}</button>
-            <span style="flex:1"></span>
+            <span class="flex-1"></span>
             <button class="btn" onclick={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_undo = do_batch_undo.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| {
                 match (*last_change).clone() {
                     Some(ChangeKind::Batch) => do_batch_undo.emit(()),
@@ -1001,18 +1012,18 @@ pub fn activations_grid(props: &Props) -> Html {
 
     html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
-            <div id="aria-status-render" aria-live="polite" style="position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden;">{(*render_live).clone()}</div>
-            <div id="aria-status-zoom" aria-live="polite" style="position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden;">{(*zoom_live).clone()}</div>
+            <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
+            <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}
-            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} style={"max-height:600px; overflow:auto; scroll-behavior:smooth;"}>
+            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
                 {cells_fragment}
             </div>
-            <div style="margin-top:4px; font-size:11px; color:#666;">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
+            <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
             { if virtualization_active {
                 let viewport_h_val = *viewport_h; // copy the f64 value before potential moves
                 let stride_calc = page_stride(viewport_h_val, EST_ROW_HEIGHT_PX);
                 html!{
-                    <div style="margin-top:4px; font-size:10px; color:#555;">
+                    <div class="mt-1 text-xs text-muted">
                         {format!("Rows: start={} end={} total={} | window={} | overscan={} | stride={} | focus_row={}", row_start, row_end, total_rows_all, row_end.saturating_sub(row_start), OVERSCAN_ROWS, stride_calc, (*focused_pos)/columns)}
                     </div>
                 }

@@ -680,11 +680,11 @@ pub fn settings_panel() -> Html {
     // layout
     html! {
         <div class="panel" aria-label="Settings">
-            <h3 style="display:flex; align-items:center; justify-content:space-between; margin-top:0;">{"Settings"}<span style="opacity:.7; font-weight:400; font-size: 12px;">{"App Config"}</span></h3>
+            <h3 class="row-between mt-0">{"Settings"}<span class="label-sm dim">{"App Config"}</span></h3>
 
             <section aria-labelledby="settings-general">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-general" style="margin:.5rem 0;">{"General"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-general" class="my-2">{"General"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_general.clone()} aria-label="Reset General">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -702,8 +702,8 @@ pub fn settings_panel() -> Html {
             </section>
 
             <section aria-labelledby="settings-rendering">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-rendering" style="margin:.5rem 0;">{"Rendering"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-rendering" class="my-2">{"Rendering"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_rendering} aria-label="Reset Rendering">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -730,8 +730,8 @@ pub fn settings_panel() -> Html {
             </section>
 
             <section aria-labelledby="settings-canvas">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-canvas" style="margin:.5rem 0;">{"Canvas & Navigation"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-canvas" class="my-2">{"Canvas & Navigation"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_canvas} aria-label="Reset Canvas & Navigation">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -747,8 +747,8 @@ pub fn settings_panel() -> Html {
             </section>
 
             <section aria-labelledby="settings-history">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-history" style="margin:.5rem 0;">{"History"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-history" class="my-2">{"History"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_history} aria-label="Reset History">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -763,8 +763,8 @@ pub fn settings_panel() -> Html {
             </section>
 
             <section aria-labelledby="settings-theta">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-theta" style="margin:.5rem 0;">{"Theta & Domain"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-theta" class="my-2">{"Theta & Domain"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_theta} aria-label="Reset Theta & Domain">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -777,14 +777,14 @@ pub fn settings_panel() -> Html {
                 <div class="field" aria-live="polite">
                     <label for="theta-min">{"Custom min"}</label>
                     <input id="theta-min" type="number" step="0.001" value={format!("{:.3}", *tmin_state)} oninput={on_tmin_input} onblur={on_t_blur.clone()} />
-                    <label for="theta-max" style="margin-left:.75rem;">{"Custom max"}</label>
+                    <label for="theta-max" class="ml-3">{"Custom max"}</label>
                     <input id="theta-max" type="number" step="0.001" value={format!("{:.3}", *tmax_state)} oninput={on_tmax_input} onblur={on_t_blur} />
                 </div>
             </section>
 
             <section aria-labelledby="settings-export">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-export" style="margin:.5rem 0;">{"Export"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-export" class="my-2">{"Export"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_export} aria-label="Reset Export">{"Reset section"}</button>
                 </div>
                 <div class="field">
@@ -814,15 +814,15 @@ pub fn settings_panel() -> Html {
                     <input id="export-pattern" type="text" value={(*pattern_state).clone()} oninput={on_pattern_input} onblur={on_pattern_blur} />
                     {
                         if (*pattern_state).contains("{date}") || (*pattern_state).contains("{time}") {
-                            html!{<p class="hint" style="color:#F5A524;">{"Note: {date}/{time} introduce non-determinism."}</p>}
+                            html!{<p class="hint hint-warn">{"Note: {date}/{time} introduce non-determinism."}</p>}
                         } else { html!{} }
                     }
                 </div>
             </section>
 
             <section aria-labelledby="settings-audio">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <h4 id="settings-audio" style="margin:.5rem 0;">{"Audio"}</h4>
+                <div class="row-between">
+                    <h4 id="settings-audio" class="my-2">{"Audio"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_audio} aria-label="Reset Audio">{"Reset section"}</button>
                 </div>
                 <div class="field">

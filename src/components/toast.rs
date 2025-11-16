@@ -138,15 +138,15 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
             <ContextProvider<ToastApi> context={api}>
                 { for props.children.iter() }
             </ContextProvider<ToastApi>>
-            <div style="position: fixed; bottom: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 1000;">
+            <div class="toast-host">
                 { for render_list.into_iter().map(|t| {
                     let dismiss_cb = dismiss.clone();
                     let id = t.id;
                     let variant_class = class_for(t.kind);
                     html!{
                         <div key={id} role="status" aria-live="polite" aria-atomic="true" class={classes!("toast", variant_class)}>
-                            <span style="flex:0 1 auto;">{ t.message }</span>
-                            <span style="flex:1 1 auto;" />
+                            <span class="toast-msg">{ t.message }</span>
+                            <span class="spacer" />
                             {
                                 if let Some(label) = t.action_label {
                                     let on_action = t.on_action.clone();

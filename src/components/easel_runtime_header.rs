@@ -74,7 +74,7 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
             <crate::components::easel_header::EaselHeader preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
             <span style="flex:1"></span>
             <crate::components::render_policy_control::RenderPolicyControl />
-            <div class="zoom-controls" role="group" aria-label="Zoom controls" style="display:inline-flex; gap:6px; margin:0 8px;">
+            <div class="zoom-controls" role="group" aria-label="Zoom controls">
                 <button class="btn" onclick={on_zoom_out} aria-label="Zoom out">{"-"}</button>
                 <button class="btn" onclick={on_zoom_reset} aria-label="Reset zoom to 100%">{"100%"}</button>
                 <button class="btn" onclick={on_zoom_fit} aria-label="Toggle fit">{"Fit"}</button>
