@@ -1,3 +1,11 @@
+// Temporary: suppress noisy warnings in pre-launch dev/test builds.
+// We scope these to non-release/test configurations to avoid hiding issues in production.
+#![cfg_attr(any(test, debug_assertions), allow(unused_imports))]
+#![cfg_attr(any(test, debug_assertions), allow(unused_variables))]
+#![cfg_attr(any(test, debug_assertions), allow(dead_code))]
+#![cfg_attr(any(test, debug_assertions), allow(unused_mut))]
+#![cfg_attr(any(test, debug_assertions), allow(noop_method_call))]
+
 pub mod api2;
 pub use api2 as api;
 mod a11y_audio_help;
