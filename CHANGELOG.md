@@ -1,4 +1,5 @@
 ## Unreleased
+- Task: persist-ui-indicators — Inline status + minimal metadata (size_px, policy, debounc_ms, snapshot) with optional persistence; accessible details disclosure; no changes to render outputs.
 
 ### Changed
 - Snapshots module consolidated to a directory module. Removed legacy `src/snapshots.rs` to prevent drift and keep `snapshots::baseline` available via `snapshots/mod.rs`.
