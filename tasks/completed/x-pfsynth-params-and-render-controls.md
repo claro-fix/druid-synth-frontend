@@ -1,5 +1,5 @@
 # X — PF Synth Parameters & Render Controls Consolidated
-Status: draft (awaiting review)
+Status: done
 Milestone: R1 (core authoring)
 Owner: claro-fix (implementation: agentic-llm)
 Branch (expected): x-pfsynth-params-and-render-controls
