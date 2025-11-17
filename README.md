@@ -127,30 +127,41 @@ The right pane now supports snapshot comparison and recent history:
 - Accessibility: thumbnails use `role="option"` inside a `role="listbox"` strip with `aria-selected`; canvases use `role="img"` with descriptive labels that include the snapshot id and short hash.
 Wasm tests (`tests/history_layout_wasm.rs`) cover layout toggle and basic restore semantics.
 
-### Virtualization (Task 17)
-For large activation counts the grid switches to a spacer-based virtualization strategy to preserve smooth scrolling and bounded DOM size.
+### Paging (Task 17 updated)
+The Activations Grid now uses a simple, accessible paging model instead of scroll virtualization. This keeps layout stable inside the narrow sidebar and avoids large DOM mounts.
 
-Constants (in `virtualization.rs`):
-- `VIRTUALIZE_THRESHOLD = 800` visible cells: virtualization activates above this count.
-- `EST_ROW_HEIGHT_PX = 150.0`: heuristic row height used for window calculations; tune after measuring actual rendered height.
-- `OVERSCAN_ROWS = 2`: rows rendered above/below viewport to reduce pop-in; increase to 3 if rapid-scroll artifacts appear (perf trade-off).
+Paging model:
+- Fixed rows per page: 2 (12 cells at 6 columns) — chosen for comfortable vertical scanning and reduced scrolling.
+- Controls: Prev / Next buttons and a 1-based page number input (blur to commit). Label shows `Page X of Y`.
+- Dataset changes (filters, activation length) clamp the current page automatically; focus resets to the first cell on the page.
 
-Window calculation is pure (`compute_row_window`, `window_indices`, `page_stride`, `total_rows`) and unit-tested. Rendering uses top/bottom spacer `<div>`s whose heights represent non-rendered rows; only the window subset mounts actual cell DOM.
-
-Keyboard & focus semantics under virtualization:
-- Arrow keys move focus by single cell; Home/End jump to first/last visible cell.
-- PageUp/PageDown jump by `page_stride * columns` (viewport rows * 6 columns) clamped to bounds.
-- Ctrl+A selects only currently rendered (visible) cells, not the entire dataset (performance-focused semantics).
-- Esc clears selection without disturbing focus.
-- Focus ring (`.cell--focused`) persists across window changes; out-of-window focus triggers centered scroll.
+Keyboard & focus semantics under paging:
+- Arrow keys move focus by single cell (wrap prevented; stays in bounds).
+- PageUp/PageDown switch to previous/next page and move focus to the first cell of that page.
+- Ctrl+Home / Ctrl+End jump to first / last page (focus set appropriately).
+- Ctrl+A selects all currently visible cells (the page subset), not the entire dataset.
+- Esc clears selection without altering focus position.
 
 Accessibility:
-- Grid container: `role="grid"`, `aria-rowcount` = visible cell count.
-- Cells: `role="button"` (Binary mode) or `role="spinbutton"` (Counts mode); `aria-rowindex` / `aria-colindex` 1-based; descriptive `aria-label` includes prime index and value.
+- Grid container: `role="grid"`, `aria-rowcount` = total number of rows across all pages (not just current page). Rows are computed from total cells / columns.
+- Cells: `role="checkbox"` (Binary mode) or `role="spinbutton"` (Counts mode); `aria-rowindex` / `aria-colindex` are 1-based within the total visible filtered set (consistent across pages).
+- Paging controls expose `data-testid` hooks (`pager-prev`, `pager-next`, `pager-input`, `pager-label`) for WASM tests.
 
-Perf harness example: `examples/virtualization_perf.rs` mounts a grid at sizes `[200, 800, 1600, 3200]` and logs allocation/apply timings plus virtualization activation status. Use a browser + DevTools to capture frame times and validate smooth scroll (target: ≤16ms/frame during continuous scroll at large sizes).
+Selection & undo:
+- Batch actions operate only on the selected indices (current page subset unless navigated).
+- Per-cell undo history maintained per cell; page switches do not clear history.
 
-Wasm integration tests (deferred to run until WebDriver available) assert focus persistence, visible-only selection, Esc clearing, and PageUp/PageDown bounds; see `tests/virtualization_wasm.rs`.
+Performance considerations:
+- Deterministic page slicing avoids scroll measurement or viewport height effects.
+- No spacer `<div>`s; DOM size per page remains bounded and predictable.
+
+Tests:
+- `tests_wasm/activations_grid_wasm.rs` covers basic ARIA presence, paging absence of spacers, and pager navigation.
+- Additional tests can be added for Ctrl+Home/End and PageUp/PageDown focus transitions if paging evolves.
+
+Migration notes:
+- Virtualization constants (`VIRTUALIZE_THRESHOLD`, `EST_ROW_HEIGHT_PX`, `OVERSCAN_ROWS`) were removed from runtime use; references remain in historical docs only.
+- Scroll-based centering logic (`scroll_into_view`) is now a no-op placeholder.
 
 ## Deterministic exports
 
