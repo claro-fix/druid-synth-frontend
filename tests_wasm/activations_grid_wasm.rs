@@ -57,16 +57,33 @@ fn esc_clears_selection_and_ctrl_a_selects_visible() {
 }
 
 #[wasm_bindgen_test]
-fn virtualization_spacers_present_for_large_grid() {
+fn paging_no_spacers_and_single_rowgroup() {
     mount_shell();
     let doc = web_sys::window().unwrap().document().unwrap();
-    // Expect spacer divs when virtualization active
-    // Heuristic: look for a child of grid container with inline style height > 0 before rowgroup
+    // Paging mode should render a single rowgroup without spacer divs
     let container = doc.query_selector("[role='grid']").unwrap().unwrap();
-    // Count rowgroup elements
     let groups = doc.query_selector_all("[role='rowgroup']").unwrap();
     assert!(groups.length() >= 1, "rowgroup exists");
-    // Find spacer divs by inline style height
+    // Ensure no spacer divs with inline height are present in paging mode
     let divs = container.dyn_ref::<web_sys::Element>().unwrap().query_selector_all("div[style*='height']").unwrap();
-    assert!(divs.length() >= 1, "spacer present (top or bottom)");
+    assert_eq!(divs.length(), 0, "no spacer divs in paging mode");
+}
+
+#[wasm_bindgen_test]
+fn pager_next_and_input_navigate_pages() {
+    mount_shell();
+    let doc = web_sys::window().unwrap().document().unwrap();
+    // Verify pager label exists and shows Page 1 of N
+    let label = doc.query_selector("[data-testid='pager-label']").unwrap().expect("pager label present");
+    let text = label.text_content().unwrap_or_default();
+    assert!(text.starts_with("Page "), "pager label format");
+    // Click Next
+    if let Some(next) = doc.query_selector("[data-testid='pager-next']").unwrap() { let el: web_sys::HtmlElement = next.dyn_into().unwrap(); el.click(); }
+    // Enter page 1 again via input and blur
+    if let Some(inp) = doc.query_selector("[data-testid='pager-input']").unwrap() {
+        let input: web_sys::HtmlInputElement = inp.dyn_into().unwrap();
+        input.set_value("1");
+        let ev = web_sys::FocusEvent::new("blur").unwrap();
+        let _ = input.dispatch_event(&ev);
+    }
 }

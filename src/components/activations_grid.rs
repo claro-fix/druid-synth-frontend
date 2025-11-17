@@ -3,7 +3,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{KeyboardEvent, HtmlInputElement};
 use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
-use crate::virtualization::{VIRTUALIZE_THRESHOLD, EST_ROW_HEIGHT_PX, OVERSCAN_ROWS, compute_row_window, window_indices, page_stride, total_rows};
+use crate::virtualization::{window_indices, total_rows};
 
 // NOTE: A previous corrupted merge left an enum here expanding directly to HTML and stray range logic.
 // That structure prevented the file from compiling (macros cannot expand to enum variants).
@@ -199,7 +199,16 @@ pub struct Props {
 #[function_component(ActivationsGrid)]
 pub fn activations_grid(props: &Props) -> Html {
     let props = props.clone();
-    let curr_res = *props.resolution;
+    // Debug render guard removed after stabilizing effects; keep code path simple.
+    // Derive effective resolution from activations length to ensure values/primes parity
+    let curr_res = (*props.activations).len() as u32;
+    {
+        let logged = use_mut_ref(|| false);
+        if !*logged.borrow() {
+            crate::log(&format!("ActivationsGrid: mount with len={} (props.res={}?)", curr_res, *props.resolution));
+            *logged.borrow_mut() = true;
+        }
+    }
     let primes = primes_prefix(curr_res as usize);
     let grid_css = "display:grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap:8px;";
     let mut cells: Vec<Html> = Vec::new();
@@ -240,6 +249,7 @@ pub fn activations_grid(props: &Props) -> Html {
         // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
         use_memo((activations, primes.clone(), f), move |(acts, prs, fref)| compute_visible_indices(&acts[..], &prs[..], fref))
     };
+    crate::log(&format!("ActivationsGrid: visible_indices={} (values={}, primes={})", (*visible_indices).len(), (*props.activations).len(), primes.len()));
 
     // Clamp focused_pos when visible set shrinks.
     {
@@ -252,92 +262,46 @@ pub fn activations_grid(props: &Props) -> Html {
             } else if pos >= vis.len() {
                 pos = vis.len() - 1;
             }
-            focused_pos.set(pos);
+            if pos != *focused_pos {
+                focused_pos.set(pos);
+            }
             || ()
         });
     }
 
-    // Scroll & viewport tracking for virtualization.
+    // Paging mode (replaces scroll-based virtualization). Always-on for simplicity.
     let scroll_ref = use_node_ref();
-    let scroll_top = use_state(|| 0.0f64);
-    let viewport_h = use_state(|| 0.0f64);
-    {
-        // Initialize viewport height on mount.
-        let viewport_h = viewport_h.clone();
-        let scroll_ref = scroll_ref.clone();
-        use_effect(move || {
-            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
-                viewport_h.set(el.client_height() as f64);
-            }
-            || ()
-        });
-    }
+    let rows_per_page: usize = 2;
+    let page = use_state(|| 0usize);
 
-    let onscroll = {
-        let scroll_ref = scroll_ref.clone();
-        let scroll_top = scroll_top.clone();
-        Callback::from(move |_| {
-            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
-                scroll_top.set(el.scroll_top() as f64);
-            }
-        })
-    };
-
-    // Compute virtualization window indices (subset) when threshold exceeded.
-    // Compute row window and subset (memoized for stability)
+    // Compute page-based window and subset (memoized)
     let row_window_and_subset = {
-        let st = *scroll_top;
-        let vh = *viewport_h;
         let vis = (*visible_indices).clone();
-        use_memo((st, vh, vis.clone()), move |(st2, vh2, vis_local)| {
-            if vis_local.len() <= VIRTUALIZE_THRESHOLD {
-                let total = total_rows(vis_local.len(), 6);
-                ((0usize, total), vis_local.clone())
-            } else {
-                let (row_start, row_end) = compute_row_window(vis_local.len(), 6, *st2, *vh2, EST_ROW_HEIGHT_PX, OVERSCAN_ROWS);
-                let subset = window_indices(vis_local, 6, row_start, row_end);
-                ((row_start, row_end), subset)
-            }
+        let page = *page;
+        use_memo((vis.clone(), page), move |(vis_local, page_idx)| {
+            let total = total_rows(vis_local.len(), 6);
+            let start_row = page_idx.saturating_mul(rows_per_page).min(total);
+            let end_row = (start_row + rows_per_page).min(total);
+            let subset = window_indices(vis_local, 6, start_row, end_row);
+            ((start_row, end_row, total), subset)
         })
     };
-    let ((row_start, row_end), window_subset) = ((*row_window_and_subset).0, (*row_window_and_subset).1.clone());
+    let ((row_start, row_end, total_rows_all), window_subset) = ((*row_window_and_subset).0, (*row_window_and_subset).1.clone());
 
-    // Helper to scroll a focused cell into view when virtualization active.
-    let scroll_into_view = {
-        let visible_indices = visible_indices.clone();
-        let scroll_ref = scroll_ref.clone();
-        let viewport_h = viewport_h.clone();
-        Callback::from(move |pos: usize| {
-            if pos >= visible_indices.len() {
-                return;
-            }
-            // Center the target row when virtualized.
-            if let Some(el) = scroll_ref.cast::<web_sys::Element>() {
-                let row = pos / 6;
-                let target = row as f64 * EST_ROW_HEIGHT_PX - ((*viewport_h) - EST_ROW_HEIGHT_PX) / 2.0;
-                let total_h = (total_rows(visible_indices.len(), 6) as f64 * EST_ROW_HEIGHT_PX).max(0.0);
-                let max_scroll = (total_h - *viewport_h).max(0.0);
-                let clamped = target.max(0.0).min(max_scroll);
-                el.set_scroll_top(clamped as i32);
-            }
-        })
-    };
+    // Helper to scroll a focused cell into view: no-op in paging mode.
+    let scroll_into_view = Callback::from(|_pos: usize| {});
 
-    // Effect: ensure focused cell visible after focus change when virtualization active.
+    // Effect: when page changes or visible set changes, clamp focused_pos to current page start
     {
         let focused_pos = focused_pos.clone();
-        let scroll_into_view = scroll_into_view.clone();
-        let window_subset = window_subset.clone();
         let visible_indices = visible_indices.clone();
-        use_effect_with((*focused_pos).clone(), move |fp| {
-            if visible_indices.len() > VIRTUALIZE_THRESHOLD {
-                // If focused underlying index not in current window subset, scroll to it.
-                let underlying = visible_indices.get(*fp).copied();
-                if let Some(u) = underlying {
-                    if !window_subset.contains(&u) {
-                        scroll_into_view.emit(*fp);
-                    }
-                }
+        let page = page.clone();
+        use_effect_with((*page, (*visible_indices).len()), move |(p, vis_len)| {
+            let start = p.saturating_mul(rows_per_page) * 6;
+            let max_pos = vis_len.saturating_sub(1);
+            let new_pos = if *vis_len == 0 { 0 } else { start.min(max_pos) };
+            if new_pos != *focused_pos {
+                focused_pos.set(new_pos);
             }
             || ()
         });
@@ -561,7 +525,6 @@ pub fn activations_grid(props: &Props) -> Html {
     }
 
     // Keyboard shortcuts on grid container (routing per last-change and selection size)
-    let viewport_h_val_for_keys = *viewport_h; // copy before move into closure
     let on_keydown = {
         let apply_batch = apply_batch.clone();
         let do_batch_undo = do_batch_undo.clone();
@@ -575,6 +538,8 @@ pub fn activations_grid(props: &Props) -> Html {
         let visible_indices = visible_indices.clone();
         let scroll_into_view = scroll_into_view.clone();
         let zoom_live = zoom_live.clone();
+        // Clone paging state handle so original remains usable after closure definition.
+        let page_handle = page.clone();
         // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
@@ -685,38 +650,36 @@ pub fn activations_grid(props: &Props) -> Html {
                     }
                 }
                 (false, false, "PageDown") => {
-                    let stride = page_stride(viewport_h_val_for_keys, EST_ROW_HEIGHT_PX) * 6; // rows * columns
-                    let new_pos = (*focused_pos + stride).min(visible_indices.len().saturating_sub(1));
+                    // Next page
+                    let max_page = if total_rows_all == 0 { 0 } else { (total_rows_all - 1) / rows_per_page };
+                    if *page_handle < max_page { page_handle.set(*page_handle + 1); }
+                    let start_row = (*page_handle).min(max_page) * rows_per_page;
+                    let new_pos = (start_row * 6).min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
-                    scroll_into_view.emit(new_pos);
-                    if !visible_indices.is_empty() {
-                        let row = new_pos / 6 + 1; // 1-based
-                        let total = total_rows(visible_indices.len(), 6);
-                        zoom_live.set(format!("Page down, row {} of {}", row, total));
-                    }
+                    if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
                 }
                 (false, false, "PageUp") => {
-                    let stride = page_stride(viewport_h_val_for_keys, EST_ROW_HEIGHT_PX) * 6;
-                    let new_pos = if *focused_pos >= stride { *focused_pos - stride } else { 0 };
+                    // Previous page
+                    if *page_handle > 0 { page_handle.set(*page_handle - 1); }
+                    let start_row = (*page_handle).saturating_mul(rows_per_page);
+                    let new_pos = (start_row * 6).min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
-                    scroll_into_view.emit(new_pos);
-                    if !visible_indices.is_empty() {
-                        let row = new_pos / 6 + 1;
-                        let total = total_rows(visible_indices.len(), 6);
-                        zoom_live.set(format!("Page up, row {} of {}", row, total));
-                    }
+                    if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
                 }
                 (true, false, "Home") => {
+                    // Jump to first page
+                    if *page_handle != 0 { page_handle.set(0); }
                     focused_pos.set(0);
-                    scroll_into_view.emit(0);
-                    zoom_live.set("First cell".to_string());
+                    zoom_live.set("First page".to_string());
                 }
                 (true, false, "End") => {
+                    // Jump to last page
+                    let max_page = if total_rows_all == 0 { 0 } else { (total_rows_all - 1) / rows_per_page };
+                    if *page_handle != max_page { page_handle.set(max_page); }
                     if !visible_indices.is_empty() {
                         let last = visible_indices.len() - 1;
                         focused_pos.set(last);
-                        scroll_into_view.emit(last);
-                        zoom_live.set("Last cell".to_string());
+                        zoom_live.set("Last page".to_string());
                     }
                 }
                 (false, false, "Escape") => {
@@ -732,11 +695,11 @@ pub fn activations_grid(props: &Props) -> Html {
         })
     };
 
-    // Decide which indices to render (virtualized subset or all visible)
+    // Decide which indices to render (page subset)
     let render_indices: Vec<usize> = window_subset.clone();
-    let virtualization_active = (*visible_indices).len() > VIRTUALIZE_THRESHOLD;
+    let virtualization_active = false; // paging disables scroll virtualization
     let columns = 6usize;
-    let total_rows_all = total_rows((*visible_indices).len(), columns);
+    // total_rows_all computed above
 
     // Compute dynamic min/max for counts-mode aria values
     let (global_min, global_max) = {
@@ -915,6 +878,22 @@ pub fn activations_grid(props: &Props) -> Html {
         });
     }
 
+    // Pager controls (Prev/Next and page input)
+    let total_pages = if total_rows_all == 0 { 1 } else { (total_rows_all + rows_per_page - 1) / rows_per_page };
+    let current_page_1based = (*page).min(total_pages.saturating_sub(1)) + 1;
+    let on_page_input_blur = {
+        let page = page.clone();
+        Callback::from(move |e: FocusEvent| {
+            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+            let raw = input.value();
+            let txt = raw.trim();
+            if let Ok(mut p) = txt.parse::<usize>() {
+                if p == 0 { p = 1; }
+                let zero_based = p.saturating_sub(1).min(total_pages.saturating_sub(1));
+                page.set(zero_based);
+            }
+        })
+    };
     let toolbar = html! {
     <div class="toolbar mb-2">
             // Filters UI
@@ -970,6 +949,17 @@ pub fn activations_grid(props: &Props) -> Html {
                 <button class="btn btn--ghost" onclick={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
                     selection.set((*visible_indices).clone());
                 }) }}>{"Select Visible"}</button>
+                <div class="row gap-2 align-center">
+                    <button data-testid="pager-prev" class="btn btn--ghost" onclick={{ let page = page.clone(); Callback::from(move |_| {
+                        if *page > 0 { page.set(*page - 1); }
+                    }) }}>{"Prev"}</button>
+                    <span class="label-xs" data-testid="pager-label">{format!("Page {} of {}", current_page_1based, total_pages)}</span>
+                    <input data-testid="pager-input" type="text" value={current_page_1based.to_string()} onblur={on_page_input_blur} class="w-12 text-center" />
+                    <button data-testid="pager-next" class="btn btn--ghost" onclick={{ let page = page.clone(); Callback::from(move |_| {
+                        let max = total_pages.saturating_sub(1);
+                        if *page < max { page.set(*page + 1); }
+                    }) }}>{"Next"}</button>
+                </div>
                 <div role="radiogroup" aria-label="Activation mode" class="row gap-2 align-center">
                     <div role="radio"
                         aria-checked={if *activation_mode == ActivationMode::Counts { "true" } else { "false" }}
@@ -1022,42 +1012,28 @@ pub fn activations_grid(props: &Props) -> Html {
         </div>
     };
 
-    // Spacer-based virtualization: top spacer, visible grid, bottom spacer
-    let top_spacer_h = (row_start as f64 * EST_ROW_HEIGHT_PX).max(0.0);
-    let bottom_spacer_h = ((total_rows_all.saturating_sub(row_end)) as f64 * EST_ROW_HEIGHT_PX).max(0.0);
-    let visible_grid = html! { <div role="rowgroup" style={grid_css}>{ for cells.clone() }</div> };
-    let cells_fragment = if virtualization_active {
-        html! {
-            <>
-                <div style={format!("height:{}px;", top_spacer_h)} />
-                {visible_grid}
-                <div style={format!("height:{}px;", bottom_spacer_h)} />
-            </>
-        }
-    } else {
-        html! { <div role="rowgroup" style={grid_css}>{ for cells }</div> }
-    };
+    // Paging: no spacers; render only current page subset
+    let visible_grid = html! { <div role="rowgroup" style={grid_css}>{ for cells }</div> };
+    let cells_fragment = html! { {visible_grid} };
 
-    html! {
+    let out = html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
             <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
             <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}
-            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={total_rows_all.to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
+            <div ref={scroll_ref} role="grid" aria-rowcount={total_rows_all.to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
                 {cells_fragment}
             </div>
             <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
-            { if virtualization_active {
-                let viewport_h_val = *viewport_h; // copy the f64 value before potential moves
-                let stride_calc = page_stride(viewport_h_val, EST_ROW_HEIGHT_PX);
-                html!{
-                    <div class="mt-1 text-xs text-muted">
-                        {format!("Rows: start={} end={} total={} | window={} | overscan={} | stride={} | focus_row={}", row_start, row_end, total_rows_all, row_end.saturating_sub(row_start), OVERSCAN_ROWS, stride_calc, (*focused_pos)/columns)}
-                    </div>
-                }
-            } else { html!{} } }
+            { html!{
+                <div class="mt-1 text-xs text-muted">
+                    {format!("Rows: start={} end={} total={} | page={} / {} | focus_row={}", row_start, row_end, total_rows_all, current_page_1based, total_pages, (*focused_pos)/columns)}
+                </div>
+            } }
         </div>
-    }
+    };
+    crate::log("ActivationsGrid: render complete");
+    out
 }
 
 #[cfg(test)]

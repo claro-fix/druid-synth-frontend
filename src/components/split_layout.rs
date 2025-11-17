@@ -41,15 +41,21 @@ pub fn split_layout() -> Html {
     // Render parameters and orchestrator wiring
     let include_label = use_state(|| true);
     let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
+    // Keep activations, edit mirror, and muted vectors the same length.
+    // Start with a compact default (8). Bump all three together when changing resolution.
     let activations = use_state(|| vec![0.0_f32; 8]);
     let muted = use_state(|| vec![false; 8]);
+    let activations_edit = {
+        let n = (*activations).len();
+        use_state(|| vec!["0.000".to_string(); n])
+    };
     // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
     let acts_reset_token = use_state(|| 0_u64);
-    // Activations Grid local states (stable hooks order; do not allocate inside html!)
-    let grid_resolution = use_state(|| 128u32);
-    let grid_edit = {
-        let n = *grid_resolution as usize;
-        use_state(|| vec!["0.000".to_string(); n])
+    // If baseline restore or future panel changes adjust activation length, update edit/muted accordingly in one place (follow-up task).
+    // Grid resolution mirror (stable hook position). The grid derives primes from activations length, but we pass this for UI completeness.
+    let grid_resolution = {
+        let len = (*activations).len() as u32;
+        use_state(|| len)
     };
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
@@ -256,6 +262,10 @@ pub fn split_layout() -> Html {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
     };
+    // Stable no-op on_change callback for ActivationsGrid to avoid prop churn
+    let on_grid_change = {
+        use_callback((), |_: (), _| ())
+    };
     crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
         PageKind::Gallery => html! {
@@ -277,9 +287,9 @@ pub fn split_layout() -> Html {
                         <crate::components::activations_grid::ActivationsGrid
                             resolution={grid_resolution.clone()}
                             activations={activations.clone()}
-                            activations_edit={grid_edit.clone()}
+                            activations_edit={activations_edit.clone()}
                             muted={muted.clone()}
-                            on_change={Callback::from(|_| {})}
+                            on_change={on_grid_change.clone()}
                             reset_token={Some(*acts_reset_token)}
                         />
                     </div>
