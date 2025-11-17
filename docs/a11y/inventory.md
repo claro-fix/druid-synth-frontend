@@ -41,8 +41,12 @@ Escape Semantics:
 - Plain Escape: ClearSelection (history thumbnails & transient states).
 - Cmd/Ctrl+Escape: Discard confirmation (Easel only).
 
-Deferred (N7 task):
-- ActivationsGrid container role="grid", per-cell roles (checkbox/spinbutton), aria-rowindex/aria-colindex, live regions, virtualization spacers. Deferral recorded in N7 task file; not part of N2 outcome.
+ActivationsGrid:
+- Container: role="grid" aria-rowcount (total rows), aria-busy during renders; rowgroup wraps visible cells.
+- Mode toggle: role="radiogroup" (Counts/Binary) with two role="radio" options.
+- Cells: Counts → role="spinbutton" with valuemin/valuemax/valuenow/text; Binary → role="checkbox" with aria-checked; all cells have aria-selected, 1-based aria-rowindex/aria-colindex and deterministic aria-label.
+- Keyboard: Arrow keys, Home/End, PageUp/PageDown supported; Esc clears selection; Ctrl/Cmd+A selects only visible.
+- Virtualization: Spacer divs above/below rowgroup when visible count > threshold; aria indices remain stable.
 
 Testing Targets (WASM):
 - Current/Previous canvas aria-label prefixes.

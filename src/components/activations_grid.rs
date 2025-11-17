@@ -970,10 +970,20 @@ pub fn activations_grid(props: &Props) -> Html {
                 <button class="btn btn--ghost" onclick={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
                     selection.set((*visible_indices).clone());
                 }) }}>{"Select Visible"}</button>
-                <button class="btn btn--ghost" onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| {
-                    let next = if *activation_mode == ActivationMode::Counts { ActivationMode::Binary } else { ActivationMode::Counts };
-                    activation_mode.set(next);
-                }) }}>{format!("Mode: {}", match *activation_mode { ActivationMode::Counts => "Counts", ActivationMode::Binary => "Binary" })}</button>
+                <div role="radiogroup" aria-label="Activation mode" class="row gap-2 align-center">
+                    <div role="radio"
+                        aria-checked={if *activation_mode == ActivationMode::Counts { "true" } else { "false" }}
+                        tabindex={if *activation_mode == ActivationMode::Counts { "0" } else { "-1" }}
+                        class={format!("chip {}", if *activation_mode == ActivationMode::Counts { "chip--on" } else { "" })}
+                        onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Counts)) }}
+                    >{"Counts"}</div>
+                    <div role="radio"
+                        aria-checked={if *activation_mode == ActivationMode::Binary { "true" } else { "false" }}
+                        tabindex={if *activation_mode == ActivationMode::Binary { "0" } else { "-1" }}
+                        class={format!("chip {}", if *activation_mode == ActivationMode::Binary { "chip--on" } else { "" })}
+                        onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Binary)) }}
+                    >{"Binary"}</div>
+                </div>
             </div>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("activate")) }}>{"Activate"}</button>
             <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("deactivate")) }}>{"Deactivate"}</button>
@@ -1033,7 +1043,7 @@ pub fn activations_grid(props: &Props) -> Html {
             <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
             <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}
-            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={visible_indices.len().to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
+            <div ref={scroll_ref} onscroll={onscroll} role="grid" aria-rowcount={total_rows_all.to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
                 {cells_fragment}
             </div>
             <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>

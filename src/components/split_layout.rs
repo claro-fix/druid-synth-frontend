@@ -45,6 +45,12 @@ pub fn split_layout() -> Html {
     let muted = use_state(|| vec![false; 8]);
     // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
     let acts_reset_token = use_state(|| 0_u64);
+    // Activations Grid local states (stable hooks order; do not allocate inside html!)
+    let grid_resolution = use_state(|| 128u32);
+    let grid_edit = {
+        let n = *grid_resolution as usize;
+        use_state(|| vec!["0.000".to_string(); n])
+    };
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
     let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
@@ -265,7 +271,18 @@ pub fn split_layout() -> Html {
         PageKind::Easel => { crate::log("SplitLayout: building Easel left_content"); html! {
             <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    
+                    // Parameters panel placeholder (new UI wiring to land separately)
+                    // Mount Activations Grid below parameters to enable a11y + virtualization editing.
+                    <div class="mt-2" aria-label="Activations editor">
+                        <crate::components::activations_grid::ActivationsGrid
+                            resolution={grid_resolution.clone()}
+                            activations={activations.clone()}
+                            activations_edit={grid_edit.clone()}
+                            muted={muted.clone()}
+                            on_change={Callback::from(|_| {})}
+                            reset_token={Some(*acts_reset_token)}
+                        />
+                    </div>
                 // <crate::components::pf_synth_params_panel::PfSynthParamsPanel
                 //         preset={preset.clone()}
                 //         render_trigger={render_trigger.clone()}

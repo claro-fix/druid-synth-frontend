@@ -9,3 +9,9 @@ Reviewer checklist (A11y)
 - [ ] Deterministic attribute values (tests can assert)
 - [ ] History Escape clears selection without side effects
 - [ ] No time-based or random label content
+Grid-specific
+- [ ] ActivationsGrid container role="grid" with correct aria-rowcount/aria-colcount and aria-busy
+- [ ] Cells expose 1-based aria-rowindex/aria-colindex; aria-selected reflects selection
+- [ ] Counts mode uses spinbutton valuemin/valuemax/valuenow; Binary mode uses checkbox aria-checked
+- [ ] Esc clears all selection; Ctrl/Cmd+A selects only visible subset
+- [ ] Virtualization spacers present when threshold exceeded; indices remain stable
