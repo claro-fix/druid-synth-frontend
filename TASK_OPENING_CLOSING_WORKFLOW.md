@@ -9,6 +9,7 @@ Related docs
 - `LLM_CONTEXT.md` — compact onboarding and API/flow cheat sheet.
 - `README.md` — project overview (see Contributing section for quick start commands).
 
+
 Scope
 - This guide applies to the pf‑synth‑preset‑editor workspace only (frontend, backend, shared types under this monorepo).
 - Stay within the task’s described scope; avoid unrelated refactors.

@@ -532,6 +532,8 @@ impl<C: Clock> RenderOrchestrator<C> {
                     let blob = Blob::new_with_u8_array_sequence(&blob_parts).unwrap();
                     let url = Url::create_object_url_with_blob(&blob).unwrap();
                     cache.borrow_mut().put(key, url.clone());
+                    // Update global last object URL immediately so UI can show preview quickly on cache hit/fast decode
+                    crate::render_orchestrator::set_global_last_object_url(Some(url.clone()));
                     img_decoding.set(true);
                     let object_url2 = object_url.clone();
                     let img_decoding2 = img_decoding.clone();

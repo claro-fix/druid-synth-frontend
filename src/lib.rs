@@ -175,6 +175,20 @@ use yew::prelude::*;
 
 #[function_component(App)]
 fn app() -> Html {
+    crate::log("App: render start");
+    // On mount, log #app child count for DOM insertion diagnostic
+    {
+        use yew::prelude::*;
+        use_effect_with((), move |_| {
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                if let Some(root) = doc.get_element_by_id("app") {
+                    let count = root.child_element_count();
+                    crate::log(&format!("App: #app child count = {}", count));
+                }
+            }
+            || ()
+        });
+    }
     // Legacy UI removed (Task 12b). Single shell mount.
     use crate::components::split_layout::SplitLayout;
     // Align global history capacity with current settings on mount
@@ -203,6 +217,15 @@ fn app() -> Html {
 // Always provide a run_app function for wasm tests and examples.
 #[cfg(target_arch = "wasm32")]
 pub fn run_app() {
+    // Prefer mounting inside #app; fallback to body if missing
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        if let Some(root) = doc.get_element_by_id("app") {
+            crate::log("App: mounting into #app");
+            yew::Renderer::<App>::with_root(root).render();
+            return;
+        }
+    }
+    crate::log("App: #app not found, mounting to body");
     yew::Renderer::<App>::new().render();
 }
 
@@ -210,6 +233,14 @@ pub fn run_app() {
 #[cfg(all(target_arch = "wasm32", not(feature = "test-api")))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn _start() {
+    // Install a minimal panic hook to surface errors in the browser console
+    std::panic::set_hook(Box::new(|info| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_sys::console::error_1(&wasm_bindgen::JsValue::from_str(&format!("panic: {}", info)));
+        }
+    }));
+    crate::log("WASM start: initializing app");
     run_app();
 }
 

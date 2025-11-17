@@ -1,0 +1,11 @@
+/* Component: Buttons */
+.btn {
+  background: var(--pfse-accent-primary);
+  color: var(--pfse-bg);
+  border: none;
+  border-radius: var(--pfse-radius-sm);
+  padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
+  cursor: pointer;
+}
+.btn:focus { outline: var(--pfse-focus-ring); }
+.btn--ghost { background: transparent; color: var(--pfse-text-high); border: 1px solid var(--pfse-border-primary); }

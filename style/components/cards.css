@@ -1,0 +1,10 @@
+/* Component: Card/Panel */
+.panel {
+  background: var(--pfse-surface-primary);
+  border: 1px solid var(--pfse-border-primary);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-3);
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

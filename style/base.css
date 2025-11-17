@@ -12,27 +12,9 @@ html, body {
   font-family: var(--pfse-font-sans);
 }
 
-/* Visually-hidden utility: content is exposed to assistive tech but not visually rendered */
-.sr-only {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0, 0, 0, 0) !important;
-  white-space: nowrap !important; /* prevent line breaks */
-  border: 0 !important;
-}
-
 /* SplitLayout scaffolding moved to style/splitlayout.css (tokenized). */
 
-/* Toolbar and panel defaults (tokenized) */
-.toolbar { height: var(--pfse-control-height-md); display: flex; align-items: center; gap: var(--pfse-spacing-2); }
-.panel { background: var(--pfse-surface-primary); border: 1px solid var(--pfse-border-primary); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-3); }
-
-/* Shell layout utilities */
-.stack-col { display: flex; flex-direction: column; gap: var(--pfse-spacing-3); }
+/* Shell layout utilities (helpers only; component classes live in components.css) */
 .previous-restore { margin: var(--pfse-spacing-1) 0; }
 /* Text rhythm helpers */
 .lh-relaxed { line-height: 1.6; }

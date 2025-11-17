@@ -19,6 +19,7 @@ pub enum PageKind {
 
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {
+    crate::log("SplitLayout: render start");
     // Layout sizing state: left pane width in pixels (not persisted)
     const MIN_LEFT_PX: f64 = 280.0;
     const MAX_LEFT_FRACTION: f64 = 0.5; // clamp to 50% of container
@@ -79,7 +80,8 @@ pub fn split_layout() -> Html {
         let activations = activations.clone();
         let muted = muted.clone();
         let c_state_mount = c_state.clone();
-        use_effect(move || {
+        use_effect_with((), move |_| {
+            crate::log("SplitLayout: baseline apply effect");
             if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(crate::persistence::keys::BASELINE_SNAPSHOT) {
                 bs.apply(&preset, &scale_px_state, &c_state_mount, &activations, &muted);
                 baseline_snapshot.set(Some(bs));
@@ -128,6 +130,7 @@ pub fn split_layout() -> Html {
         })
     };
     // Construct orchestrator once and keep Rc in a refcell for callbacks
+    crate::log("SplitLayout: before orchestrator new_rc");
     let orchestrator_rc = {
         let preset = preset.clone();
         let render_size = render_size.clone();
@@ -144,6 +147,7 @@ pub fn split_layout() -> Html {
         let muted = muted.clone();
         let last_completed_id = last_completed_id.clone();
         use_mut_ref(move || {
+            crate::log("SplitLayout: constructing orchestrator");
             Some(crate::render_orchestrator::RenderOrchestrator::new_rc(
                 crate::render_orchestrator::RealClock,
                 250, // debounce
@@ -166,29 +170,33 @@ pub fn split_layout() -> Html {
             ))
         })
     };
+    crate::log("SplitLayout: after orchestrator new_rc");
     // Keep r_scale_px in sync when scale preset changes
     {
         let r_scale_px = r_scale_px.clone();
-        let scale_px_state = scale_px_state.clone();
         let render_size = render_size.clone();
-        use_effect(move || {
-            r_scale_px.set(*scale_px_state as f64);
-            // Update RenderSize bucket deterministically
-            let s = *scale_px_state;
-            let rs = if s <= 512 {
+        let deps = *scale_px_state;
+        use_effect_with(deps, move |s: &u32| {
+            let s_f = *s as f64;
+            if *r_scale_px != s_f {
+                r_scale_px.set(s_f);
+            }
+            let rs = if *s <= 512 {
                 crate::core::RenderSize::Px512
-            } else if s <= 700 {
+            } else if *s <= 700 {
                 crate::core::RenderSize::Px700
-            } else if s <= 1400 {
+            } else if *s <= 1400 {
                 crate::core::RenderSize::Px1400
-            } else if s <= 2100 {
+            } else if *s <= 2100 {
                 crate::core::RenderSize::Px2100
-            } else if s <= 2800 {
+            } else if *s <= 2800 {
                 crate::core::RenderSize::Px2800
             } else {
                 crate::core::RenderSize::Px5600
             };
-            render_size.set(rs);
+            if *render_size != rs {
+                render_size.set(rs);
+            }
             || ()
         });
     }
@@ -243,6 +251,7 @@ pub fn split_layout() -> Html {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
     };
+    crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
@@ -254,18 +263,19 @@ pub fn split_layout() -> Html {
                 </div>
             </div>
         },
-        PageKind::Easel => html! {
+        PageKind::Easel => { crate::log("SplitLayout: building Easel left_content"); html! {
             <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel
-                        preset={preset.clone()}
-                        render_trigger={render_trigger.clone()}
-                        scale_px={scale_px_state.clone()}
-                        c_value={c_state.clone()}
-                        on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
-                        on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
-                        baseline_present={baseline_snapshot.is_some()}
-                    />
+                    
+                // <crate::components::pf_synth_params_panel::PfSynthParamsPanel
+                //         preset={preset.clone()}
+                //         render_trigger={render_trigger.clone()}
+                //         scale_px={scale_px_state.clone()}
+                //         c_value={c_state.clone()}
+                //         on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
+                //         on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
+                //         baseline_present={baseline_snapshot.is_some()}
+                //     />
                 </div>
                 <div class="panel" role="region" aria-label="Render Controls">
                     <crate::components::render_controls::RenderControls
@@ -280,8 +290,8 @@ pub fn split_layout() -> Html {
                     <crate::components::settings_panel::SettingsPanel />
                 </div>
             </div>
-        },
-        PageKind::Info => {
+        }},
+        PageKind::Info => { crate::log("SplitLayout: building Info left_content");
             html! {
                 <div class="panel" data-testid="panel-info">
                     <h3>{"Keyboard Shortcuts"}</h3>
@@ -297,6 +307,7 @@ pub fn split_layout() -> Html {
             }
         }
     };
+    crate::log("SplitLayout: after left_content match");
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     let variant_class =
         if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) { "right-pane--with-recent" } else { "right-pane--current-only" };
@@ -458,7 +469,8 @@ pub fn split_layout() -> Html {
     {
         let view_box = view_box.clone();
         let canvas_ref = canvas_ref.clone();
-        use_effect(move || {
+        use_effect_with((), move |_| {
+            crate::log("SplitLayout: canvas measure effect");
             if let Some(el) = canvas_ref.cast::<web_sys::HtmlElement>() {
                 let w = el.client_width() as f64;
                 let h = el.client_height() as f64;
@@ -640,6 +652,7 @@ pub fn split_layout() -> Html {
         let toast_api = use_context::<crate::components::toast::ToastApi>();
         let first_shortcut_seen = use_mut_ref(|| false);
         use_effect_with((), move |_| {
+            crate::log("SplitLayout: install global keydown listener");
             let Some(window) = web_sys::window() else {
                 let cleanup: Box<dyn FnOnce()> = Box::new(|| {});
                 return cleanup;
@@ -871,6 +884,7 @@ pub fn split_layout() -> Html {
                     data-testid="splitlayout-gutter"
                 />
                 <div class={classes!("splitlayout-right", variant_class, "position-relative")} role="main" aria-label="Workspace Area">
+                { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                     { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader
                         preset={preset.clone()}
@@ -951,6 +965,7 @@ pub fn split_layout() -> Html {
                         previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                         show_recent={recent_enabled} />
                 </div>
+                { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }
                 <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
                     <HistoryStrip
                         entries={items_vec.clone()}
@@ -964,6 +979,7 @@ pub fn split_layout() -> Html {
                         on_restore_previous={Some(on_restore_previous.clone())}
                     />
                 </div>
+                { { crate::log("SplitLayout: after HistoryStrip block"); html!{} } }
                 <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">
                     // Removed explicit type="button" (not needed outside forms) to mitigate r#type attribute panic in browser tests.
                     <button onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{

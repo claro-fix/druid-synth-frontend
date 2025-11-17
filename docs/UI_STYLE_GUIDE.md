@@ -385,3 +385,47 @@ Rules
 
 - The style guide is versioned via git. Material changes should be noted in a short changelog entry at the top of this file.
 - Contributors proposing token or pattern changes should include before/after screenshots and rationale in the PR.
+
+
+---
+
+## Appendix — CSS ownership & DRY rules (SG-APP-CSS-OWNERSHIP)
+
+Purpose
+- Make stylesheet ownership deterministic and prevent cascade fights. This appendix is binding for where selectors live and how utilities are applied.
+
+File ownership (single source of truth)
+- `style/base.css` (root/base only)
+  - Resets, global element defaults, page/root helpers.
+  - MUST NOT contain component classes (e.g., `.panel`, `.toolbar`) or utility shorthands.
+- `style/components/*.css` (components only)
+  - Owners of component classes: `.panel`, `.toolbar`, `.stack-col`, and other component-specific classes (buttons, cards, inputs, selects, tabs/pips, history, canvas, toast).
+- `style/utilities/*.css` (utilities only)
+  - Owners of layout utilities: `.row`, `.column` (grid primitives).
+  - Owners of spacing utilities: `.gap-*`.
+  - Owner of accessibility utility: `.sr-only` (standard visually-hidden pattern; no `!important`).
+  - Owners of shared helpers: forms (e.g., `.scale-input`), typography, theme.
+- `style/splitlayout.css` (shell/grid contract)
+  - Shell grid, gutters, and scroll contracts only.
+  - Uses `minmax(0, 1fr)` and `min-height: 0` to enable scrolling of left pane and right regions.
+
+Rules
+- Single-owner selectors: each class is defined exactly once across stylesheets.
+- No `!important`: avoid specificity escalation; refactor selectors instead.
+- Utilities are explicit: spacing comes from `.gap-*` utilities, not hidden inside `.row`/`.column`.
+- Overflow contracts: scrolling should be enabled by structure (`minmax(0,1fr)` + `min-height: 0`) rather than ad-hoc `overflow` on arbitrary descendants.
+- Tokens first: use `--pfse-*` custom properties for colors, spacing, radii, sizes.
+
+Acceptance checklist
+- [ ] No duplicate selector blocks across stylesheets.
+- [ ] `.panel`, `.toolbar`, `.stack-col` exist only under `style/components/`.
+- [ ] `.sr-only` exists only once under `style/utilities/` (no `!important`).
+- [ ] Left sidebar scrolls independently; right top/bottom regions scroll independently (SplitLayout contract).
+- [ ] No inline styles are used for persistent layout/spacing.
+ - [ ] index.html loads utilities before components via multiple `<link>` tags (no CSS tooling; avoid `@import` in production).
+
+Examples
+- Do: add a new utility `.gap-12` (owner: `style/utilities/spacing.css`) and apply it to a `.row` for spacing.
+- Don’t: re-declare `.toolbar` in `base.css` to tweak padding.
+- Do: ensure scroll via container grid using `minmax(0,1fr)` and apply `min-height: 0` to flex/grid children where needed.
+- Don’t: sprinkle `overflow-y: auto` on grandchildren to force scroll.

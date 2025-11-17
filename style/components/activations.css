@@ -1,0 +1,7 @@
+/* Component: Activations grid */
+.cell { display: flex; flex-direction: column; align-items: stretch; padding: var(--pfse-spacing-2); background: var(--pfse-surface-2); border: 1px solid var(--pfse-border); border-radius: var(--pfse-radius-md); text-align: left; transition: background 120ms ease, outline 80ms ease; }
+.cell--selected { outline: 2px solid var(--pfse-accent-primary); }
+.cell--inactive { background: var(--pfse-surface-secondary); }
+.cell--active { background: color-mix(in srgb, var(--pfse-success) 10%, var(--pfse-surface-secondary) 90%); }
+.cell--muted { background: color-mix(in srgb, var(--pfse-surface-primary) 85%, black 15%); opacity: 0.6; }
+.cell--solo { box-shadow: 0 0 0 2px var(--pfse-accent-primary) inset; }

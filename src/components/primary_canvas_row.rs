@@ -68,14 +68,17 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         Callback::from(move |_: ()| {
             if let Some(el) = container_ref.cast::<web_sys::Element>() {
                 let rect = el.get_bounding_client_rect();
-                container_width.set(rect.width().max(0.0));
+                let w = rect.width().max(0.0);
+                if *container_width != w {
+                    container_width.set(w);
+                }
             }
         })
     };
     // Install a resize listener (window-level) for deterministic layout switching
     {
         let recompute_width = recompute_width.clone();
-        use_effect(move || {
+        use_effect_with((), move |_| {
             // initial measure on mount
             recompute_width.emit(());
             let listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "resize", move |_e| {
@@ -248,7 +251,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     // Measure once on mount; subsequent resizes will be measured on wheel
     {
         let measure = measure.clone();
-        use_effect(move || {
+        use_effect_with((), move |_| {
             measure.emit(());
             || {}
         });

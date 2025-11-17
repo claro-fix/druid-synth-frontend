@@ -1,13 +1,20 @@
+/* SplitLayout variant toggle (shell concern) */
+.splitlayout-right.right-pane--current-only .splitlayout-right-bottom { display: block; }
+.splitlayout-right.right-pane--with-recent .splitlayout-right-bottom { display: block; }
+.splitlayout-variant-toggle { position: absolute; bottom: var(--pfse-spacing-2); right: var(--pfse-spacing-2); }
+.splitlayout-variant-toggle button { background: var(--pfse-surface-secondary); color: var(--pfse-text-high); border: 1px solid var(--pfse-border-secondary); padding: var(--pfse-spacing-1) var(--pfse-spacing-2); font-size: 11px; cursor: pointer; }
+.splitlayout-variant-toggle button:hover { background: color-mix(in srgb, var(--pfse-surface-secondary) 85%, var(--pfse-text-high) 15%); }
 /* SplitLayout base container */
 .splitlayout-root { display: block; height: 100vh; width: 100vw; overflow: hidden; }
-.splitlayout-body { display: grid; grid-template-rows: 1fr; height: 100vh; }
+/* Use minmax(0,1fr) to allow children with overflow to scroll (avoid implicit min-content sizing traps) */
+.splitlayout-body { display: grid; grid-template-rows: minmax(0, 1fr); height: 100vh; }
 /* The first column width (left panel) and gutter width are applied dynamically by updating inline CSS variables elsewhere (future task). */
 .splitlayout-body { grid-template-columns: var(--pfse-left-width, 320px) var(--pfse-gutter-width, 8px) 1fr; }
 
 /* Left pane */
-.splitlayout-left { display: flex; flex-direction: column; min-width: 280px; max-width: 50vw; border-right: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-secondary); }
+.splitlayout-left { display: flex; flex-direction: column; min-width: 280px; max-width: 50vw; border-right: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-secondary); min-height: 0; }
 .splitlayout-left-header { padding: var(--pfse-spacing-2); border-bottom: 1px solid var(--pfse-border-primary); }
-.splitlayout-left-scroll { overflow: auto; padding: var(--pfse-spacing-2); box-sizing: border-box; }
+.splitlayout-left-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pfse-spacing-2); box-sizing: border-box; }
 
 /* Gutter */
 .splitlayout-gutter { width: var(--pfse-gutter-width, 8px); cursor: col-resize; background: var(--pfse-border-secondary); }
@@ -15,7 +22,7 @@
 .splitlayout-gutter:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: -2px; }
 
 /* Right pane */
-.splitlayout-right { display: flex; flex-direction: column; min-width: 0; }
+.splitlayout-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .splitlayout-right-top { flex: 1 1 auto; padding: var(--pfse-spacing-2); overflow: auto; }
 .splitlayout-right-bottom { flex: 0 0 auto; padding: var(--pfse-spacing-2); border-top: 1px solid var(--pfse-border-secondary); overflow: auto; }
 

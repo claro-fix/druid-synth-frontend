@@ -1,0 +1,5 @@
+/* Component: History strip */
+.history-strip { display: flex; align-items: center; gap: var(--pfse-spacing-2); overflow-x: auto; }
+.history-thumb { min-width: 90px; height: 60px; background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-primary); padding: 0; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+.history-thumb--selected { outline: var(--pfse-focus-ring); }
+.history-thumb img { display: block; width: 90px; height: 60px; object-fit: cover; }

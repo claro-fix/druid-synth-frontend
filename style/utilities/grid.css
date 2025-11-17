@@ -1,0 +1,21 @@
+/* Utilities: grid and layout primitives */
+
+.row { display: flex; gap: var(--pfse-spacing-2); align-items: center; }
+.row-between { display: flex; align-items: center; justify-content: space-between; }
+.column, .col { display: flex; flex-direction: column; }
+.wrap { flex-wrap: wrap; }
+.align-end { align-items: flex-end; }
+.align-stretch { align-items: stretch; }
+.cols-center { align-items: center; }
+.inline { display: inline-flex; align-items: center; gap: 6px; }
+.flex-1 { flex: 1 1 auto; }
+.minw-0 { min-width: 0; }
+.push-right { margin-left: auto; }
+
+/* Grid helpers */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--pfse-spacing-3); }
+.grid-6 { display: grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap: var(--pfse-spacing-2); }
+.grid-auto { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+
+.list-vert { display: flex; flex-direction: column; gap: var(--pfse-spacing-1); max-height: 240px; overflow: auto; }
+.scroll-viewport { max-height: 600px; overflow: auto; scroll-behavior: smooth; }

@@ -22,3 +22,36 @@ This service provides a simple filesystem-backed API for managing PfSynth preset
   - The export is implemented via the `sdif-crate` writer utilities.
 
 See `docs/openapi.json` for the formal contract.
+
+## Development
+
+Run locally:
+
+```sh
+cargo run -p pf-synth-backend
+```
+
+### Save rendered PNGs to disk for debugging
+
+The render endpoint can write each produced PNG to a temporary directory to help troubleshoot frontend preview issues. This is compile-time gated to avoid unintended I/O in production builds.
+
+Enable with the feature flag and optional environment variable:
+
+1) Build and run with the `debug-save-renders` feature:
+
+```sh
+cargo run -p pf-synth-backend --features debug-save-renders
+```
+
+2) Optionally set the output directory (defaults to $TMPDIR/pfse-renders when unset):
+
+```sh
+export PFSE_DEBUG_SAVE_DIR=/tmp/pfse-renders
+cargo run -p pf-synth-backend --features debug-save-renders
+```
+
+Every successful render will log a path like:
+
+```
+server debug: wrote render-YYYY-MM-DD_HH-MM-SS.mmm-<uuid>-theta_[…].png
+```

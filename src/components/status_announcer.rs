@@ -31,6 +31,7 @@ pub fn status_announcer() -> Html {
 
     // Internal state: previous in_flight flag, last announcement content/time, and current text.
     let prev_in_flight = use_state(|| false);
+    let last_executed = use_state(|| 0_u64);
     let last_msg = use_state(String::new);
     let last_at_ms = use_state(|| 0u64);
     let text = use_state(String::new);
@@ -58,14 +59,17 @@ pub fn status_announcer() -> Html {
                         }
                         prev_in_flight.set(true);
                     } else if was_f && !now_f {
-                        // true -> false: announce completion with duration if available
-                        let dur = m.last_latency_ms.unwrap_or(0);
-                        let msg = crate::status_strings::render_complete_ms(dur);
-                        let now_ms = js_sys::Date::now() as u64;
-                        if *last_msg != msg || now_ms.saturating_sub(*last_at_ms) >= 500 {
-                            text.set(msg.clone());
-                            last_msg.set(msg);
-                            last_at_ms.set(now_ms);
+                        // true -> false: announce completion exactly once per execution
+                        if m.executed > *last_executed {
+                            let dur = m.last_latency_ms.unwrap_or(0);
+                            let msg = crate::status_strings::render_complete_ms(dur);
+                            let now_ms = js_sys::Date::now() as u64;
+                            if *last_msg != msg || now_ms.saturating_sub(*last_at_ms) >= 500 {
+                                text.set(msg.clone());
+                                last_msg.set(msg);
+                                last_at_ms.set(now_ms);
+                            }
+                            last_executed.set(m.executed);
                         }
                         prev_in_flight.set(false);
                     }

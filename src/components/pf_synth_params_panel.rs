@@ -80,7 +80,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
     };
 
     html! {
-        <div class="panel" role="region" aria-label="Parameters" style="display:flex; flex-direction:column; gap:14px;">
+    <div class="panel column gap-3" role="region" aria-label="Parameters">
             <div class="row gap-8 items-center" aria-label="Render controls inline" role="group">
                 <button class="btn" aria-label="Render now" onclick={
                     if let Some(cb) = props.on_explicit_render.clone() {
@@ -107,7 +107,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
             <section aria-label="Baseline" class="column">
                 <h5 class="my-0">{"Baseline"}</h5>
                 <p class="hint">{"Save stores current parameters; Reset applies the saved baseline without creating a new snapshot."}</p>
-                <div role="group" aria-label="Baseline controls" style="display:flex; gap:8px;">
+                <div role="group" aria-label="Baseline controls" class="row gap-2">
                     <button class="btn" aria-label="Save Parameters Baseline" onclick={
                         let cb = props.on_save_baseline.clone();
                         Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))

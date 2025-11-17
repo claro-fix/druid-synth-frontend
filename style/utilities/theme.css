@@ -1,0 +1,5 @@
+/* Utilities: theme helpers (token-backed) */
+
+.dim { opacity: 0.66; }
+.hint { color: var(--pfse-text-muted); font-size: 12px; }
+.hint-warn { color: var(--pfse-warning); }
