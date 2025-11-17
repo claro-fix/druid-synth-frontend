@@ -19,6 +19,25 @@ Catalog all accessibility (a11y) implementations across the app, define a consis
 - Refactor components to conform; add/adjust tests.
 - Update docs (README/IMPLEMENTATION.md) and add a small checklist for future features.
 
+Concrete code touchpoints (from source audit):
+- SplitLayout (`src/components/split_layout.rs`)
+  - Left panels already wrap sections with `role="region"` and aria-labels (Presets/Render Controls/Settings). Ensure outer container landmark (`role="main"`) and consistent labels.
+  - Wire Esc to clear transient selection when applicable (align with norm’s universal keyboard rule).
+- PrimaryCanvasRow (`src/components/primary_canvas_row.rs`)
+  - Current canvas uses `role="img"` with aria-label; previous canvas also `role="img"`. Standardize labels via helpers.
+  - Single vs two-up layout: ensure the recent chip uses `aria-hidden="true"` and container has a sensible label.
+- HistoryStrip (`src/components/history_strip.rs`)
+  - Container `role="listbox"`, items `role="option"` with `aria-selected`. Thumbs include `title` and `alt` on `<img>`; previous carries action suffix.
+  - Adopt helper-built labels; confirm Prev/Next buttons have aria-labels and disabled state conveyed.
+- PipNav (`src/components/pip_nav.rs`)
+  - `role="tablist"` and `role="tab"` with `aria-selected`. Add `aria-controls` linkage if IDs are stable, else document rationale.
+- RenderControls (`src/components/render_controls.rs`)
+  - Spinner `aria-live="polite"`; postbox `role="log"`. Ensure the live region `#postbox-live` behavior matches the norm (off by default; set by events).
+- ToastHost (`src/components/toast.rs`) and StatusAnnouncer (`src/components/status_announcer.rs`)
+  - Both use `role="status"`/`aria-live="polite"`; verify dedupe semantics and polite announcements per norm, leave markup stable.
+- SettingsPanel (`src/components/settings_panel.rs`)
+  - Inputs should include labels; ensure implicit labels are discoverable; add aria-labels where necessary for toggle buttons.
+
 ## Deliverables
 - docs/a11y/norm.md — The authoritative a11y standard for this app.
 - src/a11y.rs — Small helper module for building aria labels, setting roles, and composing attributes (Yew-friendly); minimal, no macro unless needed.
@@ -56,9 +75,9 @@ Catalog all accessibility (a11y) implementations across the app, define a consis
      - set_region_attrs(el, role, label) — only if needed; otherwise rely on component props.
    - Keep it simple and dependency-free.
 4) Refactors (incremental, safe)
-   - HistoryStrip: ensure aria-label/title per norm; keep data attributes for tests.
-   - PrimaryCanvasRow: ensure aria-labels per norm; consistent strings in single/two-up.
-   - SplitLayout: confirm region roles + aria-label values; Esc clears selection.
+  - HistoryStrip (`src/components/history_strip.rs`): ensure aria-label/title per norm; keep data attributes for tests; replace label strings with helpers.
+  - PrimaryCanvasRow (`src/components/primary_canvas_row.rs`): ensure aria-labels per norm; consistent strings in single/two-up using helpers.
+  - SplitLayout (`src/components/split_layout.rs`): confirm region roles + aria-label values; ensure outer landmarks; bind Esc to clear selection when applicable.
    - ToastHost: aria-live region shape; announce start/finish (Task 21 alignment).
    - ActivationsGrid: reconfirm role="grid", per-cell roles; aria indices.
 5) Tests

@@ -50,9 +50,10 @@ impl HistoryRing {
         if self.len == self.cap {
             let slot = self.head;
             if let Some(old) = self.buf[slot].take() {
-                // TODO: remove allow once non-wasm backend uses URL revocation path
+                // Release retention first; then revoke if not retained anywhere else.
                 #[allow(unused_variables)]
                 if let Some(url) = old.url {
+                    crate::release_url(&url);
                     #[cfg(target_arch = "wasm32")]
                     {
                         if !crate::is_url_retained(&url) {
@@ -68,6 +69,10 @@ impl HistoryRing {
         let slot = self.head;
         // Ensure url string stored exactly once (move)
         let url = e.url.take();
+        // Retain the URL while the snapshot lives in the ring buffer
+        if let Some(u) = url.as_ref() {
+            crate::retain_url(u);
+        }
         self.buf[slot] = Some(Entry { id: e.id, hash8: e.hash8, url });
         self.head = (self.head + 1) % self.cap;
         // Selection becomes newest
