@@ -19,22 +19,14 @@ pub struct PrimaryCanvasRowProps {
 
 #[function_component(PrimaryCanvasRow)]
 pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
-    let current_label = props
-        .current
-        .as_ref()
-        .map(|e| {
-            let short = &e.hash[..e.hash.len().min(8)];
-            format!("Current snapshot #{} {}", e.id, short)
-        })
-        .unwrap_or_else(|| "Current (none)".into());
-    let previous_label = props
-        .previous
-        .as_ref()
-        .map(|e| {
-            let short = &e.hash[..e.hash.len().min(8)];
-            format!("Previous snapshot #{} {}", e.id, short)
-        })
-        .unwrap_or_else(|| "Previous (none)".into());
+    let current_label = props.current.as_ref().map(|e| {
+        let short = &e.hash[..e.hash.len().min(8)];
+        crate::a11y::label_snapshot_current(short, Some(e.id as u64))
+    }).unwrap_or_else(|| crate::a11y::label_snapshot_current("", None));
+    let previous_label = props.previous.as_ref().map(|e| {
+        let short = &e.hash[..e.hash.len().min(8)];
+        crate::a11y::label_snapshot_previous(short, Some(e.id as u64), false)
+    }).unwrap_or_else(|| crate::a11y::label_snapshot_previous("", None, false));
 
     // Shared viewport state for the interactive canvas (current slot)
     let canvas_ref = use_node_ref();

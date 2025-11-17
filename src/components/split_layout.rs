@@ -41,7 +41,6 @@ pub fn split_layout() -> Html {
     // Render parameters and orchestrator wiring
     let include_label = use_state(|| true);
     let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
-    // Activations and mute flags (UI for these lives elsewhere; initialize with small defaults)
     let activations = use_state(|| vec![0.0_f32; 8]);
     let muted = use_state(|| vec![false; 8]);
     // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
@@ -574,8 +573,7 @@ pub fn split_layout() -> Html {
             let mut s = *view_state;
             match key.as_str() {
                 "Escape" => {
-                    selected_id_clear.set(None);
-                    update_canvas_data_attrs.emit(());
+                    // Local canvas handler now defers to global shortcut parse; no-op here.
                     return;
                 }
                 "+" | "=" => {
@@ -754,15 +752,19 @@ pub fn split_layout() -> Html {
                             }
                             crate::shortcuts::Shortcut::Discard => {
                                 if matches!(*page_handle, PageKind::Easel) {
+                                    ke.prevent_default();
                                     if let Some(win) = web_sys::window() {
                                         if win.confirm_with_message("Discard changes and restore previous?").ok().unwrap_or(false) {
-                                            // Synthesize a MouseEvent for API compatibility
                                             if let Ok(evt) = web_sys::MouseEvent::new("click") {
                                                 on_restore_previous_cb.emit(evt);
                                             }
                                         }
                                     }
                                 }
+                            }
+                            crate::shortcuts::Shortcut::ClearSelection => {
+                                ke.prevent_default();
+                                selected_id.set(None);
                             }
                         }
                     }

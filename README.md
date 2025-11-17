@@ -37,12 +37,19 @@ Key modules (frontend):
  - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
 ### Snapshots consolidation and accessibility
-- Snapshots moved to a directory module (`src/snapshots/`) with a `baseline.rs` helper for typed capture/apply. The legacy `src/snapshots.rs` has been removed to avoid duplication drift.
-- A root-mounted `StatusAnnouncer` provides a polite aria-live region announcing render start and completion; dedupes messages to avoid SR chatter.
 
 ### Render Controls & Live Update (Task: x-pfsynth-render-controls-and-live-update)
+## Accessibility (A11y) Norm Reference
+The project maintains a deterministic accessibility standard documented in `docs/a11y/norm.md`.
+Key guarantees:
+- Stable landmark roles: root `role="application"`, main content `role="main"`, panels `role="region"`.
+- Snapshot labels built via helpers (`label_snapshot_current`, `label_snapshot_previous`, `label_snapshot_generic`).
+- Escape (plain) clears transient selection; Cmd/Ctrl+Escape triggers discard confirmation.
+- History thumbnails use `role="option"` within `role="listbox"`; canvases use `role="img"`.
+- Live status announcements are polite and deduped.
+See the norm and checklist (`docs/a11y/checklist.md`) before adding new interactive regions.
+
 - Panel includes a Render Now button (id="render-now"), a loading spinner, an image preview, and a "Render Args" postbox.
-- Behavior:
 	- Debounced auto renders (250 ms) on parameter edits when policy permits (Auto/Debounced/Hybrid).
 	- Manual policy disables auto renders; Render Now still triggers an immediate render.
 	- Spinner shows during in-flight requests and hides on completion; image placeholder is shown until first render.

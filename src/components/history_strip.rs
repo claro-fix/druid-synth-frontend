@@ -79,10 +79,11 @@ pub fn history_strip(props: &HistoryStripProps) -> Html {
                 let short = &e.hash8;
                 let selected = props.selected_id == Some(e.id);
                 let is_previous = props.show_recent && props.previous_id == Some(e.id);
-                let mut label = format!("Snapshot {} {}", e.id, short);
-                if is_previous {
-                    label.push_str(" – Restore to Easel");
-                }
+                let label = if is_previous {
+                    crate::a11y::label_snapshot_previous(short, Some(e.id), true)
+                } else {
+                    crate::a11y::label_snapshot_generic(short, Some(e.id))
+                };
                 let src = if let Some(u) = e.url.as_ref() { if !u.is_empty() && u != "about:blank" { u.clone() } else { format!("https://via.placeholder.com/90x60?text={}", short) } } else { format!("https://via.placeholder.com/90x60?text={}", short) };
                 let on_click = {
                     let on_select = props.on_select.clone();

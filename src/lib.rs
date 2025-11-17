@@ -9,6 +9,7 @@
 pub mod api2;
 pub use api2 as api;
 mod a11y_audio_help;
+pub mod a11y; // accessibility helpers (Task N2)
 pub mod audio_cues;
 mod components;
 mod core;

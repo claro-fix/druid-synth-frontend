@@ -6,6 +6,7 @@ pub enum Shortcut {
     RenderNow,
     Save,
     Discard,
+    ClearSelection,
     ToggleShowRecent,
     HistoryPrev,
     HistoryNext,
@@ -68,7 +69,12 @@ pub fn parse_shortcut(e: &KeyboardEvent) -> Option<Shortcut> {
     }
 
     if key == "Escape" {
-        return Some(Shortcut::Discard);
+        // Plain Escape: clear selection; Cmd/Ctrl+Escape => discard
+        if cmd_like {
+            return Some(Shortcut::Discard);
+        } else {
+            return Some(Shortcut::ClearSelection);
+        }
     }
     None
 }
