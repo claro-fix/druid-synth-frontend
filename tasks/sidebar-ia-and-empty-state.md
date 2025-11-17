@@ -1,8 +1,8 @@
 # Task: sidebar-ia-and-empty-state
 
-Status: Open (awaiting approval)
+Status: Approved
+Owner: claro-fix; agentic llm
 Branch: sidebar-ia-and-empty-state
-Owner: (unassigned)
 
 Purpose
 Clarify the left sidebar information architecture and provide a clear first-render path with an accessible empty state, without changing render outputs or backend contracts.
@@ -53,6 +53,5 @@ Definition of done
 - Outcome file created under `task-outcomes/sidebar-ia-and-empty-state.md` on completion.
 
 Next
-- Approve this task scope and copy.
 - Create the branch `sidebar-ia-and-empty-state`.
 - Implement staged changes: headers/spacing → empty state copy → status line positioning.

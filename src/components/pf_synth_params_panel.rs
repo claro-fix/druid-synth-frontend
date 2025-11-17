@@ -26,6 +26,11 @@ pub struct PfSynthParamsPanelProps {
     pub on_save_baseline: Callback<()>,
     /// Reset state to previously saved baseline.
     pub on_reset_baseline: Callback<()>,
+    /// Whether a baseline snapshot is currently saved (disables Reset when false).
+    pub baseline_present: bool,
+    /// Callback to force an explicit render (relocated Render button)
+    #[prop_or_default]
+    pub on_explicit_render: Option<Callback<()>>,
 }
 
 #[function_component(PfSynthParamsPanel)]
@@ -75,23 +80,44 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
     };
 
     html! {
-        <div class="panel" role="region" aria-label="Parameters" style="display:flex; flex-direction:column; gap:12px;">
-            <crate::components::evolyarn_panel::EvolYarnPanel preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
-            <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
-            <div role="group" aria-label="Intensity C" class="row cols-center">
-                <label for="param-c" class="label-xs">{"C"}</label>
-                <input id="param-c" data-testid="param-c" type="number" min="1" max="12" step="1" value={format!("{}", *c_state)} oninput={on_c_input} class="input-lg" />
+        <div class="panel" role="region" aria-label="Parameters" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="row gap-8 items-center" aria-label="Render controls inline" role="group">
+                <button class="btn" aria-label="Render now" onclick={
+                    if let Some(cb) = props.on_explicit_render.clone() {
+                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
+                    } else {
+                        let rt = props.render_trigger.clone();
+                        Callback::from(move |_e: web_sys::MouseEvent| rt.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest))
+                    }
+                }>{"Render"}</button>
+                <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
             </div>
-            <div role="group" aria-label="Baseline controls" style="display:flex; gap:8px;">
-                <button class="btn" aria-label="Save Parameters Baseline" onclick={
-                    let cb = props.on_save_baseline.clone();
-                    Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
-                }>{"Save Baseline"}</button>
-                <button class="btn" aria-label="Reset Parameters to Baseline" onclick={
-                    let cb = props.on_reset_baseline.clone();
-                    Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
-                }>{"Reset to Baseline"}</button>
-            </div>
+            <section aria-label="Evolution & Yarn" class="column">
+                <h5 class="my-0">{"Evolution & Yarn"}</h5>
+                <crate::components::evolyarn_panel::EvolYarnPanel preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
+            </section>
+            <section aria-label="Intensity C" class="column">
+                <h5 class="my-0">{"Intensity C (0–1)"}</h5>
+                <div role="group" aria-label="Intensity C input" class="row cols-center">
+                    <label for="param-c" class="label-xs">{"C"}</label>
+                    <input id="param-c" data-testid="param-c" type="number" min="1" max="12" step="1" value={format!("{}", *c_state)} oninput={on_c_input} class="input-lg" />
+                </div>
+                <p class="hint">{"Valid range 1–12. Invalid values are rejected."}</p>
+            </section>
+            <section aria-label="Baseline" class="column">
+                <h5 class="my-0">{"Baseline"}</h5>
+                <p class="hint">{"Save stores current parameters; Reset applies the saved baseline without creating a new snapshot."}</p>
+                <div role="group" aria-label="Baseline controls" style="display:flex; gap:8px;">
+                    <button class="btn" aria-label="Save Parameters Baseline" onclick={
+                        let cb = props.on_save_baseline.clone();
+                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
+                    }>{"Save Baseline"}</button>
+                    <button class="btn" aria-label="Reset Parameters to Baseline" disabled={!props.baseline_present} onclick={
+                        let cb = props.on_reset_baseline.clone();
+                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
+                    }>{"Reset to Baseline"}</button>
+                </div>
+            </section>
         </div>
     }
 }

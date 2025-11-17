@@ -276,10 +276,15 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             onmouseleave={end_drag}
         />
     };
+    // When no current snapshot, show a gentle CTA overlay in the right pane to guide first render
+    let overlay_cta = if props.current.is_none() {
+        html! { <div class="empty-state-cta" role="note" aria-live="off">{"Tip: choose a Render Size on the left and click Render Now to see your first image."}</div> }
+    } else { html!{} };
     if props.show_recent && *container_width >= TWO_UP_THRESHOLD_PX {
         // Side-by-side when wide enough; reuse previous snapshot label; no extra renders
         html! {
             <div ref={container_ref.clone()} class="primary-canvas-row two-up">
+                { overlay_cta.clone() }
                 { canvas_el }
                 <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} />
             </div>
@@ -294,6 +299,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         html! {
             <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
                 { chip }
+                { overlay_cta }
                 { canvas_el }
             </div>
         }

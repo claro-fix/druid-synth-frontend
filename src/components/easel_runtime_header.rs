@@ -20,19 +20,8 @@ pub struct EaselRuntimeHeaderProps {
 
 #[function_component(EaselRuntimeHeader)]
 pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
-    // Metrics polling (every ~300ms)
+    // Metrics polling removed from default header to avoid debug text in production UI.
     let metrics = use_state(crate::render_orchestrator::OrchestratorMetrics::default);
-    {
-        let metrics = metrics.clone();
-        use_effect_with((), move |_| {
-            let interval = gloo::timers::callback::Interval::new(300, move || {
-                if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
-                    metrics.set(m);
-                }
-            });
-            move || drop(interval)
-        });
-    }
 
     let on_render_now = {
         let cb = props.render_trigger.clone();
@@ -82,11 +71,7 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
             </div>
             <button class="btn" onclick={on_download.clone()} aria-label="Download PNG">{"Download"}</button>
             <button class="btn" onclick={on_save_snapshot.clone()} aria-label="Save snapshot">{"Save"}</button>
-            <button class="btn" onclick={on_render_now} disabled={render_disabled} aria-label="Render now">{ if metrics.in_flight { "Rendering…" } else { "Render" } }</button>
-            <div class="metrics" role="status" aria-live="polite" title="orchestrator metrics">
-                { format!("req={}, exec={}, stale={}, skip={}", metrics.total_requests, metrics.executed, metrics.dropped_stale, metrics.skipped_hash_match) }
-                { if let Some(lat) = metrics.last_latency_ms { format!(" • {} ms", lat) } else { String::new() } }
-            </div>
+            <button class="btn" onclick={on_render_now} disabled={render_disabled} aria-label="Render now">{"Render"}</button>
         </div>
     }
 }

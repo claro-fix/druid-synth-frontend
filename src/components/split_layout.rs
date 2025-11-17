@@ -257,10 +257,24 @@ pub fn split_layout() -> Html {
         PageKind::Easel => html! {
             <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel preset={preset.clone()} render_trigger={render_trigger.clone()} scale_px={scale_px_state.clone()} c_value={c_state.clone()} on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))} on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))} />
+                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel
+                        preset={preset.clone()}
+                        render_trigger={render_trigger.clone()}
+                        scale_px={scale_px_state.clone()}
+                        c_value={c_state.clone()}
+                        on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
+                        on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
+                        baseline_present={baseline_snapshot.is_some()}
+                    />
                 </div>
                 <div class="panel" role="region" aria-label="Render Controls">
-                    <crate::components::render_controls::RenderControls loading={*loading} last_object_url={(*object_url).clone()} trigger={render_trigger.clone()} args_log={(*render_args_log).clone()} />
+                    <crate::components::render_controls::RenderControls
+                        loading={*loading}
+                        last_object_url={(*object_url).clone()}
+                        trigger={render_trigger.clone()}
+                        args_log={(*render_args_log).clone()}
+                        size_px={*scale_px_state}
+                    />
                 </div>
                 <div class="panel" role="region" aria-label="Settings">
                     <crate::components::settings_panel::SettingsPanel />
@@ -956,9 +970,7 @@ pub fn split_layout() -> Html {
                         if recent_enabled {"Disable Recent Canvas"} else {"Enable Recent Canvas"}
                     }</button>
                 </div>
-                { if matches!(*page, PageKind::Easel) {
-                    html!{ <crate::components::render_metrics_overlay::RenderMetricsOverlay initially_visible={false} /> }
-                } else { html!{} } }
+                { html!{} /* Dev metrics overlay removed in this task to avoid default gutter artifacts */ }
             </div>
             </div>
         </div>

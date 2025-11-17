@@ -6,6 +6,24 @@ pub struct RenderControlsProps {
     pub last_object_url: Option<String>,
     pub trigger: Callback<crate::render_orchestrator::RenderTrigger>,
     pub args_log: Vec<crate::RenderArgs>,
+    /// Current selected render size in pixels (mirrors Scale control)
+    pub size_px: u32,
+}
+
+/// Human-friendly label for policy
+fn policy_label(p: &crate::persistence::RenderTriggerPolicy) -> &'static str {
+    use crate::persistence::RenderTriggerPolicy as P;
+    match p {
+        P::AutoOnChange => "Auto",
+        P::AutoDebounced => "Debounced",
+        P::Manual => "Manual",
+        P::Hybrid => "Hybrid",
+    }
+}
+
+/// Format compact EXIF-like status "<size_px> px • <policy> • <debounce_ms> ms"
+pub fn format_status_line(size_px: u32, policy: &crate::persistence::RenderTriggerPolicy, debounce_ms: u32) -> String {
+    format!("{} px • {} • {} ms", size_px, policy_label(policy), debounce_ms)
 }
 
 #[function_component(RenderControls)]
@@ -40,15 +58,19 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     } else {
         html! {}
     };
+    // Deterministic status line with size/policy/debounce formatting
+    let policy = crate::persistence::get_render_trigger_policy();
+    let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
+    let formatted = format_status_line(props.size_px, &policy, debounce_ms);
     let status_text = if props.last_object_url.is_some() {
-        html! { <span class="hint" aria-live="polite">{"Last render ready"}</span> }
+        html! { <span class="hint" role="note" aria-live="off">{format!("Ready — {}", formatted)}</span> }
     } else {
-        html! { <span class="hint">{"No render yet"}</span> }
+        html! { <span class="hint" role="note" aria-live="off">{format!("No render yet — {}", formatted)}</span> }
     };
     let preview = if let Some(url) = props.last_object_url.as_ref() {
         let alt_txt = if let Some(first) = props.args_log.first() { let short = &first.hash[..first.hash.len().min(8)]; format!("PF Synth render hash={} size={} scale={} policy={}", short, first.size_px, first.scale_px, first.policy_code) } else { "PF Synth render".to_string() }; html! { <img src={url.clone()} alt={alt_txt} class="render-preview" /> }
     } else {
-        html! { <div class="render-placeholder">{"Render output placeholder"}</div> }
+        html! { <div class="render-placeholder">{"No render yet — choose a size and click Render Now"}</div> }
     };
     let args_entries = props.args_log.iter().map(|a| {
             let short = &a.hash[..a.hash.len().min(8)];
@@ -80,3 +102,15 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     }
 }
 // RenderControls component with spinner and postbox
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_line_formatting() {
+        use crate::persistence::RenderTriggerPolicy as P;
+        assert_eq!(format_status_line(1400, &P::AutoDebounced, 300), "1400 px • Debounced • 300 ms");
+        assert_eq!(format_status_line(512, &P::Manual, 500), "512 px • Manual • 500 ms");
+    }
+}
