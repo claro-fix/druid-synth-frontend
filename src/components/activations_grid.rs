@@ -4,6 +4,8 @@ use web_sys::{KeyboardEvent, HtmlInputElement};
 use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
 use crate::virtualization::{window_indices, total_rows};
+use super::activations_grid_helpers::build_card_classes;
+use super::activation_card::ActivationCard;
 
 #[inline]
 fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
@@ -737,143 +739,147 @@ pub fn activations_grid(props: &Props) -> Html {
         let val_display = (*edit_state)[i].clone();
         let is_selected = sel.iter().any(|&k| k == i);
         let is_focused = *focused_pos < (*visible_indices).len() && (*visible_indices)[*focused_pos] == i;
-        let mut classes = vec!["cell".to_string()];
         let state = derive_state((*a_state)[i], is_muted);
-        classes.push(state.css_class().to_string());
-        if is_selected {
-            classes.push("cell--selected".to_string());
-        }
-        if is_focused {
-            classes.push("cell--focused".to_string());
-        }
+        let classes = build_card_classes(state.css_class(), is_selected, is_focused);
         // Compute row & col for ARIA indices
         let pos_in_visible = (*visible_indices).iter().position(|&v| v == i).unwrap_or(0);
         let row_index = pos_in_visible / columns; // zero-based internal
         let col_index = pos_in_visible % columns;
         let aria_rowindex = (row_index + 1).to_string(); // 1-based for ARIA
         let aria_colindex = (col_index + 1).to_string();
-        cells.push(html!{
-            <div id={format!("cell-{}", i)} role={match *activation_mode { ActivationMode::Binary => "checkbox", ActivationMode::Counts => "spinbutton" }}
-                class={classes.join(" ")}
-                tabindex={if is_focused { "0" } else { "-1" }}
-                aria-label={format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
-                    if is_muted { ", muted" } else { "" }, if is_selected { ", selected" } else { "" })}
-                aria-rowindex={aria_rowindex}
-                aria-colindex={aria_colindex}
-                aria-selected={if is_selected { "true" } else { "false" }}
-                aria-checked={if *activation_mode == ActivationMode::Binary { if (*a_state)[i] > 0.0 { "true" } else { "false" } } else { "false" }}
-                aria-valuemin={if *activation_mode == ActivationMode::Counts { format!("{}", global_min) } else { "0".into() }}
-                aria-valuemax={if *activation_mode == ActivationMode::Counts { format!("{}", global_max) } else { "1".into() }}
-                aria-valuenow={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "1".into() } else { "0".into() } }}
-                aria-valuetext={if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "active".into() } else { "inactive".into() } }}
-                
-                onclick={{
-                    let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
-                    Callback::from(move |e: MouseEvent| {
-                        let ctrl = e.ctrl_key() || e.meta_key();
-                        let shift = e.shift_key();
-                        if shift {
-                            let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, cell_index) } else { vec![cell_index] };
-                            sel.set(new_sel);
-                        } else if ctrl {
-                            let mut v = (*sel).clone();
-                            toggle_in_selection(&mut v, cell_index);
-                            sel.set(v);
-                            anchor.set(Some(cell_index));
-                        } else {
-                            sel.set(vec![cell_index]);
-                            anchor.set(Some(cell_index));
+
+        // Event closures (unchanged behavior)
+        let onclick_cell = {
+            let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
+            Callback::from(move |e: MouseEvent| {
+                let ctrl = e.ctrl_key() || e.meta_key();
+                let shift = e.shift_key();
+                if shift {
+                    let new_sel = if let Some(a) = *anchor { expand_selection(&(*sel), a, cell_index) } else { vec![cell_index] };
+                    sel.set(new_sel);
+                } else if ctrl {
+                    let mut v = (*sel).clone();
+                    toggle_in_selection(&mut v, cell_index);
+                    sel.set(v);
+                    anchor.set(Some(cell_index));
+                } else {
+                    sel.set(vec![cell_index]);
+                    anchor.set(Some(cell_index));
+                }
+            })
+        };
+        let on_keydown_input = {
+            let activation_mode = activation_mode.clone(); let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone();
+            Callback::from(move |ke: KeyboardEvent| {
+                if *activation_mode == ActivationMode::Counts && ke.key() == "Enter" {
+                    if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
+                        if v.is_finite() && v >= 0.0 {
+                            let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
+                            crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                            let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                            last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
+                            ke.prevent_default();
                         }
-                    })
-                }}
-            >
-                <div class="row-between text-muted text-sm">
-                    <span>{format!("#{}", idx1)}</span>
-                    <span>{format!("prime={} ", prime)}</span>
-                </div>
-                <div class="row gap-2 mt-2 align-stretch">
-                    <input aria-label={format!("Activation value {}", idx1)} type="text" value={val_display.clone()} disabled={*activation_mode == ActivationMode::Binary}
-                        onkeydown={{
-                            let activation_mode = activation_mode.clone(); let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone(); Callback::from(move |ke: KeyboardEvent| {
-                                if *activation_mode == ActivationMode::Counts && ke.key() == "Enter" {
-                                    if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
-                                        if v.is_finite() && v >= 0.0 {
-                                            let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
-                                            crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                            let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                                            last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
-                                            ke.prevent_default();
-                                        }
-                                    }
-                                }
-                            })
-                        }}
-                        oninput={{
-                        let edit_state = edit_state.clone(); let cell_index = i; Callback::from(move |e: InputEvent| {
-                            let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                            let mut s = (*edit_state).clone(); s[cell_index] = input.value(); edit_state.set(s);
-                        })
-                    }} onblur={{
-                        let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
-                            if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
-                                if v.is_finite() && v >= 0.0 {
-                                    let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
-                                    crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                    let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                                    last_change.set(Some(ChangeKind::PerCell(cell_index)));
-                                    refresh.emit(());
-                                }
-                            }
-                        })
-                    }} class="flex-1 minw-0" />
-                    <div class="column gap-1">
-                        <button aria-label={format!("Increase {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
-                                let mut a = (*a_state).clone();
-                                let prev = a[cell_index];
-                                a[cell_index] = (a[cell_index] + 1.0).max(0.0);
-                                a_state.set(a.clone());
-                                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
-                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
-                                refresh.emit(());
-                            })
-                        }}>{"+"}</button>
-                        <button aria-label={format!("Decrease {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_e: MouseEvent| {
-                                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).max(0.0); a_state.set(a.clone());
-                                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
-                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
-                                refresh.emit(());
-                            })
-                        }}>{"-"}</button>
-                    </div>
-                    <div class="column gap-1">
-                        <button aria-pressed={if is_muted { "true" } else { "false" }} aria-label={format!("Mute {}", idx1)} onclick={{
-                            let m_state = m_state.clone(); let refresh = refresh.clone(); let cell_index=i; Callback::from(move |_| {
-                                let mut m = (*m_state).clone(); m[cell_index] = !m[cell_index]; m_state.set(m.clone());
-                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
-                                refresh.emit(());
-                            })
-                        }}>{ if is_muted { "Unmute" } else { "Mute" } }</button>
-                        <button aria-label={format!("Clear {}", idx1)} onclick={{
-                            let a_state = a_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone(); Callback::from(move |_| {
-                                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = 0.0; a_state.set(a.clone());
-                                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                                last_change.set(Some(ChangeKind::PerCell(cell_index)));
-                                refresh.emit(());
-                            })
-                        }}>{"Clear"}</button>
-                    </div>
-                </div>
-            </div>
+                    }
+                }
+            })
+        };
+        let on_input_change = {
+            let edit_state = edit_state.clone(); let cell_index = i;
+            Callback::from(move |e: InputEvent| {
+                let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                let mut s = (*edit_state).clone(); s[cell_index] = input.value(); edit_state.set(s);
+            })
+        };
+        let on_input_blur = {
+            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            Callback::from(move |_| {
+                if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
+                    if v.is_finite() && v >= 0.0 {
+                        let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
+                        crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                        let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                        last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
+                    }
+                }
+            })
+        };
+        let on_inc = {
+            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            Callback::from(move |_e: MouseEvent| {
+                let mut a = (*a_state).clone();
+                let prev = a[cell_index];
+                a[cell_index] = (a[cell_index] + 1.0).max(0.0);
+                a_state.set(a.clone());
+                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                last_change.set(Some(ChangeKind::PerCell(cell_index)));
+                refresh.emit(());
+            })
+        };
+        let on_dec = {
+            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            Callback::from(move |_e: MouseEvent| {
+                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).max(0.0); a_state.set(a.clone());
+                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                last_change.set(Some(ChangeKind::PerCell(cell_index)));
+                refresh.emit(());
+            })
+        };
+        let on_mute = {
+            let m_state = m_state.clone(); let refresh = refresh.clone(); let cell_index=i;
+            Callback::from(move |_| {
+                let mut m = (*m_state).clone(); m[cell_index] = !m[cell_index]; m_state.set(m.clone());
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
+                refresh.emit(());
+            })
+        };
+        let on_clear = {
+            let a_state = a_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            Callback::from(move |_| {
+                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = 0.0; a_state.set(a.clone());
+                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
+                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                last_change.set(Some(ChangeKind::PerCell(cell_index)));
+                refresh.emit(());
+            })
+        };
+
+        cells.push(html!{
+            <ActivationCard
+                id={AttrValue::from(format!("cell-{}", i))}
+                role={AttrValue::from(match *activation_mode { ActivationMode::Binary => "checkbox", ActivationMode::Counts => "spinbutton" })}
+                class={AttrValue::from(classes)}
+                tabindex={AttrValue::from(if is_focused { "0" } else { "-1" })}
+                aria_label={AttrValue::from(format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
+                    if is_muted { ", muted" } else { "" }, if is_selected { ", selected" } else { "" }))}
+                aria_rowindex={AttrValue::from(aria_rowindex)}
+                aria_colindex={AttrValue::from(aria_colindex)}
+                aria_selected={AttrValue::from(if is_selected { "true" } else { "false" })}
+                aria_checked={AttrValue::from(if *activation_mode == ActivationMode::Binary { if (*a_state)[i] > 0.0 { "true" } else { "false" } } else { "false" })}
+                aria_valuemin={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{}", global_min) } else { "0".into() })}
+                aria_valuemax={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{}", global_max) } else { "1".into() })}
+                aria_valuenow={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "1".into() } else { "0".into() } })}
+                aria_valuetext={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "active".into() } else { "inactive".into() } })}
+                header_index={idx1}
+                prime={prime}
+                value_display={AttrValue::from(val_display.clone())}
+                input_disabled={*activation_mode == ActivationMode::Binary}
+                is_muted={is_muted}
+                on_click={onclick_cell}
+                on_keydown={on_keydown_input}
+                on_input={on_input_change}
+                on_blur={on_input_blur}
+                on_inc={on_inc}
+                on_dec={on_dec}
+                on_mute={on_mute}
+                on_clear={on_clear}
+            />
         });
     }
-
     // Pager controls (Prev/Next and page input)
     let total_pages = if total_rows_all == 0 { 1 } else { (total_rows_all + rows_per_page - 1) / rows_per_page };
     let current_page_1based = (*page).min(total_pages.saturating_sub(1)) + 1;
@@ -894,86 +900,62 @@ pub fn activations_grid(props: &Props) -> Html {
     <div class="toolbar mb-2">
             // Filters UI
             <div class="row gap-2 wrap align-end mb-1">
-                <div class="column">
-                    <label class="label-xs">{"Value min"}</label>
-                    <input type="text" value={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
-                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                            let raw = input.value();
-                            let txt = raw.trim();
-                            let mut f = (*filters_state).clone();
-                            f.value_min = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
-                            filters_state.set(f);
-                        }) }} />
-                </div>
-                <div class="column">
-                    <label class="label-xs">{"Value max"}</label>
-                    <input type="text" value={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
-                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                            let raw = input.value();
-                            let txt = raw.trim();
-                            let mut f = (*filters_state).clone();
-                            f.value_max = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
-                            filters_state.set(f);
-                        }) }} />
-                </div>
-                <div class="column">
-                    <label class="label-xs">{"Prime min"}</label>
-                    <input type="text" value={filters_state.prime_min.map(|v| v.to_string()).unwrap_or_default()}
-                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                            let raw = input.value();
-                            let txt = raw.trim();
-                            let mut f = (*filters_state).clone();
-                            f.prime_min = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
-                            filters_state.set(f);
-                        }) }} />
-                </div>
-                <div class="column">
-                    <label class="label-xs">{"Prime max"}</label>
-                    <input type="text" value={filters_state.prime_max.map(|v| v.to_string()).unwrap_or_default()}
-                        onblur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                            let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                            let raw = input.value();
-                            let txt = raw.trim();
-                            let mut f = (*filters_state).clone();
-                            f.prime_max = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
-                            filters_state.set(f);
-                        }) }} />
-                </div>
-                <button class="btn btn--ghost" onclick={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
-                    selection.set((*visible_indices).clone());
-                }) }}>{"Select Visible"}</button>
-                <div class="row gap-2 align-center">
-                    <button data-testid="pager-prev" class="btn btn--ghost" onclick={{ let page = page.clone(); Callback::from(move |_| {
-                        if *page > 0 { page.set(*page - 1); }
-                    }) }}>{"Prev"}</button>
-                    <span class="label-xs" data-testid="pager-label">{format!("Page {} of {}", current_page_1based, total_pages)}</span>
-                    <input data-testid="pager-input" type="text" value={current_page_1based.to_string()} onblur={on_page_input_blur} class="w-12 text-center" />
-                    <button data-testid="pager-next" class="btn btn--ghost" onclick={{ let page = page.clone(); Callback::from(move |_| {
-                        let max = total_pages.saturating_sub(1);
-                        if *page < max { page.set(*page + 1); }
-                    }) }}>{"Next"}</button>
-                </div>
-                <div role="radiogroup" aria-label="Activation mode" class="row gap-2 align-center">
-                    <div role="radio"
-                        aria-checked={if *activation_mode == ActivationMode::Counts { "true" } else { "false" }}
-                        tabindex={if *activation_mode == ActivationMode::Counts { "0" } else { "-1" }}
-                        class={format!("chip {}", if *activation_mode == ActivationMode::Counts { "chip--on" } else { "" })}
-                        onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Counts)) }}
-                    >{"Counts"}</div>
-                    <div role="radio"
-                        aria-checked={if *activation_mode == ActivationMode::Binary { "true" } else { "false" }}
-                        tabindex={if *activation_mode == ActivationMode::Binary { "0" } else { "-1" }}
-                        class={format!("chip {}", if *activation_mode == ActivationMode::Binary { "chip--on" } else { "" })}
-                        onclick={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Binary)) }}
-                    >{"Binary"}</div>
-                </div>
+                <crate::components::activation_filters_panel::ActivationFiltersPanel
+                    value_min_text={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
+                    value_max_text={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
+                    prime_min_text={filters_state.prime_min.map(|v| v.to_string()).unwrap_or_default()}
+                    prime_max_text={filters_state.prime_max.map(|v| v.to_string()).unwrap_or_default()}
+                    on_value_min_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                        let raw = input.value();
+                        let txt = raw.trim();
+                        let mut f = (*filters_state).clone();
+                        f.value_min = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
+                        filters_state.set(f);
+                    }) }}
+                    on_value_max_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                        let raw = input.value();
+                        let txt = raw.trim();
+                        let mut f = (*filters_state).clone();
+                        f.value_max = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
+                        filters_state.set(f);
+                    }) }}
+                    on_prime_min_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                        let raw = input.value();
+                        let txt = raw.trim();
+                        let mut f = (*filters_state).clone();
+                        f.prime_min = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
+                        filters_state.set(f);
+                    }) }}
+                    on_prime_max_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
+                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
+                        let raw = input.value();
+                        let txt = raw.trim();
+                        let mut f = (*filters_state).clone();
+                        f.prime_max = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
+                        filters_state.set(f);
+                    }) }}
+                    on_select_visible={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
+                        selection.set((*visible_indices).clone());
+                    }) }}
+                />
+                <crate::components::activation_pager::ActivationPager
+                    current_page_label={format!("Page {} of {}", current_page_1based, total_pages)}
+                    current_page_value={current_page_1based.to_string()}
+                    on_prev={{ let page = page.clone(); Callback::from(move |_| { if *page > 0 { page.set(*page - 1); } }) }}
+                    on_next={{ let page = page.clone(); Callback::from(move |_| { let max = total_pages.saturating_sub(1); if *page < max { page.set(*page + 1); } }) }}
+                    on_page_input_blur={on_page_input_blur}
+                />
+                <crate::components::activation_mode_toggle::ActivationModeToggle
+                    is_counts={*activation_mode == ActivationMode::Counts}
+                    is_binary={*activation_mode == ActivationMode::Binary}
+                    on_counts={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Counts)) }}
+                    on_binary={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Binary)) }}
+                />
             </div>
-            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("activate")) }}>{"Activate"}</button>
-            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("deactivate")) }}>{"Deactivate"}</button>
-            <button class="btn btn--ghost" onclick={{ let apply_batch = apply_batch.clone(); Callback::from(move |_| apply_batch.emit("toggle")) }}>{"Toggle"}</button>
+            <crate::components::activation_batch_actions::ActivationBatchActions on_emit={{ let apply_batch = apply_batch.clone(); Callback::from(move |op: &'static str| apply_batch.emit(op)) }} />
             <button class="btn btn--ghost" onclick={{
                 let apply_batch = apply_batch.clone();
                 let toast_api = toast_api.clone();
@@ -993,33 +975,36 @@ pub fn activations_grid(props: &Props) -> Html {
                 })
             }}>{"Counts→Binary"}</button>
             <span class="flex-1"></span>
-            <button class="btn" onclick={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_undo = do_batch_undo.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| {
-                match (*last_change).clone() {
-                    Some(ChangeKind::Batch) => do_batch_undo.emit(()),
-                    _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } else { do_batch_undo.emit(()); } }
-                }
-            }) }} disabled={(*undo_stack).is_empty() && !{ let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_undo() } else { false }}}>{"Undo"}</button>
-            <button class="btn" onclick={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_redo = do_batch_redo.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| {
-                match (*last_change).clone() {
-                    Some(ChangeKind::Batch) => do_batch_redo.emit(()),
-                    _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } else { do_batch_redo.emit(()); } }
-                }
-            }) }} disabled={(*redo_stack).is_empty() && !{ let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_redo() } else { false }}}>{"Redo"}</button>
+            <crate::components::undo_redo_controls::UndoRedoControls
+                can_undo={!(*undo_stack).is_empty() || { let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_undo() } else { false } }}
+                can_redo={!(*redo_stack).is_empty() || { let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_redo() } else { false } }}
+                on_undo={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_undo = do_batch_undo.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| {
+                    match (*last_change).clone() {
+                        Some(ChangeKind::Batch) => do_batch_undo.emit(()),
+                        _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } else { do_batch_undo.emit(()); } }
+                    }
+                }) }}
+                on_redo={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_redo = do_batch_redo.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| {
+                    match (*last_change).clone() {
+                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
+                        _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } else { do_batch_redo.emit(()); } }
+                    }
+                }) }}
+            />
         </div>
     };
 
     // Paging: no spacers; render only current page subset
-    let visible_grid = html! { <div role="rowgroup" style={grid_css}>{ for cells }</div> };
-    let cells_fragment = html! { {visible_grid} };
+    let cells_fragment = html! { { for cells } };
 
     let out = html! {
         <div role="region" tabindex={"0"} onkeydown={on_keydown}>
             <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
             <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}
-            <div ref={scroll_ref} role="grid" aria-rowcount={total_rows_all.to_string()} aria-busy={if *grid_busy { "true" } else { "false" }} class="scroll-viewport">
+            <crate::components::activation_grid_viewport::ActivationGridViewport aria_rowcount={total_rows_all.to_string()} style={grid_css}>
                 {cells_fragment}
-            </div>
+            </crate::components::activation_grid_viewport::ActivationGridViewport>
             <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
             { html!{
                 <div class="mt-1 text-xs text-muted">

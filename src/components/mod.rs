@@ -1,4 +1,12 @@
 pub mod activations_grid;
+pub mod activations_grid_helpers;
+pub mod activation_card;
+pub mod activation_filters_panel;
+pub mod activation_pager;
+pub mod activation_mode_toggle;
+pub mod activation_batch_actions;
+pub mod undo_redo_controls;
+pub mod activation_grid_viewport;
 pub mod easel_header;
 pub mod easel_runtime_header;
 pub mod evolyarn_panel;

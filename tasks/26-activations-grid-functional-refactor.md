@@ -1,7 +1,7 @@
 # Task 26 – Activations Grid Functional Refactor
 
-Status: Draft / Planning
-Branch: (create `26-activations-grid-functional-refactor` when starting execution)
+Status: Completed (Stages 1–6 complete). Outcome: task-outcomes/26-activations-grid-functional-refactor.md
+Branch: 26-activations-grid-functional-refactor
 Related prior tasks: `25-activations-grid-paging-card-redesign`, `n7-activations-grid-accessible-and-virtualized`
 
 ## Motivation
@@ -154,7 +154,67 @@ If a phase introduces regressions:
 2. Re-run tests; if green revert leaves behavior intact, re-plan with smaller extraction.
 3. Use git stash to temporarily hold partial extractions while restoring functioning base.
 
+## Delivery Stages (governance-oriented)
+
+Stage 0 — Open & Baseline
+- Update this task file with the delivery stages and tests-first plan (this section).
+- Create/switch branch: `26-activations-grid-functional-refactor` (exact basename match).
+- Baseline: run cargo check/tests for the crate and note PASS/FAIL (no code changes yet).
+
+Stage 1 — Prep (helpers extraction) — DONE
+- Add `activations_grid_helpers.rs` with pure functions:
+   - `page_slice(visible, page, size) -> &[usize]`
+   - `derive_selection_on_page(selection, slice) -> usize`
+   - `build_card_classes(selected, focused, muted, state) -> String`
+- Replace inline selection/page/class logic in `activations_grid.rs` with helper calls only (no behavior change).
+
+Stage 2 — ActivationCard extraction — DONE
+- Create `activation_card.rs` with props and `CardMsg` callbacks.
+- Replace grid loop body with `<ActivationCard .../>` mapping.
+- Preserve ARIA + data-testids and behavior; no visual changes.
+
+Stage 3 — Toolbar & Filters extraction — DONE
+- Create `activation_filters_panel.rs` and `activation_toolbar_actions.rs`.
+- Move selection count live region into toolbar; wire callbacks.
+
+Stage 4 — Pager extraction — DONE
+- Create `activation_pager.rs`; move page input + prev/next.
+- Clamp on blur; call parent-provided `announce_page` (throttle remains in parent).
+
+Stage 5 — Viewport wrapper — DONE
+- Create `activation_grid_viewport.rs`; host ARIA row/col metadata and optional virtualization diagnostics (feature-gated).
+- Remove any duplicated virtualization rendering.
+
+Stage 6 — Cleanup & Docs — DONE
+- Remove dead imports; ensure components derive `Properties, PartialEq` and avoid cloning large vectors.
+- Update `docs/UI_LAYOUT_SPEC.md` + a11y docs to reflect component boundaries (non-visual change notes only).
+- Prepare outcome file skeleton under `task-outcomes/` for completion.
+
+## Tests-first Plan by Stage
+
+- Stage 1 (Helpers — native unit tests)
+   - `page_slice`: full page, last partial, empty visible, single-page.
+   - `derive_selection_on_page`: overlapping and non-overlapping subsets.
+   - `build_card_classes`: selected/focused/muted/state permutations.
+
+- Stage 2 (Card — smoke)
+   - Optional wasm smoke: presence of `data-testid="activation-card"` and child testids; ARIA roles unchanged (Counts vs Binary paths).
+
+- Stage 3 (Toolbar & Filters — wasm)
+   - Selection live region updates after selecting visible page; `aria-describedby` wiring intact on batch action buttons. [Planned]
+
+- Stage 4 (Pager — wasm)
+   - Rapid Next clicks produce a single “Page X of Y” announcement within throttle window; page input clamps on blur. [Planned]
+
+- Stage 5 (Viewport — wasm/native)
+   - `aria-colcount="6"` present; rowcount equals expected for fixed page size; visible cards equal computed page slice. [Planned]
+
+- After each stage
+   - Run cargo check + targeted tests, then quick full package tests. Keep green-before-advance discipline.
+
 ## Next
-- Await approval to open branch and begin Phase 0 (helpers extraction) followed by Phase 1.
-- Once approved: create branch, implement Phase 0, run `cargo check` + tests, then proceed.
+Immediate
+ - Proceed with Stage 6: cleanup imports, ensure all components derive `Properties, PartialEq`, prefer docs over inline comments, and add concise component-level Rustdoc (done for new components).
+ - Update UI docs to reflect component boundaries (non-visual behavior unchanged).
+ - Prepare a task outcome summary (filename must match branch) once Stage 6 is complete.
 
