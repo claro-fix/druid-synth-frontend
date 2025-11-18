@@ -4,10 +4,20 @@ Purpose
 - Define a deterministic, low‑surprise workflow for starting and finishing tasks in this repo.
 - Ensure every active branch has a matching task file and every completed task produces a task‑outcome file.
 
+Audience tiers
+- Humans (operators/reviewers) following the standard branch+task lifecycle.
+- Automated agents (LLMs) performing iterative build/test/fix cycles inside an approved task scope.
+
+Quick intent summary (why this doc was upgraded)
+- Added an explicit "automated agent" execution loop (test‑until‑green) to reduce ambiguity when Exit Code 101 or failing tests occur.
+- Added concise command cheat sheet for fast navigation.
+- Clarified reporting cadence and non‑final response rule on failures.
+
 Related docs
 - `AGENTS.md` — front-door guide (scope, invariants, roadmap).
 - `LLM_CONTEXT.md` — compact onboarding and API/flow cheat sheet.
 - `README.md` — project overview (see Contributing section for quick start commands).
+ - `PLAN.md` — strategic feature sequencing (consult for broader context before proposing cross‑area changes).
 
 
 Scope
@@ -18,6 +28,11 @@ Core invariants
 - Determinism: Outputs depend only on inputs/settings; avoid wall‑clock/time unless documented.
 - Safety: Keep feature gates respected (e.g., persistence only with `persist`; dev overlays behind compile‑time gated features).
 - No surprises: Public behavior changes require docs + CHANGELOG updates.
+
+Do not add
+- Hidden timers, random seeds, or time‑based defaults.
+- Persistence side effects when `persist` feature flag is off.
+- New public API surface without docs + minimal tests.
 
 Branch naming rule (mandatory)
 - Branch name MUST exactly match a file under `tasks/`, minus the `.md` extension.
@@ -43,6 +58,10 @@ Opening a task (start checklist)
      - Risks and rollbacks
    - Await explicit approval. After approval, proceed agentically within project bounds.
 
+Automated agent strategy approval hint
+- Explicitly list: contracts, files touched, tests first, risks, rollback.
+- If strategy evolves mid‑task (scope shift), update the task file "Next" section before continuing.
+
 During a task (work loop)
 - Keep edits focused; prefer additive changes. Update the task file’s “Next” as you progress.
 - After any substantive code change:
@@ -56,6 +75,39 @@ During a task (work loop)
 - Accessibility and determinism:
   - Follow aria rules from tasks and PLAN; keep strings centralized when specified.
   - Avoid new timers unless documented; reuse existing polling where required.
+
+Automated agent test‑until‑green loop (MANDATORY)
+1. Run `cargo check` (workspace). If failure (Exit Code 101 or errors), collect error list; DO NOT produce a final response.
+2. Run `cargo test` (entire workspace or narrowed to failing crate tasks). Capture failing test names & error messages.
+3. Diagnose root cause: type mismatch, missing feature gate, borrow error, incorrect test assumption, WASM/native divergence.
+4. Patch with smallest viable diff. If behaviour change is intentional, adjust/add tests (happy path + one edge). Keep deterministic.
+5. Re-run `cargo check` and only previously failing tests, then full suite.
+6. Repeat 3–5 until: build PASS + all tests PASS + no new warnings (or justified with TODO).
+7. Only then produce a completion summary / outcome file updates. Never stop early on red.
+
+Progress reporting cadence (agents)
+- After every 3–5 tool actions OR >3 file edits: summarize runs, failures, hypothesis, patch intent, next step.
+- Omit unchanged plan sections; report just the delta.
+- Never claim DONE while any failing test/build remains.
+
+Failure handling rules
+- Exit Code 101: treat as build failure; parse all compiler diagnostics before patching.
+- Flaky test: stabilize deterministically (fixed inputs, remove sleeps); if unavoidable, document with TODO tag in test.
+- Feature flag mismatch: ensure test uses correct compile features or gate behaviour.
+- WASM vs native divergence: adjust code path with explicit cfg gate; keep logic parity.
+
+Minimal contract bullets (recommended pattern in task files)
+- Inputs: (list primary params / settings)
+- Outputs: (artifacts, updated struct, UI change)
+- Errors: (distinct error cases)
+- Success: (observable test conditions)
+
+Edge case checklist examples
+- Empty preset list
+- Zoom at min/max bounds
+- Persistence off (no storage side effects)
+- Render retry after backend delay
+- Dropped object URL after eviction
 
 Closing a task (finish checklist)
 1) Ensure Acceptance criteria in the task file are satisfied; all “Tasks” are done or converted to follow‑ups.
