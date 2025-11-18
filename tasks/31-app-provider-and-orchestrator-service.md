@@ -49,3 +49,42 @@ Establish a first-class Provider/Service pattern for app-wide orchestration. Rep
 
 ## Next steps (after approval)
 - Create branch; implement service/context/provider; update minimal call sites; run tests.
+
+---
+
+## Strategy for approval (required by governance)
+
+Minimal contract
+- Inputs:
+   - Render triggers (enum), debounce/max-wait settings, current preset/size/params, include_label, activations/muted vectors.
+   - UI consumers only call OrchestratorService methods; no internal core access.
+- Outputs:
+   - `Snapshot` (immutable, cloneable): fields needed by UI (loading, object_url, metrics totals, last error, in_flight, average latency computed helper).
+   - Optional callback for `on_execute(RenderArgs)` preserved.
+- Errors:
+   - Service surfaces request errors via snapshot.last_error_message and sets loading=false; no panics.
+- Success criteria:
+   - Existing UI continues to work (SplitLayout, StatusAnnouncer) with context injection; tests green; no thread_local growth.
+
+Files to change/add
+- `src/render_orchestrator.rs`: add `service` module section (trait + impl + Snapshot struct) and context/hook definitions.
+- `src/lib.rs`: add `OrchestratorProvider` usage inside app shell (wrapped by new `AppProvider`), behind minimal compile guards if needed.
+- Optional new file: `src/app_provider.rs` if `lib.rs` gets too large; re-export `<AppProvider>`.
+
+Tests first
+- Unit: snapshot average latency helper; context/hook round-trip (native test with dummy provider); service API happy path (mock core).
+- Edge: no-orchestrator-in-context returns None or panics with clear message (decide deterministic behavior; prefer assert on missing provider in debug).
+
+Risks
+- Hook re-renders if snapshot updates too frequently; mitigate by minimal field set + memoized subscription.
+- WASM vs native timing differences; use trait Clock abstraction where needed; keep tests on pure parts.
+- Incremental migration: globals still exist; ensure no double-driving state.
+
+Rollback
+- If context wiring causes regressions, flip consumers back to old global access by feature gate; keep service code behind non-breaking export.
+
+Edge cases to verify
+- Persistence off (no storage side effects)
+- Zero-length activations (or all muted) still renders determinstically
+- Debounce changes recompute max-wait; snapshot reflects metrics correctly
+

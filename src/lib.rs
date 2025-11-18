@@ -37,6 +37,7 @@ pub struct RenderArgs {
     pub policy_code: String,
 }
 mod settings;
+mod app_provider;
 mod shortcuts;
 #[path = "snapshots/mod.rs"]
 mod snapshots;
@@ -200,8 +201,9 @@ fn app() -> Html {
             crate::history_ring::set_global_capacity(cap);
         }
     }
-    html! {
-        <crate::settings::SettingsProvider>
+    // Construct orchestrator context only for wasm builds; native tests render without it.
+    return html! {
+        <crate::app_provider::AppProvider>
             <crate::components::toast::ToastHost>
                 <crate::components::notification_boundary::NotificationBoundary>
                     // Live region announcer for render start/finish (aria-live polite)
@@ -211,8 +213,8 @@ fn app() -> Html {
                     <crate::components::test_cues_panel::TestCuesPanel />
                 </crate::components::notification_boundary::NotificationBoundary>
             </crate::components::toast::ToastHost>
-        </crate::settings::SettingsProvider>
-    }
+        </crate::app_provider::AppProvider>
+    };
 }
 
 // Always provide a run_app function for wasm tests and examples.

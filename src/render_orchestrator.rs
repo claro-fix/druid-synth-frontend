@@ -3,6 +3,7 @@
 //! state transitions pure for testability. This starts as an internal module; later tasks will
 //! expose metrics UI.
 use yew::{UseStateHandle, Callback};
+use yew::hook; // for #[hook] on custom hooks
 use web_sys::{Blob, Url, HtmlImageElement};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
@@ -144,7 +145,7 @@ impl OrchestratorCore {
 }
 
 /// Metrics snapshot (immutable data returned to observers / UI).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrchestratorMetrics {
     pub total_requests: u64,
     pub executed: u64,
@@ -211,6 +212,62 @@ pub fn average_latency(snapshot: &OrchestratorMetrics) -> Option<f32> {
     }
     let sum: u64 = snapshot.latency_window.iter().map(|v| *v as u64).sum();
     Some(sum as f32 / snapshot.latency_window.len() as f32)
+}
+
+// --- Service & Context scaffold (Task 31) ---
+
+/// Immutable read model for UI consumption.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Snapshot {
+    pub object_url: Option<String>,
+    pub loading: bool,
+    pub error_message: Option<String>,
+    pub metrics: OrchestratorMetrics,
+}
+
+impl Snapshot {
+    pub fn avg_latency(&self) -> Option<f32> { average_latency(&self.metrics) }
+}
+
+/// Minimal service API exposed to UI via context.
+pub trait OrchestratorService {
+    fn request(&self, trigger: RenderTrigger);
+    fn set_debounce(&self, ms: u32);
+    fn snapshot(&self) -> Snapshot;
+}
+
+/// Yew Context type for the service.
+#[derive(Clone)]
+pub struct OrchestratorContext(std::rc::Rc<dyn OrchestratorService>);
+
+impl OrchestratorContext {
+    pub fn new(svc: std::rc::Rc<dyn OrchestratorService>) -> Self { Self(svc) }
+    pub fn service(&self) -> std::rc::Rc<dyn OrchestratorService> { self.0.clone() }
+}
+
+impl std::fmt::Debug for OrchestratorContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.debug_tuple("OrchestratorContext").finish() }
+}
+
+impl PartialEq for OrchestratorContext {
+    fn eq(&self, other: &Self) -> bool {
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// Hook to access the orchestrator service from UI code.
+#[hook]
+pub fn use_render_orchestrator() -> Option<std::rc::Rc<dyn OrchestratorService>> {
+    use yew::prelude::use_context;
+    let ctx_opt: Option<OrchestratorContext> = use_context::<OrchestratorContext>();
+    ctx_opt.map(|c| c.service())
+}
+
+/// Hook returning a snapshot once; UI can poll or wire an effect later.
+#[hook]
+pub fn use_orchestrator_snapshot() -> Option<Snapshot> {
+    let svc = use_render_orchestrator()?;
+    Some(svc.snapshot())
 }
 
 /// Internal clock abstraction to enable fake timer tests (initially minimal; can expand later).
@@ -577,6 +634,34 @@ impl<C: Clock> RenderOrchestrator<C> {
 }
 
 // Legacy refresh adapter removed (Task 12b).
+
+/// Rc wrapper implementing OrchestratorService by delegating to the inner orchestrator.
+pub struct OrchestratorServiceRc<C: Clock> {
+    inner: std::rc::Rc<std::cell::RefCell<RenderOrchestrator<C>>>,
+}
+
+impl<C: Clock> OrchestratorServiceRc<C> {
+    pub fn new(inner: std::rc::Rc<std::cell::RefCell<RenderOrchestrator<C>>>) -> Self { Self { inner } }
+}
+
+impl<C: Clock> OrchestratorService for OrchestratorServiceRc<C> {
+    fn request(&self, trigger: RenderTrigger) {
+        if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
+            borrow.request(trigger);
+        }
+    }
+    fn set_debounce(&self, ms: u32) {
+        if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
+            borrow.set_debounce_ms(ms);
+        }
+    }
+    fn snapshot(&self) -> Snapshot {
+        let metrics = self.inner.borrow().metrics_snapshot();
+        let object_url = global_last_object_url();
+        // We currently read loading/error from state handles indirectly: expose best-effort via metrics flags.
+        Snapshot { object_url, loading: metrics.in_flight, error_message: metrics.last_error_message.clone(), metrics }
+    }
+}
 
 #[cfg(test)]
 mod core_tests {
