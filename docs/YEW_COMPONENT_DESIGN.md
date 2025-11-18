@@ -1,6 +1,6 @@
 # Yew Component Design — Monolith → Function Components
 
-This document describes a monotonic methodology to decompose a large Yew component ("monolith") into small, testable function components with predictable contracts. It captures the approach used to refactor `activations_grid.rs` and should guide future contributors and LLM agents to apply similar patterns consistently.
+This document describes a monotonic methodology to decompose a large Yew component ("monolith") into small, testable function components with predictable contracts. It is generalized from a real refactor in this codebase, but the guidance applies to any Yew app.
 
 ## Design principles
 
@@ -21,9 +21,9 @@ Define a tiny contract per component before extracting it:
 - Outputs (Callbacks): events with minimal payloads (e.g., index or parsed value).
 - Error handling: parse failures, clamps, and no-ops must be deterministic and documented.
 
-Example (ActivationCard):
-- Inputs: id, class, role, labels, indices, prime, value string, flags (muted/selected/focused), mode, global min/max.
-- Outputs: on_click (select/toggle), on_keydown (Enter to commit), on_input/on_blur (update edit value), on_inc/on_dec/mute/clear.
+Example (Leaf card component):
+- Inputs: id, class, role, labels, item identifiers, display/value strings, flags (muted/selected/focused), mode, global min/max.
+- Outputs: on_click (select/toggle), on_keydown (commit edits), on_input/on_blur (update edit value), on_inc/on_dec/mute/clear.
 
 ## State ownership and data flow
 
@@ -64,8 +64,8 @@ Example (ActivationCard):
 - Extract pure helpers for slices, counts, and class names.
 - Add unit tests to lock semantics.
 
-3) Card extraction
-- Move per-item markup into `<ActivationCard />` with Props and callbacks.
+3) Leaf component extraction
+- Move per-item markup into a dedicated `<LeafComponent />` with Props and callbacks.
 - Keep ARIA and data-test hooks unchanged.
 
 4) Toolbar & Filters
@@ -77,7 +77,7 @@ Example (ActivationCard):
 - Parent handles announcement throttling.
 
 6) Viewport wrapper
-- Wrap grid with `ActivationGridViewport` that sets ARIA rowcount and provides a rowgroup container.
+- Wrap list/grid with a `Viewport` component that sets ARIA row/col counts and provides the container for children (e.g., a `rowgroup`).
 
 7) Cleanup & docs
 - Remove dead imports; ensure all new components derive `Properties, PartialEq`.
@@ -105,15 +105,15 @@ Green-before-advance rule: After each step, run cargo check/tests; fix regressio
 
 ```
 src/components/
-  activations_grid.rs               # Orchestrator (parent)
-  activation_card.rs               # Per-cell UI
-  activation_filters_panel.rs      # Filters UI
-  activation_pager.rs              # Pager controls
-  activation_mode_toggle.rs        # Mode switch (Binary/Counts)
-  activation_batch_actions.rs      # Batch ops
-  undo_redo_controls.rs            # Undo/redo buttons
-  activation_grid_viewport.rs      # Grid wrapper with ARIA
-  activations_grid_helpers.rs      # Pure helpers + unit tests
+  parent_orchestrator.rs      # Orchestrator (owns state, passes props)
+  leaf_component.rs           # Per-item UI
+  filters_panel.rs            # Filters UI
+  pager.rs                    # Pager controls
+  mode_toggle.rs              # Mode switch (if applicable)
+  batch_actions.rs            # Batch operations
+  undo_redo_controls.rs       # Undo/redo buttons
+  viewport.rs                 # List/grid wrapper with ARIA
+  helpers.rs                  # Pure helpers + unit tests
 ```
 
 ## Naming and stability
