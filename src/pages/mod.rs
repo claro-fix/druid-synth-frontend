@@ -2,5 +2,5 @@ pub mod easel;
 pub mod gallery;
 pub mod info;
 
-// Legacy convenience re-exports removed (Task 12b).
+// Historical convenience re-exports are not used.
 // Keep modules public; import types explicitly where needed.

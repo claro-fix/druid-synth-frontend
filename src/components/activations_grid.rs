@@ -14,7 +14,7 @@ fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
 }
 
 // Visual state classification for a cell value + muted flag.
-// Reintroduced after prior merge corruption removed original logic.
+// Logic restored after a prior merge conflict to ensure expected behaviour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CellVisualState {
     Muted,
@@ -184,10 +184,10 @@ pub fn apply_change(values: &mut [f32], indices: &[usize], change: &BatchChange)
 #[derive(Properties, PartialEq, Clone)]
 pub struct Props {
     pub resolution: UseStateHandle<u32>,
-    pub activations: UseStateHandle<Vec<f32>>,         // numeric values
-    pub activations_edit: UseStateHandle<Vec<String>>, // string mirror
+    pub activations: UseStateHandle<Vec<f32>>,
+    pub activations_edit: UseStateHandle<Vec<String>>,
     pub muted: UseStateHandle<Vec<bool>>,
-    pub on_change: Callback<()>, // trigger refresh
+    pub on_change: Callback<()>,
     /// When this token changes value, internal undo/redo stacks and per-cell histories are cleared.
     /// Parents should bump this on external restore to avoid mixing history across states.
     #[prop_or_default]
@@ -197,7 +197,7 @@ pub struct Props {
 #[function_component(ActivationsGrid)]
 pub fn activations_grid(props: &Props) -> Html {
     let props = props.clone();
-    // Debug render guard removed after stabilizing effects; keep code path simple.
+    // Debug render guard dropped after stabilizing effects; keep code path simple.
     // Derive effective resolution from activations length to ensure values/primes parity
     let curr_res = (*props.activations).len() as u32;
     {
@@ -213,7 +213,7 @@ pub fn activations_grid(props: &Props) -> Html {
 
     // Selection & history state (component-local, ephemeral)
     let selection = use_state(|| Vec::<usize>::new());
-    // Focus is independent of selection for accessibility & navigation (Task 17).
+    // Focus is independent of selection for accessibility & navigation.
     let focused_pos = use_state(|| 0usize); // index into visible_indices, not underlying prime index.
     let last_anchor = use_state(|| None::<usize>);
     let undo_stack = use_state(|| Vec::<BatchDiff>::new());
@@ -607,7 +607,7 @@ pub fn activations_grid(props: &Props) -> Html {
                         apply_batch.emit("toggle");
                     }
                 }
-                // Navigation keys (Task 17)
+                // Navigation keys
                 (false, false, "ArrowRight") => {
                     if *focused_pos + 1 < visible_indices.len() {
                         focused_pos.set(*focused_pos + 1);
@@ -1020,7 +1020,7 @@ pub fn activations_grid(props: &Props) -> Html {
 }
 
 #[cfg(test)]
-#[allow(unnameable_test_items)] // TODO(Task: activations-presets-evolution) move tests to dedicated file
+#[allow(unnameable_test_items)] // TODO: move tests to dedicated file
 mod tests {
     use super::*;
 

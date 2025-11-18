@@ -51,7 +51,7 @@ pub fn split_layout() -> Html {
     };
     // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
     let acts_reset_token = use_state(|| 0_u64);
-    // If baseline restore or future panel changes adjust activation length, update edit/muted accordingly in one place (follow-up task).
+    // If baseline restore or future panel changes adjust activation length, update edit/muted accordingly in one place.
     // Grid resolution mirror (stable hook position). The grid derives primes from activations length, but we pass this for UI completeness.
     let grid_resolution = {
         let len = (*activations).len() as u32;
@@ -337,7 +337,7 @@ pub fn split_layout() -> Html {
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     let variant_class =
         if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) { "right-pane--with-recent" } else { "right-pane--current-only" };
-    // Temporary toggle for Task 13 variant control
+    // Toggle for Recent-in-Canvas variant control
     let toggle_recent = {
         let app_settings = app_settings.clone();
         Callback::from(move |_| {
@@ -988,7 +988,7 @@ pub fn split_layout() -> Html {
                     /> } } else { html!{"Primary Canvas Row"} } }
                     { if matches!(*page, PageKind::Easel) { html!{
                         <div class="previous-restore">
-                            // Removed explicit type="button" to avoid raw identifier mapping edge cases in wasm test harness.
+                            // Omit explicit type="button" to avoid raw identifier mapping edge cases in the wasm test harness.
                             <button class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
                         </div>
                     } } else { html!{} } }
@@ -1012,12 +1012,12 @@ pub fn split_layout() -> Html {
                 </div>
                 { { crate::log("SplitLayout: after HistoryStrip block"); html!{} } }
                 <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">
-                    // Removed explicit type="button" (not needed outside forms) to mitigate r#type attribute panic in browser tests.
+                    // Avoid explicit type="button" (not needed outside forms) to mitigate r#type attribute panic in browser tests.
                     <button onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{
                         if recent_enabled {"Disable Recent Canvas"} else {"Enable Recent Canvas"}
                     }</button>
                 </div>
-                { html!{} /* Dev metrics overlay removed in this task to avoid default gutter artifacts */ }
+                { html!{} /* Dev metrics overlay disabled to avoid default gutter artifacts */ }
             </div>
             </div>
         </div>
@@ -1025,8 +1025,8 @@ pub fn split_layout() -> Html {
 }
 
 /*
-TODO (future tasks):
-- Replace temporary nav buttons with PipNav (task 02).
+TODO:
+- Replace temporary nav buttons with PipNav.
 - Populate panels with real controls and content.
-- Introduce accessibility roles & region jump shortcuts (task 19).
+- Introduce accessibility roles & region jump shortcuts.
 */

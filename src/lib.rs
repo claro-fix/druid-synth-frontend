@@ -9,7 +9,7 @@
 pub mod api2;
 pub use api2 as api;
 mod a11y_audio_help;
-pub mod a11y; // accessibility helpers (Task N2)
+pub mod a11y; // accessibility helpers
 pub mod audio_cues;
 mod components;
 mod core;
@@ -44,7 +44,7 @@ mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
 mod view;
-pub mod virtualization; // Task 17 virtualization helpers // Task 20 snapshot model & buffer // Task 23 history ring buffer
+pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer
 
 // Public test-friendly helpers (kept for existing tests)
 pub use crate::components::easel_header::sanitize_label_public;
@@ -191,7 +191,7 @@ fn app() -> Html {
             || ()
         });
     }
-    // Legacy UI removed (Task 12b). Single shell mount.
+
     use crate::components::split_layout::SplitLayout;
     // Align global history capacity with current settings on mount
     {

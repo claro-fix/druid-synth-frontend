@@ -1,6 +1,6 @@
 # Task 30 — Core moduleization
 
-Status: completed
+Status: Proposed
 Branch: 30-core-moduleization
 Related: docs/YEW_COMPONENT_DESIGN.md (RFC), docs/YEW_MONOLITH_MIGRATION.md (guide)
 Target file: `src/core.rs` (~687 LOC)
@@ -33,10 +33,5 @@ Target file: `src/core.rs` (~687 LOC)
 - RFC: `docs/YEW_COMPONENT_DESIGN.md`
 - Migration: `docs/YEW_MONOLITH_MIGRATION.md`
 
-## Next steps
-- Scaffold core submodules and re-export via core.rs. [DONE]
-- Run cargo check/test and ensure no API drift. [DONE]
-- Add low-risk unit tests if gaps appear. [N/A – existing tests cover public behavior]
-
-Notes
-- Resolved a duplicate type definition by removing an extra `StructuralSkeleton` in `src/core.rs` to ensure DRY and rely solely on `core/skeleton.rs` (re-exported).
+## Next steps (after approval)
+- Create branch; move in small slices; validate after each slice.

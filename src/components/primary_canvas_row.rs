@@ -3,7 +3,7 @@ use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
 use crate::snapshots::SnapshotEntry;
 
 // Deterministic threshold (px) for enabling side-by-side recent canvas when show_recent=true
-const TWO_UP_THRESHOLD_PX: f64 = 1100.0; // tweakable constant under task 20
+const TWO_UP_THRESHOLD_PX: f64 = 1100.0; // tweakable constant
 
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 6.0;

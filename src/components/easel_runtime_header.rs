@@ -1,13 +1,15 @@
 use yew::prelude::*;
 
+/// Header controls for Easel mode: render trigger, zoom controls, snapshot and download.
+
 #[derive(Properties, PartialEq, Clone)]
 pub struct EaselRuntimeHeaderProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
     #[prop_or_default]
-    pub on_snapshot: Callback<()>, // Trigger snapshot creation (Task 20)
+    pub on_snapshot: Callback<()>,
     #[prop_or_default]
-    pub on_download: Callback<()>, // Trigger PNG download of latest render
+    pub on_download: Callback<()>,
     #[prop_or_default]
     pub on_zoom_in: Callback<()>,
     #[prop_or_default]
@@ -20,7 +22,7 @@ pub struct EaselRuntimeHeaderProps {
 
 #[function_component(EaselRuntimeHeader)]
 pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
-    // Metrics polling removed from default header to avoid debug text in production UI.
+    // Metrics polling is disabled in the default header to avoid debug text in production UI.
     let metrics = use_state(crate::render_orchestrator::OrchestratorMetrics::default);
 
     let on_render_now = {

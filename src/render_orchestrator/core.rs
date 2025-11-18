@@ -10,7 +10,7 @@ pub enum RenderTrigger {
     Other(String),
 }
 
-/// Policy evaluation (Task 08): decide if a trigger kind should auto-fire under current policy.
+/// Policy evaluation: decide if a trigger kind should auto-fire under current policy.
 pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger: &RenderTrigger) -> bool {
     use crate::persistence::RenderTriggerPolicy as P;
     match policy {

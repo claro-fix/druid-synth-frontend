@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+/// Parameters captured alongside a snapshot image.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SnapshotParams {
 	pub activation: pf_synth_shared::Activation,
@@ -9,25 +10,31 @@ pub struct SnapshotParams {
 	pub label: Option<String>,
 }
 
+/// A single snapshot entry with a session-local id, a structural hash string,
+/// an image URL, and the parameters used to produce it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SnapshotEntry {
-	pub id: u32,      // monotonic within session
-	pub hash: String, // structural hash string (prefix used for display)
-	pub url: String,  // image url (object URL or path)
+	pub id: u32,
+	pub hash: String,
+	pub url: String,
 	pub params: SnapshotParams,
 }
 
+/// FIFO buffer of snapshot entries with URL retention until eviction.
+/// - Newest entries are appended at the back.
+/// - Capacity is clamped to [2, 256].
+/// - Under wasm, object URLs are retained while present and revoked on eviction.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SnapshotBuffer {
 	cap: usize,
-	items: VecDeque<SnapshotEntry>, // newest at back
+	items: VecDeque<SnapshotEntry>,
 	next_id: u32,
-	urls: std::collections::HashMap<u32, String>, // id -> url retained while in buffer
+	urls: std::collections::HashMap<u32, String>,
 }
 
 impl SnapshotBuffer {
 	pub fn with_capacity(cap: usize) -> Self {
-		let cap = cap.max(2).min(256); // clamp for sanity (Task 16)
+		let cap = cap.max(2).min(256); // clamp for sanity
 		Self { cap, items: VecDeque::with_capacity(cap), next_id: 1, urls: Default::default() }
 	}
 	pub fn capacity(&self) -> usize { self.cap }

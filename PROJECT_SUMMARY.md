@@ -6,7 +6,7 @@ Branch Context: hotfix-history-preview-restore-retention-tests (latest work), va
 Related docs: see `AGENTS.md` and `TASK_OPENING_CLOSING_WORKFLOW.md` for contributor workflow.
 
 ## 1. High-Level State
-The PF Synth Preset Editor has transitioned from a legacy UI to a deterministic, componentized SplitLayout shell. Core pillars now established:
+The PF Synth Preset Editor has transitioned from a historical, earlier UI to a deterministic, componentized SplitLayout shell. Note: there is no legacy runtime remaining; any "legacy" mentions in older docs refer to historical notes only. Core pillars now established:
 - **Layout & Navigation**: SplitLayout (30/70 left/right with top/bottom workspace division) and PipNav tabs (Gallery, Easel, Info) provide stable mounting points for feature growth.
 - **Rendering Orchestration**: A policy-aware `RenderOrchestrator` with trailing debounce, max-wait flush, stale-drop, hash skip, Hybrid policy refinement, and live metrics snapshots.
 - **History & Snapshots**: Ring-buffered snapshot model with Current/Previous canvas logic, thumbnail strip (K vs K−1 visibility), preview selection, restore-on-thumbnail, persistent `history_k`, and retained object URLs.

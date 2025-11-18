@@ -35,7 +35,7 @@ impl RenderSize {
     }
 }
 
-// Deprecated cache key & filename helpers removed; request_params_hash_hex is the single authoritative hash.
+// request_params_hash_hex is the single authoritative hash for cache identity.
 
 // Preset-path payload builder (compat path retained for endpoints expecting full preset).
 pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> serde_json::Value {
@@ -151,7 +151,6 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
 
 /// Convenience: Build params payload and include an explicit theta window at the root.
 /// This mirrors the backend contract which expects `theta_min`/`theta_max` outside `params`.
-// Deprecated window variant removed; callers construct explicit JSON when theta window is needed.
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Structural/Snapshot frames (spec-level types)
@@ -376,7 +375,7 @@ impl Snapshot {
 
 /// Map float activations (including negatives) with muted flags into a boolean presence vector.
 /// Rule: presence = (not muted) && (value != 0.0). Trailing falses are trimmed for canonical form.
-// Binary activation mapping removed (unused in active UI path).
+// Binary activation mapping is not used in the active UI path.
 
 /// Apply mute mask to activations: muted entries become 0.0f32; others preserved verbatim
 /// (including sign and fractional part). Length is min(values.len(), muted.len()).
@@ -392,10 +391,10 @@ pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
 /// Backend is mute-agnostic; muted activations are zeroed client-side prior to hashing or payload construction.
 
 /// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
-// Deprecated binary activation replacement helper removed.
+// Binary activation replacement helper is no longer part of public helpers.
 
 /// Compute a stable hash for the V values (exact f32 bit patterns).
-// Deprecated direct V values hash helper removed (superseded by request_params_hash_hex).
+// Direct V values hash helper was superseded by request_params_hash_hex.
 
 /// Build a single stable SHA-256 hex over the full user-controlled render inputs.
 /// Inputs included: preset structural hash, exact f32 V bit patterns (order preserved),
@@ -433,10 +432,10 @@ pub fn request_params_hash_hex(
 }
 
 /// Cache key that incorporates both the preset structural hash and the exact V values hash.
-// Deprecated combined cache key with V removed.
+// Deprecated combined cache key with V: implementation retired.
 
 // Viewport state for pan/zoom
-// ViewState retained in dedicated view.rs; duplicate definition removed.
+// ViewState retained in dedicated view.rs.
 
 // Simple capped exponential backoff in milliseconds: 500, 1000, 2000, 4000, 8000
 pub fn next_delay_ms(attempt: u32) -> u32 {

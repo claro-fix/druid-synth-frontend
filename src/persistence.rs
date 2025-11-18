@@ -69,7 +69,7 @@ pub fn get_json<T: for<'de> serde::Deserialize<'de>>(name: &str) -> Option<T> {
     }
 }
 
-// --- Render trigger policy (Task 08) ---------------------------------------------------------
+// --- Render trigger policy ---------------------------------------------------------
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderTriggerPolicy {
     AutoOnChange,
@@ -164,12 +164,12 @@ pub mod keys {
     pub const PRESET_EVOL_BETA: &str = "preset_evolution_beta"; // f32 in [0,1]
     pub const PRESET_YARN_ALPHA: &str = "preset_yarn_alpha"; // f32 in [0,1]
     pub const PRESET_YARN_BETA: &str = "preset_yarn_beta"; // f32 in [0,1]
-    // Consolidated params task additions
+    // Consolidated parameter keys
     pub const PARAM_C: &str = "param_c"; // u32 in [1,12]
     pub const BASELINE_SNAPSHOT: &str = "baseline_snapshot"; // JSON blob
 }
 
-// Note: All legacy migration/backup logic has been removed by policy. No purge is required.
+// Note: Historical migration/backup logic is intentionally not present per policy. No purge is required.
 
 #[cfg(not(feature = "persist"))]
 pub mod keys {

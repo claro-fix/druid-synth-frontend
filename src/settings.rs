@@ -181,7 +181,7 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
     html! { <ContextProvider<AppSettingsContext> context={ctx}>{ for props.children.iter() }</ContextProvider<AppSettingsContext>> }
 }
 
-// Helper (inlineable) removed: directly call `use_context::<AppSettingsContext>()` where needed.
+// Helper (inlineable) no longer used: call `use_context::<AppSettingsContext>()` directly where needed.
 
 #[cfg(test)]
 mod tests {

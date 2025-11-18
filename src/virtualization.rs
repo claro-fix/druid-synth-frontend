@@ -1,4 +1,4 @@
-//! Virtualization helpers for large activation grids (Task 17).
+//! Virtualization helpers for large activation grids.
 //!
 //! Pure window calculation functions so we can unit test without DOM.
 //! Strategy: treat grid as rows * columns. We derive the row window from

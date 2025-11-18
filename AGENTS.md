@@ -36,6 +36,7 @@ Quality gates
 - Tests: `cargo test --quiet` (editor + shared + backend).
 - WASM preview (manual): `trunk serve` (optionally `--features persist`).
 - Lint: rely on CI or manual `cargo clippy` (add #[allow] only with a TODO removal note).
+ - Guardrail: run `scripts/check_banned_words.sh` to ensure banned terms (e.g., "legacy") don’t appear under src/.
 
 Workflow
 --------
@@ -44,7 +45,7 @@ Workflow
 3. Implementation: Keep changes small and testable. Extract pure helpers early.
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
 5. Completion: Add summary under `task-outcomes/` describing what changed and rationale (filename must match branch name).
-6. SplitLayout shell: The SplitLayout shell is now the default UI (legacy gating removed). Do not reintroduce the old runtime flag.
+6. SplitLayout shell: The SplitLayout shell is now the default UI (historical gating removed). Do not reintroduce the old runtime flag. There is no legacy runtime; any "legacy" mentions in older docs are historical notes only.
 7. Settings context: `SettingsProvider` supplies UI settings (currently `show_recent_in_canvas`). Under feature `persist`, value is stored at flat key `pfse:show_recent_in_canvas`.
 
 Render orchestration contract
