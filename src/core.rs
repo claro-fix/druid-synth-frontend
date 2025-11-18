@@ -1,89 +1,27 @@
-use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
+// Facade: re-export cohesive core submodules
+pub mod render_size;
+pub mod params;
+pub mod domain;
+pub mod skeleton;
+pub mod units;
+pub mod payloads;
+
+pub use render_size::RenderSize;
+pub use params::{Params, build_params_from_v};
+pub use domain::{SD, DomainMode, domain_to_window};
+pub use skeleton::StructuralSkeleton;
+pub use units::{Unit, ThetaSlice, Scope, View};
+pub use payloads::{render_request_payload, render_request_params_payload, request_params_hash_hex, next_delay_ms};
+
 use serde::{Serialize, Deserialize};
-use sha2::{Digest, Sha256};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum RenderSize {
-    Px512,
-    Px700,
-    Px1400,
-    Px2100,
-    Px2800,
-    Px5600,
-}
-
-impl RenderSize {
-    pub fn pixels(&self) -> u32 {
-        match self {
-            RenderSize::Px512 => 512,
-            RenderSize::Px700 => 700,
-            RenderSize::Px1400 => 1400,
-            RenderSize::Px2100 => 2100,
-            RenderSize::Px2800 => 2800,
-            RenderSize::Px5600 => 5600,
-        }
-    }
-    pub fn label(&self) -> &'static str {
-        match self {
-            RenderSize::Px512 => "512",
-            RenderSize::Px700 => "700",
-            RenderSize::Px1400 => "1400",
-            RenderSize::Px2100 => "2100",
-            RenderSize::Px2800 => "2800",
-            RenderSize::Px5600 => "5600",
-        }
-    }
-}
+use pf_synth_shared::PfSynthPreset;
 
 // Deprecated cache key & filename helpers removed; request_params_hash_hex is the single authoritative hash.
 
-// Preset-path payload builder (compat path retained for endpoints expecting full preset).
-pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_label: bool, v_values: Option<&[f32]>) -> serde_json::Value {
-    let mut obj = serde_json::json!({
-        "preset": preset,
-        "size_px": size.pixels(),
-        "include_label": include_label,
-    });
-    if let Some(v) = v_values {
-        // Preserve exact floats including negatives; serialize as f32 numbers
-        let arr: Vec<serde_json::Value> =
-            v.iter().map(|&x| serde_json::Value::Number(serde_json::Number::from_f64(x as f64).unwrap_or(serde_json::Number::from(0)))).collect();
-        if let Some(m) = obj.as_object_mut() {
-            m.insert("v_values".into(), serde_json::Value::Array(arr));
-        }
-    }
-    obj
-}
+// request payload builders moved to payloads module
 
 // New: params-path payload. Build PfSynthArgs-like object from V and size.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Params {
-    pub v: Vec<f64>,
-    pub c: u32,
-    pub y_alpha: f64,
-    pub y_beta: f64,
-    pub e_alpha: f64,
-    pub e_beta: f64,
-    pub r_bias_px: f64,
-    pub r_scale_px: f64,
-    // Theta domain half-width in radians; actual range is [-theta_domain, theta_domain].
-    pub theta_domain: f64,
-}
-
-/// Build params from V values with explicit radius bias and scale. No implicit defaults.
-pub fn build_params_from_v(v_values: &[f32], r_bias_px: f64, r_scale_px: f64) -> Params {
-    Params {
-        v: v_values.iter().map(|&x| x as f64).collect(),
-        c: 1,
-        y_alpha: 1.0,
-        y_beta: 1.0,
-        e_alpha: 1.0,
-        e_beta: 1.0,
-        r_bias_px,
-        r_scale_px,
-        theta_domain: SD,
-    }
-}
+// Params moved
 
 /// Exact parameter set used by backend test render_halves.rs for like-for-like comparisons.
 pub fn test_parity_params() -> (Params, u32) {
@@ -93,8 +31,7 @@ pub fn test_parity_params() -> (Params, u32) {
         size_px,
     )
 }
-
-pub const SD: f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
+// SD moved
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Test-only helpers to mirror historical defaults when tests need a value.
@@ -106,48 +43,11 @@ pub fn default_r_scale_for_size(size_px: u32) -> f64 {
     (size_px as f64) * DEFAULT_R_SCALE_FRACTION
 }
 
-// Explicit theta window selection modes. Custom carries raw min/max with no clamping.
-#[derive(Clone, Debug, PartialEq)]
-pub enum DomainMode {
-    HalfSdLeft,
-    HalfSdFull,
-    HalfSdRight,
-    FullSdLeft,
-    FullSdFull,
-    FullSdRight,
-    Custom { min: f64, max: f64 },
-}
+// DomainMode moved
 
-/// Map a DomainMode to a (theta_min, theta_max) pair.
-/// Policy: no clamping; values returned verbatim.
-pub fn domain_to_window(mode: &DomainMode) -> (f64, f64) {
-    let sd = SD;
-    match mode {
-        DomainMode::HalfSdLeft => (-sd * 0.5, 0.0),
-        DomainMode::HalfSdFull => (-sd * 0.5, sd * 0.5),
-        DomainMode::HalfSdRight => (0.0, sd * 0.5),
-        DomainMode::FullSdLeft => (-sd, 0.0),
-        DomainMode::FullSdFull => (-sd, sd),
-        DomainMode::FullSdRight => (0.0, sd),
-        DomainMode::Custom { min, max } => (*min, *max),
-    }
-}
+// domain_to_window moved
 
-pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_json::Value {
-    serde_json::json!({
-        "params": {
-            "v": params.v,
-            "c": params.c,
-            "y_alpha": params.y_alpha,
-            "y_beta": params.y_beta,
-            "e_alpha": params.e_alpha,
-            "e_beta": params.e_beta,
-            "r_bias_px": params.r_bias_px,
-            "r_scale_px": params.r_scale_px,
-        },
-        "size_px": size_px
-    })
-}
+// render_request_params_payload moved
 
 /// Convenience: Build params payload and include an explicit theta window at the root.
 /// This mirrors the backend contract which expects `theta_min`/`theta_max` outside `params`.
@@ -160,104 +60,14 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
 // (which influences topology and cache identity) from a concrete render
 // snapshot which binds exact floating V values and a view.
 
-/// Structural Skeleton of a preset.
-///
-/// This frame carries the topology-only information derived from V as a
-/// boolean presence vector `b`, plus the invariant parameters that affect
-/// geometry shape but are not view choices.
-///
-/// Fields
-/// - b: boolean(V) – canonical presence per index (true iff that partial is present).
-/// - c: winding count / copies factor; integral.
-/// - y_alpha, y_beta: yarn parameters (dimensionless scalars).
-/// - e_alpha, e_beta: evolution parameters (dimensionless scalars).
-#[derive(Clone, Debug, PartialEq)]
-pub struct StructuralSkeleton {
-    /// boolean(V): presence per activation index (trailing falses allowed/meaningful)
-    pub b: Vec<bool>,
-    /// copies/winding count (integral, = 1 typical)
-    pub c: u32,
-    /// yarn alpha (dimensionless)
-    pub y_alpha: f64,
-    /// yarn beta (dimensionless)
-    pub y_beta: f64,
-    /// evolution alpha (dimensionless)
-    pub e_alpha: f64,
-    /// evolution beta (dimensionless)
-    pub e_beta: f64,
-}
+// StructuralSkeleton now lives in `core/skeleton.rs` and is re-exported above.
 
-impl StructuralSkeleton {
-    /// Create a new `StructuralSkeleton` from an explicit boolean presence vector `b`.
-    pub fn new(b: Vec<bool>, c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64) -> Self {
-        Self { b, c, y_alpha, y_beta, e_alpha, e_beta }
-    }
+// Unit moved
 
-    /// Convenience: compute `b = boolean(v)` from f32 activations and build the skeleton.
-    /// Rule: b[i] = (v[i] != 0.0); trailing falses are preserved (no trimming).
-    pub fn from_v(v: &[f32], c: u32, y_alpha: f64, y_beta: f64, e_alpha: f64, e_beta: f64) -> Self {
-        let b: Vec<bool> = v.iter().map(|&x| x != 0.0).collect();
-        Self { b, c, y_alpha, y_beta, e_alpha, e_beta }
-    }
-
-    /// Return true if all a/b parameters (y_alpha, y_beta, e_alpha, e_beta)
-    /// are already in unit form, defined as x in [0, 1).
-    ///
-    /// Notes
-    /// - This does not clamp or modify; purely checks bounds.
-    /// - Values at exactly 1.0 are considered out-of-unit and would wrap to 0.0.
-    pub fn unit_validator(&self) -> bool {
-        fn in_unit(x: f64) -> bool {
-            (0.0..1.0).contains(&x)
-        }
-        in_unit(self.y_alpha) && in_unit(self.y_beta) && in_unit(self.e_alpha) && in_unit(self.e_beta)
-    }
-
-    /// Return a new skeleton with a/b parameters rectified (wrapped) into unit form
-    /// using algebraic modulo 1: `x.rem_euclid(1.0)` → [0, 1).
-    ///
-    /// Policy
-    /// - Finite values are wrapped via `rem_euclid(1.0)`; negative values map into [0,1).
-    /// - Non-finite values (NaN, ±Inf) are passed through unmodified.
-    /// - Presence vector `b` and `c` are left unchanged.
-    pub fn unit_rectifier(&self) -> Self {
-        fn wrap(x: f64) -> f64 {
-            if x.is_finite() {
-                x.rem_euclid(1.0)
-            } else {
-                x
-            }
-        }
-        Self { b: self.b.clone(), c: self.c, y_alpha: wrap(self.y_alpha), y_beta: wrap(self.y_beta), e_alpha: wrap(self.e_alpha), e_beta: wrap(self.e_beta) }
-    }
-}
-
-/// Unit for the view measurements.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Unit {
-    /// Pixels (device-independent assumption for our raster target)
-    Px,
-    /// Inches (physical length).
-    ///
-    /// Notes
-    /// - Conversion to pixels requires a DPI (dots per inch) value.
-    /// - Use `View::to_px(dpi)` to obtain a pixel-equivalent view for rendering.
-    Inches,
-}
-
-/// Alias for a theta slice (theta_min, theta_max) in radians (Shadow Domain).
-pub type ThetaSlice = (f64, f64);
+// ThetaSlice moved
 
 /// Optional Cartesian view scope to “zoom/crop” post-polar composition.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Scope {
-    /// Scale factors applied along X/Y in given unit (multiplicative)
-    pub cartesian_scale_x: f64,
-    pub cartesian_scale_y: f64,
-    /// Offsets applied along X/Y in given unit (additive)
-    pub cartesian_offset_x: f64,
-    pub cartesian_offset_y: f64,
-}
+// Scope moved
 
 /// View parameters for a concrete render.
 ///
@@ -267,62 +77,9 @@ pub struct Scope {
 /// - slice: [theta_min, theta_max] in radians (Shadow Domain). No clamping is applied.
 /// - unit: measurement unit for r_bias/r_scale; currently only Pixels.
 /// - scope: optional Cartesian scale/offset (when set, consumers may crop/zoom).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct View {
-    /// Radius bias (additive), in `unit`.
-    pub r_bias: f64,
-    /// Radius scale (multiplicative), in `unit`.
-    pub r_scale: f64,
-    /// Inclusive theta slice (theta_min, theta_max), radians in Shadow Domain.
-    pub slice: ThetaSlice,
-    /// Unit for r_bias/r_scale. Present for clarity and forward-compat.
-    pub unit: Unit,
-    /// Optional Cartesian scope (scale/offset) for zoom/crop; not used by backend yet.
-    pub scope: Option<Scope>,
-}
+// View moved
 
-impl View {
-    /// Construct a pixel-based View with an explicit theta slice.
-    pub fn px(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
-        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: Unit::Px, scope: None }
-    }
-
-    /// Construct an inches-based View with an explicit theta slice.
-    ///
-    /// Values for `r_bias` and `r_scale` are expressed in inches. Convert to
-    /// pixels using `to_px(dpi)` when preparing a raster render.
-    pub fn inches(r_bias: f64, r_scale: f64, theta_min: f64, theta_max: f64) -> Self {
-        Self { r_bias, r_scale, slice: (theta_min, theta_max), unit: Unit::Inches, scope: None }
-    }
-
-    /// Return a pixel-based View, converting inches to pixels using the
-    /// provided `dpi` if needed. If this view is already pixel-based, returns
-    /// a clone.
-    ///
-    /// Contract
-    /// - `dpi` must be strictly positive when converting from inches.
-    /// - No clamping is applied to theta slice values.
-    pub fn to_px(&self, dpi: f64) -> Self {
-        match self.unit {
-            Unit::Px => self.clone(),
-            Unit::Inches => {
-                assert!(dpi > 0.0, "dpi must be > 0 for inches→pixels conversion");
-                let (tmin, tmax) = self.slice;
-                // Convert scope too if present
-                let mut v = Self::px(self.r_bias * dpi, self.r_scale * dpi, tmin, tmax);
-                if let Some(s) = &self.scope {
-                    v.scope = Some(Scope {
-                        cartesian_scale_x: s.cartesian_scale_x * dpi,
-                        cartesian_scale_y: s.cartesian_scale_y * dpi,
-                        cartesian_offset_x: s.cartesian_offset_x * dpi,
-                        cartesian_offset_y: s.cartesian_offset_y * dpi,
-                    });
-                }
-                v
-            }
-        }
-    }
-}
+// View impl moved
 
 /// Snapshot frame: a concrete, fully-specified render state.
 ///
@@ -394,43 +151,7 @@ pub fn apply_mute(values: &[f32], muted: &[bool]) -> Vec<f32> {
 /// Return a cloned preset with its activation replaced by Binary presence and expected_l_len updated.
 // Deprecated binary activation replacement helper removed.
 
-/// Compute a stable hash for the V values (exact f32 bit patterns).
-// Deprecated direct V values hash helper removed (superseded by request_params_hash_hex).
-
-/// Build a single stable SHA-256 hex over the full user-controlled render inputs.
-/// Inputs included: preset structural hash, exact f32 V bit patterns (order preserved),
-/// size_px, include_label flag, theta_min, theta_max, r_bias_px, r_scale_px.
-/// This collapses prior dual-hash schemes into one deterministic key.
-#[allow(clippy::too_many_arguments)] // TODO(refactor-hash-builder): group window + radius into struct
-pub fn request_params_hash_hex(
-    preset: &PfSynthPreset,
-    size: RenderSize,
-    include_label: bool,
-    v_values: &[f32],
-    theta_min: f64,
-    theta_max: f64,
-    r_bias_px: f64,
-    r_scale_px: f64,
-) -> Result<String, String> {
-    let p_hash = canonical_hash_hex(preset).map_err(|e| e.to_string())?;
-    // Convert V to f32 bit hex strings for canonical float representation
-    let v_bits: Vec<String> = v_values.iter().map(|&x| format!("{:08x}", x.to_bits())).collect();
-    // Assemble a canonical string in a fixed field order
-    let key_str = format!(
-        "p={}|size={}|label={}|tmin={:.9}|tmax={:.9}|bias={:.9}|scale={:.9}|v=[{}]",
-        p_hash,
-        size.pixels(),
-        include_label as u8,
-        theta_min,
-        theta_max,
-        r_bias_px,
-        r_scale_px,
-        v_bits.join(","),
-    );
-    let mut hasher = Sha256::new();
-    hasher.update(key_str.as_bytes());
-    Ok(hex::encode(hasher.finalize()))
-}
+// request_params_hash_hex moved
 
 /// Cache key that incorporates both the preset structural hash and the exact V values hash.
 // Deprecated combined cache key with V removed.
@@ -438,18 +159,12 @@ pub fn request_params_hash_hex(
 // Viewport state for pan/zoom
 // ViewState retained in dedicated view.rs; duplicate definition removed.
 
-// Simple capped exponential backoff in milliseconds: 500, 1000, 2000, 4000, 8000
-pub fn next_delay_ms(attempt: u32) -> u32 {
-    let base = 500u32;
-    let max = 8000u32;
-    let shift = attempt.min(4);
-    let factor = 1u32.checked_shl(shift).unwrap_or(1);
-    (base.saturating_mul(factor)).min(max)
-}
+// next_delay_ms moved
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pf_synth_shared::PfSynthPreset;
     fn base_preset() -> PfSynthPreset {
         PfSynthPreset {
             label: Some("Untitled".into()),
