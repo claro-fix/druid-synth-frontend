@@ -83,7 +83,52 @@ pub fn split_layout() -> Html {
     // Render args log (postbox): newest first, capped at 20
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     let c_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::PARAM_C, 1).clamp(1, 12));
-    // Baseline API (present/save/restore) will be created after render_trigger is defined
+    let baseline_snapshot = use_state(|| None::<crate::snapshots::baseline::BaselineSnapshot>);
+    {
+        let baseline_snapshot = baseline_snapshot.clone();
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let c_state_mount = c_state.clone();
+        use_effect_with((), move |_| {
+            crate::log("SplitLayout: baseline apply effect");
+            if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(crate::persistence::keys::BASELINE_SNAPSHOT) {
+                bs.apply(&preset, &scale_px_state, &c_state_mount, &activations, &muted);
+                baseline_snapshot.set(Some(bs));
+            }
+            || ()
+        });
+    }
+    let on_save_baseline = {
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let c_state_local = c_state.clone();
+        let baseline_snapshot = baseline_snapshot.clone();
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        Callback::from(move |_: ()| {
+            let snap = crate::snapshots::baseline::BaselineSnapshot::capture(
+                &preset,
+                *scale_px_state,
+                *c_state_local,
+                &activations,
+                &muted,
+            );
+            baseline_snapshot.set(Some(snap.clone()));
+            crate::persistence::set_json(crate::persistence::keys::BASELINE_SNAPSHOT, &snap);
+            if let Some(api) = toast_api.as_ref() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "Baseline snapshot saved".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Info),
+                    duration_ms: None,
+                });
+            }
+        })
+    };
     let on_execute = {
         let render_args_log = render_args_log.clone();
         Callback::from(move |args: crate::RenderArgs| {
@@ -174,19 +219,45 @@ pub fn split_layout() -> Html {
             }
         })
     };
-    // Rebuild baseline_api with a real render_trigger now that it's available
-    let baseline_api = crate::components::baseline_hook::use_baseline_api(
-        preset.clone(),
-        scale_px_state.clone(),
-        c_state.clone(),
-        activations.clone(),
-        muted.clone(),
-        acts_reset_token.clone(),
-        render_trigger.clone(),
-    );
     // Restore baseline: apply saved snapshot (if any), bump activations reset token,
     // and trigger a settings-changed render; announce via toast.
-    let on_reset_baseline = Callback::from({ let b = baseline_api.clone(); move |_: ()| b.restore.emit(()) });
+    let on_reset_baseline = {
+        let preset = preset.clone();
+        let scale_px_state = scale_px_state.clone();
+        let c_state_local = c_state.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let acts_reset_token = acts_reset_token.clone();
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        let render_trigger_cb = render_trigger.clone();
+        Callback::from(move |_: ()| {
+            if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(
+                crate::persistence::keys::BASELINE_SNAPSHOT,
+            ) {
+                bs.apply(&preset, &scale_px_state, &c_state_local, &activations, &muted);
+                let next = (*acts_reset_token).wrapping_add(1);
+                acts_reset_token.set(next);
+                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Baseline snapshot restored".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
+                    });
+                }
+            } else if let Some(api) = toast_api.as_ref() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "No baseline snapshot saved yet".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Warn),
+                    duration_ms: None,
+                });
+            }
+        })
+    };
     let on_sel = {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
@@ -733,7 +804,83 @@ pub fn split_layout() -> Html {
         });
     }
 
-    // Pane divider component encapsulates drag + keyboard resize and ARIA
+    // Resize helpers
+    let clamp_left = {
+        let container_ref = container_ref.clone();
+        Callback::from(move |desired: f64| {
+            let mut max_allowed = 640.0; // fallback default
+            if let Some(el) = container_ref.cast::<web_sys::HtmlElement>() {
+                let rect = el.get_bounding_client_rect();
+                max_allowed = (rect.width() * MAX_LEFT_FRACTION).max(MIN_LEFT_PX + 1.0);
+            }
+            desired.max(MIN_LEFT_PX).min(max_allowed)
+        })
+    };
+
+    // Drag-to-resize: install temporary listeners on window during drag
+    let dragging = use_mut_ref(|| false);
+    let on_gutter_mousedown = {
+        let container_ref = container_ref.clone();
+        let left_px = left_px.clone();
+        let clamp_left_cb = clamp_left.clone();
+        let drag_flag = dragging.clone();
+        Callback::from(move |e: MouseEvent| {
+            e.prevent_default();
+            *drag_flag.borrow_mut() = true;
+            let container_ref2 = container_ref.clone();
+            let left_px2 = left_px.clone();
+            let clamp_left_cb2 = clamp_left_cb.clone();
+            let drag_flag_move = drag_flag.clone();
+            let move_listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "mousemove", move |ev| {
+                if !*drag_flag_move.borrow() {
+                    return;
+                }
+                if let Some(me) = ev.dyn_ref::<web_sys::MouseEvent>() {
+                    if let Some(el) = container_ref2.cast::<web_sys::HtmlElement>() {
+                        let rect = el.get_bounding_client_rect();
+                        let rel_x = (me.client_x() as f64 - rect.x()).max(0.0);
+                        let target = clamp_left_cb2.emit(rel_x);
+                        left_px2.set(target);
+                    }
+                }
+            });
+            let drag_flag_up = drag_flag.clone();
+            let up_listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "mouseup", move |_ev| {
+                *drag_flag_up.borrow_mut() = false;
+            });
+            // Leak listeners until mouseup; gloo cleans up with scope end, which is fine for this short handler lifetime.
+            std::mem::forget(move_listener);
+            std::mem::forget(up_listener);
+        })
+    };
+
+    // Keyboard resize on the separator
+    let on_gutter_keydown = {
+        let left_px = left_px.clone();
+        let clamp_left_cb = clamp_left.clone();
+        Callback::from(move |e: KeyboardEvent| {
+            let step = if e.shift_key() { 24.0 } else { 12.0 };
+            match e.key().as_str() {
+                "ArrowLeft" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit((*left_px) - step));
+                }
+                "ArrowRight" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit((*left_px) + step));
+                }
+                "Home" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit(MIN_LEFT_PX));
+                }
+                "End" => {
+                    e.prevent_default();
+                    left_px.set(clamp_left_cb.emit(f64::INFINITY));
+                }
+                _ => {}
+            }
+        })
+    };
 
     html! {
         <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
@@ -744,7 +891,7 @@ pub fn split_layout() -> Html {
             <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
             <div
                 class="splitlayout-body"
-                ref={container_ref.clone()}
+                ref={container_ref}
                 data-layout-cols={format!("{:.0}px,{},1fr", *left_px as f64, GUTTER_W)}
                 style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", *left_px as f64, GUTTER_W)}
             >
@@ -754,12 +901,18 @@ pub fn split_layout() -> Html {
                     </div>
                     <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
                 </div>
-                <crate::components::pane_divider::PaneDivider
-                    container_ref={container_ref.clone()}
-                    left_px={left_px.clone()}
-                    min_left_px={MIN_LEFT_PX}
-                    max_left_fraction={MAX_LEFT_FRACTION}
-                    gutter_w={GUTTER_W}
+                <div
+                    class="splitlayout-gutter"
+                    role="separator"
+                    aria-orientation="vertical"
+                    tabindex={0}
+                    aria-label="Resize panels"
+                    aria-valuemin={(MIN_LEFT_PX as i32).to_string()}
+                    aria-valuemax={(9999_i32).to_string()}
+                    aria-valuenow={((*left_px) as i32).to_string()}
+                    onmousedown={on_gutter_mousedown}
+                    onkeydown={on_gutter_keydown}
+                    data-testid="splitlayout-gutter"
                 />
                 <div class={classes!("splitlayout-right", variant_class, "position-relative")} role="main" aria-label="Workspace Area">
                 { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }

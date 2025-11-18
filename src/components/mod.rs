@@ -16,8 +16,6 @@ pub mod history_strip;
 pub mod notification_boundary;
 pub mod pf_synth_params_panel;
 pub mod pip_nav;
-pub mod baseline_hook; // extracted baseline save/restore hook
-pub mod pane_divider; // reusable vertical separator with resize logic
 pub mod presets_panel;
 pub mod primary_canvas_row;
 pub mod region_anchor;
@@ -26,6 +24,7 @@ pub mod render_metrics_overlay;
 pub mod render_policy_control;
 pub mod render_scale_section;
 pub mod settings_panel;
+pub mod settings; // new: settings helpers and future sections
 pub mod split_layout;
 pub mod status_announcer;
 pub mod test_cues_panel;

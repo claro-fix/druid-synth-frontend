@@ -15,9 +15,17 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
         use std::cell::RefCell;
         use std::rc::Rc;
-        let preset = use_state(|| pf_synth_shared::PfSynthPreset::default());
-        let size = use_state(|| crate::core::RenderSize::Px(512));
-        let domain_mode_state = use_state(|| crate::core::DomainMode::default());
+        let preset = use_state(|| pf_synth_shared::PfSynthPreset {
+            label: Some("Untitled".to_string()),
+            activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
+            evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
+            yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
+            resolution: std::num::NonZeroU32::new(1).unwrap(),
+            expected_l_len: 8,
+            version: 1,
+        });
+        let size = use_state(|| crate::core::RenderSize::Px512);
+        let domain_mode_state = use_state(|| crate::core::DomainMode::HalfSdFull);
         let include_label = use_state(|| true);
         let r_bias_px = use_state(|| 0.0);
         let r_scale_px = use_state(|| 128.0);
