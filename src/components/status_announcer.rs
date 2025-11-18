@@ -48,7 +48,7 @@ pub fn status_announcer() -> Html {
         let svc = svc.clone();
         use_effect_with((), move |_| {
             let interval = gloo::timers::callback::Interval::new(300, move || {
-                // Prefer context service snapshot when available; fallback to global metrics.
+                // Read from orchestrator service snapshot via context.
                 if let Some(svc) = svc.as_ref() {
                     let snap = svc.snapshot();
                     let now_f = snap.metrics.in_flight;
@@ -73,35 +73,6 @@ pub fn status_announcer() -> Html {
                                 last_at_ms.set(now_ms);
                             }
                             last_executed.set(snap.metrics.executed);
-                        }
-                        prev_in_flight.set(false);
-                    }
-                } else if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
-                    let now_f = m.in_flight;
-                    let was_f = *prev_in_flight;
-                    if !was_f && now_f {
-                        // false -> true: announce start
-                        let msg = crate::status_strings::rendering_start();
-                        let now_ms = js_sys::Date::now() as u64;
-                        // dedupe within 500 ms for identical messages
-                        if *last_msg != msg || now_ms.saturating_sub(*last_at_ms) >= 500 {
-                            text.set(msg.to_string());
-                            last_msg.set(msg.to_string());
-                            last_at_ms.set(now_ms);
-                        }
-                        prev_in_flight.set(true);
-                    } else if was_f && !now_f {
-                        // true -> false: announce completion exactly once per execution
-                        if m.executed > *last_executed {
-                            let dur = m.last_latency_ms.unwrap_or(0);
-                            let msg = crate::status_strings::render_complete_ms(dur);
-                            let now_ms = js_sys::Date::now() as u64;
-                            if *last_msg != msg || now_ms.saturating_sub(*last_at_ms) >= 500 {
-                                text.set(msg.clone());
-                                last_msg.set(msg);
-                                last_at_ms.set(now_ms);
-                            }
-                            last_executed.set(m.executed);
                         }
                         prev_in_flight.set(false);
                     }

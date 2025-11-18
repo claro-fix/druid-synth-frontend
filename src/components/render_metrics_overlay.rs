@@ -33,15 +33,15 @@ pub fn render_metrics_overlay(props: &RenderMetricsOverlayProps) -> Html {
         });
     }
 
-    // Poll metrics regularly
+    // Poll metrics regularly via orchestrator service snapshot
     let metrics = use_state(crate::render_orchestrator::OrchestratorMetrics::default);
+    let svc = crate::render_orchestrator::use_render_orchestrator();
     {
         let metrics = metrics.clone();
+        let svc = svc.clone();
         use_effect_with((), move |_| {
             let interval = gloo::timers::callback::Interval::new(300, move || {
-                if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
-                    metrics.set(m);
-                }
+                if let Some(s) = svc.as_ref() { let snap = s.snapshot(); metrics.set(snap.metrics); }
             });
             move || drop(interval)
         });

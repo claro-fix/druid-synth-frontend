@@ -30,6 +30,7 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
     let prev_in_flight = use_state(|| false);
     let last_error_count_seen = use_state(|| 0u64);
     let last_trigger_seen = use_state(|| None as Option<String>);
+    let svc = crate::render_orchestrator::use_render_orchestrator();
 
     // Poll orchestrator metrics and trigger cues on transitions
     {
@@ -39,7 +40,8 @@ pub fn notification_boundary(props: &NotificationBoundaryProps) -> Html {
         let settings_ctx_clone = settings_ctx.clone();
         use_effect_with((), move |_| {
             let interval = gloo::timers::callback::Interval::new(300, move || {
-                if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
+                if let Some(s) = svc.as_ref() {
+                    let m = s.snapshot().metrics;
                     let now_f = m.in_flight;
                     let was_f = *prev_in_flight;
                     if !was_f && now_f {

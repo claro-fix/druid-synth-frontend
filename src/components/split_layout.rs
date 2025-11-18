@@ -411,12 +411,14 @@ pub fn split_layout() -> Html {
     // Download handler: uses latest object URL and resolver based on settings pattern and inputs.
     // Toast API for notifications
     let toast_api = use_context::<crate::components::toast::ToastApi>();
+    let svc_for_download = crate::render_orchestrator::use_render_orchestrator();
     let on_download = {
         let preset = preset.clone();
         let toast_api = toast_api.clone();
         let app_settings = app_settings.clone();
+        let svc_for_download = svc_for_download.clone();
         Callback::from(move |_: ()| {
-            let Some(url) = crate::render_orchestrator::global_last_object_url() else {
+            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
                 if let Some(api) = toast_api.as_ref() {
                     api.add.emit(crate::components::toast::ToastRequest {
                         message: "No image to download yet".into(),

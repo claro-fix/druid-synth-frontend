@@ -67,8 +67,8 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     } else {
         html! { <span class="hint" role="note" aria-live="off">{format!("No render yet — {}", formatted)}</span> }
     };
-    // Prefer prop last_object_url; fall back to global if missing
-    let preview_url_opt = props.last_object_url.clone().or_else(|| crate::render_orchestrator::global_last_object_url());
+    // Use prop last_object_url exclusively (wired by parent via orchestrator snapshot)
+    let preview_url_opt = props.last_object_url.clone();
     let preview = if let Some(url) = preview_url_opt.as_ref() {
         let alt_txt = if let Some(first) = props.args_log.first() { let short = &first.hash[..first.hash.len().min(8)]; format!("PF Synth render hash={} size={} scale={} policy={}", short, first.size_px, first.scale_px, first.policy_code) } else { "PF Synth render".to_string() }; html! { <img src={url.clone()} alt={alt_txt} class="render-preview" /> }
     } else {

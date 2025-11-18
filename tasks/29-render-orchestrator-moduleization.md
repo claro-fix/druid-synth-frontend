@@ -1,9 +1,9 @@
 # Task 29 — Render Orchestrator moduleization
 
-Status: Proposed
+Status: Completed
 Branch: 29-render-orchestrator-moduleization
 Related: docs/YEW_COMPONENT_DESIGN.md (RFC), docs/YEW_MONOLITH_MIGRATION.md (guide)
-Target file: `src/render_orchestrator.rs` (~783 LOC)
+Target file: `src/render_orchestrator.rs` (~facade + submodules)
 
 ## Motivation
 `render_orchestrator.rs` contains core state machine, metrics, global accessors, object URL handling, clock abstraction, and the Yew-facing orchestrator in one place. Splitting into modules will improve cohesion and enable focused unit tests.
@@ -37,5 +37,14 @@ Target file: `src/render_orchestrator.rs` (~783 LOC)
 - RFC: `docs/YEW_COMPONENT_DESIGN.md`
 - Migration: `docs/YEW_MONOLITH_MIGRATION.md`
 
-## Next steps (after approval)
-- Create branch; carve modules with re-exports; wire `OrchestratorContext`; run targeted tests; ensure no behavior drift.
+## Progress
+- Created submodules under `src/render_orchestrator/`: `core.rs`, `metrics.rs`, `clock.rs`, `globals.rs`, `service.rs`, `orchestrator.rs`.
+- Replaced root `src/render_orchestrator.rs` with a facade that declares submodules and re-exports the public API (callers unchanged).
+- Built and ran tests: PASS (workspace task `cargo test` for this crate).
+- `AppProvider` uses `OrchestratorContext` and service; `StatusAnnouncer` migrated previously and remains compatible.
+
+## Next
+- All targeted UI reads of `thread_local!` globals were migrated to the service snapshot and verified via cargo check/test.
+- Optional follow-up: wasm test for `use_orchestrator_snapshot` wiring.
+
+Outcome: see `task-outcomes/29-render-orchestrator-moduleization.md`.

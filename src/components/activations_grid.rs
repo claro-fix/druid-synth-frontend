@@ -497,12 +497,14 @@ pub fn activations_grid(props: &Props) -> Html {
     let zoom_live = use_state(|| String::new());
     let grid_busy = use_state(|| false);
     {
-        // Poll orchestrator metrics to drive aria-busy and render announcements
+        // Poll orchestrator service snapshot to drive aria-busy and render announcements
         let render_live = render_live.clone();
         let grid_busy = grid_busy.clone();
+        let svc = crate::render_orchestrator::use_render_orchestrator();
         use_effect_with((), move |_| {
             let interval = gloo::timers::callback::Interval::new(300, move || {
-                if let Some(m) = crate::render_orchestrator::global_metrics_snapshot() {
+                if let Some(s) = svc.as_ref() {
+                    let m = s.snapshot().metrics;
                     if m.in_flight {
                         if !*grid_busy {
                             grid_busy.set(true);

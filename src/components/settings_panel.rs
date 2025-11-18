@@ -119,9 +119,11 @@ pub fn settings_panel() -> Html {
             }
         })
     };
+    let svc = crate::render_orchestrator::use_render_orchestrator();
     let on_debounce_blur = {
         let debounce_state = debounce_state.clone();
         let toast_api = toast_api.clone();
+        let svc = svc.clone();
         Callback::from(move |_e: FocusEvent| {
             let v = clamp_debounce_ms(*debounce_state);
             if v != *debounce_state {
@@ -136,8 +138,8 @@ pub fn settings_panel() -> Html {
                 }
             }
             crate::persistence::set_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, v);
-            // Also update orchestrator core (if installed) immediately
-            crate::render_orchestrator::set_global_debounce_ms(v);
+            // Update orchestrator service (if available) to apply immediately
+            if let Some(s) = svc.as_ref() { s.set_debounce(v); }
             debounce_state.set(v);
         })
     };
