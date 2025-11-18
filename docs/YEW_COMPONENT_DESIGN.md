@@ -1,8 +1,21 @@
-# Yew Component Design — Monolith → Function Components
+# Yew Component Design (RFC) — Function Components & FRP
 
-This document describes a monotonic methodology to decompose a large Yew component ("monolith") into small, testable function components with predictable contracts. It is generalized from a real refactor in this codebase, but the guidance applies to any Yew app.
+This RFC defines conventions for building Yew function components using a functional‑reactive approach. It also provides a monotonic methodology to decompose large components into small, testable ones with predictable contracts. Though generalized for any Yew app, these rules reflect patterns in this repository.
 
-## Design principles
+See also: `docs/YEW_MONOLITH_MIGRATION.md` for a hands‑on step‑by‑step migration playbook.
+
+## Motivation
+
+- Reduce cognitive load and cross‑coupling in large components.
+- Improve render determinism and testability.
+- Enable safe incremental refactors (green between steps).
+
+## Scope & non‑goals
+
+- In scope: Component structure, props/callbacks design, state/effects etiquette, memoization, accessibility, performance.
+- Out of scope: Styling systems, router patterns, and app‑level state management libraries beyond Yew’s hooks.
+
+## Design principles (FRP‑aligned)
 
 - Single responsibility: Each component does one thing (render a card, show a pager, etc.).
 - Data flows down, events bubble up: Parents own state; children receive props and emit callbacks.
@@ -14,6 +27,15 @@ This document describes a monotonic methodology to decompose a large Yew compone
 - Accessibility preserved: Maintain roles/ARIA/live regions exactly; test hooks remain stable.
 - Small, composable helpers: Extract non-UI logic into pure functions (unit-testable).
 
+### Yew‑specific conventions
+
+- Prefer function components with `#[function_component]` and `Props` deriving `Properties, PartialEq`.
+- Build callbacks outside `html!` when possible to avoid creating new closures on each render.
+- Minimize `use_effect` side effects; prefer `use_memo` and props to drive re‑renders.
+- Keep `UseStateHandle` ownership at the orchestrator level; children receive plain values and `Callback`s.
+- For dynamic lists, pass stable keys/ids and avoid passing large vectors by value; prefer indices or slices.
+- Use `AttrValue` for HTML attributes that require owned strings; otherwise pass `&'static str` to avoid `Into` ambiguity.
+
 ## Component contracts (IO)
 
 Define a tiny contract per component before extracting it:
@@ -21,39 +43,43 @@ Define a tiny contract per component before extracting it:
 - Outputs (Callbacks): events with minimal payloads (e.g., index or parsed value).
 - Error handling: parse failures, clamps, and no-ops must be deterministic and documented.
 
-Example (Leaf card component):
+Example (Leaf component):
 - Inputs: id, class, role, labels, item identifiers, display/value strings, flags (muted/selected/focused), mode, global min/max.
 - Outputs: on_click (select/toggle), on_keydown (commit edits), on_input/on_blur (update edit value), on_inc/on_dec/mute/clear.
 
-## State ownership and data flow
+## State ownership and effects etiquette
 
 - Parent orchestrates: selection, paging, filters, undo/redo stacks, modes, and live regions.
 - Children render: presentational UI and local DOM events only; no global state mutation.
 - Stable references: Parent passes closures built outside `html!` to avoid re-allocation churn.
 - Persistence boundaries: Only parent (or dedicated service) writes to persistence.
+- Effects etiquette: Use `use_effect_with(deps, ...)` for subscriptions/timers; return cleanups; avoid ad‑hoc timers inside children.
 
 ## Memoization and performance
 
-- `use_memo` for:
+- Use `use_memo` for:
   - Visible indices from filters
   - Page windows (row/col → indices subset)
   - Global min/max for Counts mode
 - Recompute on minimal tuples of dependencies to reduce spurious updates.
+- Prefer `clone` of small scalars; avoid cloning large `Vec`s in tight loops.
+- Where prop equality is expensive, consider wrapping in `Rc<Vec<_>>` to keep equality by pointer.
 
 ## Accessibility (A11y) invariants
 
 - Grid/rowgroup semantics: Viewport wraps grid (role="grid") and inner rowgroup.
-- Card roles: `checkbox` for Binary, `spinbutton` for Counts with `aria-valuemin/max/now/text`.
+- Leaf roles: `checkbox` for binary toggles; `spinbutton` for numeric inputs with `aria-valuemin/max/now/text`.
 - Live regions: Keep polite regions for render/zoom/page announcements; avoid duplicates.
-- Keyboard: Preserve arrow/Home/End/PageUp/PageDown and Ctrl+Z/Y behavior; Space toggles in Binary.
+- Keyboard: Preserve arrow/Home/End/PageUp/PageDown and Ctrl+Z/Y behavior; Space toggles in binary contexts.
 
 ## Testing approach
 
 - Unit tests (native): Cover pure helpers and batch semantics.
-- WASM tests (follow-up recommended):
+- WASM tests (recommended):
   - Pager announcements and blur clamp
   - Selection live region updates
   - Viewport ARIA and rendered count equals page slice
+  - Keyboard navigation for grids/lists
 
 ## Extraction workflow (repeatable)
 
@@ -93,6 +119,8 @@ Green-before-advance rule: After each step, run cargo check/tests; fix regressio
 - [ ] ARIA and test hooks preserved.
 - [ ] No persistence writes; let parent orchestrate.
 - [ ] Rustdoc header with responsibilities and invariants.
+ - [ ] Build callbacks outside `html!` when possible.
+ - [ ] Unit tests added for any new pure helpers.
 
 ## Anti-patterns to avoid
 
