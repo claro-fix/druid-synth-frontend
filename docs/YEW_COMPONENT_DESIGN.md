@@ -36,6 +36,44 @@ See also: `docs/YEW_MONOLITH_MIGRATION.md` for a hands‑on step‑by‑step mig
 - For dynamic lists, pass stable keys/ids and avoid passing large vectors by value; prefer indices or slices.
 - Use `AttrValue` for HTML attributes that require owned strings; otherwise pass `&'static str` to avoid `Into` ambiguity.
 
+### Providers and services (App-level pattern)
+
+- AppProvider composes Context providers for cross-cutting concerns:
+  - OrchestratorContext (render service API + read-only snapshot)
+  - SettingsContext (existing)
+  - PersistenceContext (trait-backed accessors for settings/render/baseline)
+- Services expose a small typed API and read-only snapshots; UI binds via hooks.
+- Avoid thread-local globals for state; favor Context + hooks for determinism and testability.
+
+Orchestrator service (contract):
+- API: `request(RenderTrigger)`, `set_debounce(ms)`, `set_size(RenderSize)`, `set_params(…)`, `cancel()`, `snapshot()`
+- Snapshot: `{ total_requests, executed, dropped_stale, skipped_hash_match, last_latency_ms, in_flight, last_error, last_object_url }`
+- Hooks: `use_orchestrator()` -> (service, snapshot), `use_orchestrator_snapshot()` -> snapshot
+
+Persistence context (contract):
+- Trait with getters/setters used by settings and orchestrator; wasm impl talks to localStorage; native impl can be in-memory for tests.
+
+Example (sketch):
+```
+#[derive(Clone)]
+pub struct OrchestratorService { /* hidden */ }
+
+#[derive(Clone, PartialEq)]
+pub struct OrchestratorSnapshot { /* fields */ }
+
+#[function_component(AppProvider)]
+pub fn app_provider(props: &ChildrenProps) -> Html {
+    let orchestrator = use_orchestrator_service_init();
+    html! {
+        <ContextProvider<OrchestratorService> context={orchestrator.service.clone()}>
+          <ContextProvider<OrchestratorSnapshot> context={orchestrator.snapshot.clone()}>
+            { for props.children.iter() }
+          </ContextProvider<OrchestratorSnapshot>>
+        </ContextProvider<OrchestratorService>>
+    }
+}
+```
+
 ## Component contracts (IO)
 
 Define a tiny contract per component before extracting it:

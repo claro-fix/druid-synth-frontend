@@ -10,6 +10,7 @@ Target file: `src/render_orchestrator.rs` (~783 LOC)
 
 ## Goals
 - Separate concerns into small modules while preserving the public API surface.
+- Introduce an `OrchestratorService` surfaced through `OrchestratorContext` and hooks for UI consumers.
 - Keep `RenderOrchestrator` behavior intact; maintain deterministic state machine tests.
 
 ## Non-goals
@@ -21,17 +22,20 @@ Target file: `src/render_orchestrator.rs` (~783 LOC)
   - `metrics.rs` — OrchestratorMetrics and helpers (average_latency).
   - `clock.rs` — Clock trait + RealClock impl.
   - `globals.rs` — install_core_for_metrics, global_metrics_snapshot, last object URL helpers.
-  - `orchestrator.rs` — RenderOrchestrator<C> (Yew integration layer).
+  - `service.rs` — OrchestratorService trait + struct exposing: `request(RenderTrigger)`, `set_debounce(Duration)`, `set_size(Size)`, `set_params(RenderParams)`, `cancel()`, `snapshot() -> Snapshot`.
+  - `orchestrator.rs` — RenderOrchestrator<C> (Yew integration layer) using the service.
 - Re-export in `src/render_orchestrator.rs` to keep `use crate::render_orchestrator::*;` working.
+- Provide `OrchestratorContext` + hooks: `use_render_orchestrator()`, `use_orchestrator_snapshot()` for UI.
 
 ## Acceptance criteria
 - Build/tests PASS; no new warnings where practical.
 - Unit tests for the core continue to pass; move them under `render_orchestrator/core.rs` if appropriate.
-- No public API changes required for callers.
+- No public API changes required for callers; UI components fetch the service via context instead of globals.
+- No remaining `thread_local!` orchestrator access in UI code paths after this task.
 
 ## References
 - RFC: `docs/YEW_COMPONENT_DESIGN.md`
 - Migration: `docs/YEW_MONOLITH_MIGRATION.md`
 
 ## Next steps (after approval)
-- Create branch; carve modules with re-exports; run targeted tests; ensure no behavior drift.
+- Create branch; carve modules with re-exports; wire `OrchestratorContext`; run targeted tests; ensure no behavior drift.
