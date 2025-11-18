@@ -163,3 +163,38 @@ Notes
 - Use session‑level deduped toasts for one‑time hints (when the task requires it).
 - Respect feature flags: e.g., persistence is a no‑op without `persist`.
 - Keep UI a11y consistent: role/status, aria‑live, aria‑atomic as specified by relevant tasks.
+
+Global Quality & Integrity (condensed)
+MANDATORY principles for any code added/changed:
+- Correctness: deterministic, validated inputs, no hidden side effects.
+- Resilience: no uncaught panics across public boundaries; graceful partial failure.
+- Security: safe handling of external/user data; avoid injection; minimal exposure.
+- Performance: avoid accidental O(N^2); document complexity; no premature micro‑opts.
+- Maintainability: clear separation of concerns; no magic numbers (use consts); minimal abstractions with rationale.
+- Testability: at least happy path + edge test for new logic; property/invariant test if algorithmic.
+- Observability: structured log/metric hook points (non‑noisy) — or note where to add later.
+- Accessibility/i18n: semantic roles, ARIA hints, externalized user‑visible strings (no hard‑coded UX text for reusable components).
+- Configurability: sensible defaults; overridable via feature flags or injected context.
+- Idempotency: repeated calls should not corrupt state (especially persistence ops).
+- Dependency discipline: prefer std; justify new crates (size, stability, license).
+
+Implementation checklist (quick)
+1. Define contract (inputs/outputs/errors).
+2. List edge cases: empty, large payload, feature off, retry scenario.
+3. Add tests first (happy + edge; property if needed).
+4. Implement smallest solution; keep deterministic ordering when exposing collections.
+5. Add inline docs for public items; update README/CHANGELOG if behavior is user‑visible.
+6. Re-run build + tests; iterate until green (see test‑until‑green loop above).
+
+Failure containment (async/concurrency)
+- Use explicit result/error enums; avoid generic anyhow in library core (fine in binaries/examples).
+- Prevent race conditions with scoped & minimal mutable state; prefer passing contexts.
+- On partial failure: surface which sub‑op failed; continue safe remainder when documented.
+
+Future improvements section (optional in outcome files): list non‑critical enhancements without TODO tags in code.
+
+Usage mini‑prompts (internal)
+- Refactor: "Refactor <module> per Global Quality & Integrity; keep API unless necessary; list changes; update tests."
+- Performance review: "Profile <module>; list hotspots + 2–3 targeted optimizations (trade‑offs)."
+- Security audit: "Audit <module>; Issue | Risk | Fix | Effort." (add only when security‑touching code changed)
+- Test expansion: "Expand tests for <fn>; matrix of boundaries + property + failure injection."
