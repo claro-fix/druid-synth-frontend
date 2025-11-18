@@ -1,6 +1,6 @@
 # Task 27 — SplitLayout decomposition (parent shell)
 
-Status: Proposed
+Status: in-progress
 Branch: 27-split-layout-decomposition
 Related: docs/YEW_COMPONENT_DESIGN.md (RFC), docs/YEW_MONOLITH_MIGRATION.md (guide), docs/UI_STYLE_GUIDE.md
 Target file: `src/components/split_layout.rs` (~1031 LOC)
@@ -48,5 +48,10 @@ Depends on: Task 31 — AppProvider & OrchestratorService (for context wiring)
 - Migration: `docs/YEW_MONOLITH_MIGRATION.md`
 - Style: `docs/UI_STYLE_GUIDE.md`
 
-## Next steps (after approval)
-- Create branch; extract hooks; add minimal unit tests for hook helpers; proceed phase by phase.
+## Next steps
+- Extract baseline hook (load/apply/save/restore) and wire into SplitLayout. [DONE]
+- Extract pane divider component for drag/keyboard resize and ARIA. [DONE]
+- Run cargo check/test; keep behavior unchanged.
+ - Run cargo check/test; keep behavior unchanged. [DONE]
+- Author outcome and merge when green.
+ - Author outcome and merge when green. [OUTCOME AUTHORED]

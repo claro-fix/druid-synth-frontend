@@ -16,6 +16,8 @@ pub mod history_strip;
 pub mod notification_boundary;
 pub mod pf_synth_params_panel;
 pub mod pip_nav;
+pub mod baseline_hook; // extracted baseline save/restore hook
+pub mod pane_divider; // reusable vertical separator with resize logic
 pub mod presets_panel;
 pub mod primary_canvas_row;
 pub mod region_anchor;

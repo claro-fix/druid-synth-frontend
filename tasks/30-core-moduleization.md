@@ -1,4 +1,4 @@
-# Task 30 — Core moduleization
+d# Task 30 — Core moduleization
 
 Status: Proposed
 Branch: 30-core-moduleization
