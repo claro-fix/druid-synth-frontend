@@ -5,10 +5,6 @@ use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
 use crate::virtualization::{window_indices, total_rows};
 
-// NOTE: A previous corrupted merge left an enum here expanding directly to HTML and stray range logic.
-// That structure prevented the file from compiling (macros cannot expand to enum variants).
-// Removed the bogus enum. Any range selection helper will be defined explicitly if needed.
-
 #[inline]
 fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
     let (a, b) = if anchor <= to { (anchor, to) } else { (to, anchor) };
