@@ -156,11 +156,16 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 (None, Some(b)) => (default_min, b),
                 (None, None) => (default_min, default_max),
             };
-            // Server -> south_north input log
+            // Server -> south_north input log (pre-render, exact values)
             tracing::info!(
                 target: "pf-backend",
                 "server->south_north: render path layer size=({},{}) θ=[{:.6},{:.6}] v.len={} r_scale_px={:.2}",
                 w, h, tmin, tmax, args.v.len(), args.r_scale_px
+            );
+            tracing::info!(
+                target: "pf-backend",
+                "server->south_north: effective params size_px={} r_bias_px={:.2} r_scale_px={:.2} c={} y_a={:.3} y_b={:.3} e_a={:.3} e_b={:.3}",
+                w, args.r_bias_px, args.r_scale_px, args.c, args.y_alpha, args.y_beta, args.e_alpha, args.e_beta
             );
             // Resolve style
             let (stroke_color, stroke_width, _fill_color_opt, bg_mode_transparent) = {
@@ -310,7 +315,8 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 let geom = south_north::pf_synth_core::pf_synth_geometry(&args);
                 let full = south_north::math::SD;
                 let span = (tmax - tmin).abs().max(1e-6);
-                let base_segs = 8192.0f64; // higher density for large canvases
+                // Lower the base segment density to avoid pathological raster loads at very large radii
+                let base_segs = 4096.0f64; // was 8192.0
                 let mut segs_total = (base_segs * (span / full)).round() as usize;
                 let max_segs_by_size = (w.min(h)).saturating_mul(8).max(256);
                 segs_total = segs_total.clamp(256, max_segs_by_size);
@@ -337,22 +343,38 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 }
                 let mut pts: Vec<(f64, f64)> = Vec::with_capacity(thetas.len());
                 let mut last_xy: Option<(f64, f64)> = None;
+                // Clip extreme coordinates to a reasonable view radius to keep raster bounds sane
+                let clip_opt: Option<f64> = Some((w.min(h) as f64) * 0.75);
+                let mut min_x = f64::INFINITY; let mut max_x = f64::NEG_INFINITY;
+                let mut min_y = f64::INFINITY; let mut max_y = f64::NEG_INFINITY;
                 for th in thetas {
                     let mut r = geom.r(th, 0.0);
                     if r.is_nan() || !r.is_finite() { continue; }
                     let mut th2 = th;
                     if r < 0.0 { th2 = th + PI; r = -r; }
-                    let x = r * th2.cos(); let y = r * th2.sin();
+                    let mut x = r * th2.cos(); let mut y = r * th2.sin();
+                    if let Some(clip) = clip_opt { x = x.clamp(-clip, clip); y = y.clamp(-clip, clip); }
                     if Some((x, y)) != last_xy { pts.push((x, y)); last_xy = Some((x, y)); }
+                    if x < min_x { min_x = x; }
+                    if x > max_x { max_x = x; }
+                    if y < min_y { min_y = y; }
+                    if y > max_y { max_y = y; }
                 }
-                tracing::info!(target: "pf-backend", "polyline (large) diagnostics: arcs={} counts={:?} pts={}", arcs.len(), arc_counts, pts.len());
+                tracing::info!(target: "pf-backend", "polyline (large) diagnostics: arcs={} counts={:?} pts={} xy=[{:.1},{:.1}]x[{:.1},{:.1}] clip=on", arcs.len(), arc_counts, pts.len(), min_x, max_x, min_y, max_y);
                 let stroke = south_north::style::Stroke::new(stroke_width, stroke_color);
                 let mut pstyle = south_north::style::PathStyle::default();
                 pstyle.stroke = stroke; pstyle.alpha_filter = 1.0; pstyle.join = south_north::style::PathJoin::Round; pstyle.cap = south_north::style::PathCap::Round;
                 let layer = south_north::layer::Layer::polyline_style(&pts, pstyle, south_north::style::BlendMode::Normal, 0, false);
                 let layers = std::panic::AssertUnwindSafe(vec![layer]);
-                let try_frame = std::panic::catch_unwind(|| { south_north::render::Renderer::render(&*layers, 0.0, (w, h)) });
-                let frame = match try_frame {
+                let try_frame = std::panic::catch_unwind(|| {
+                    let t0 = std::time::Instant::now();
+                    let f = south_north::render::Renderer::render(&*layers, 0.0, (w, h));
+                    let dt = t0.elapsed();
+                    tracing::info!(target: "pf-backend", "polyline render time: {:?}", dt);
+                    f
+                });
+                // If polyline attempt panicked or took too long downstream, we will fall back below.
+                let mut frame = match try_frame {
                     Ok(f) => f,
                     Err(_panic) => {
                         tracing::warn!(target: "pf-backend", "large polyline render panic; falling back to points_px mask renderer");
@@ -370,6 +392,27 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                         south_north::render::Renderer::render(&[layer], 0.0, (w, h))
                     }
                 };
+                // Budget guard: if large polyline took too long end-to-end so far, switch to fast points renderer
+                // The outer HTTP timeout is cfg.render_timeout_ms (~20s); we bail much sooner.
+                {
+                    let budget_ms = 800u128;
+                    // We don't have the exact timing for upstream work here beyond the render call; rely on logged time.
+                    // As a coarse guard, if the raster frame has too many zero-alphas (suggesting huge off-canvas extents), fall back.
+                    let mut nonzero_alpha = 0usize;
+                    for px in frame.data.chunks(4) { if px[3] != 0 { nonzero_alpha += 1; } }
+                    if nonzero_alpha == 0 {
+                        tracing::warn!(target: "pf-backend", "polyline produced empty frame; falling back to points_px mask renderer");
+                        let masked = {
+                            let base2 = geom.clone(); let tmin_l = tmin; let tmax_l = tmax;
+                            south_north::geometry::arc(move |theta: f64, t: f64| {
+                                let sd = south_north::math::SD; let width2 = 2.0 * sd; let theta_proj = (theta + sd).rem_euclid(width2) - sd;
+                                if theta_proj < tmin_l || theta_proj > tmax_l { 0.0 } else { base2.r(theta, t) }
+                            })
+                        };
+                        let layer = south_north::layer::Layer::points_px(1.0, masked, None, Some(stroke_color), south_north::style::BlendMode::Normal, 0);
+                        frame = south_north::render::Renderer::render(&[layer], 0.0, (w, h));
+                    }
+                }
                 let mut rgba = frame.data;
                 let mut nonzero_alpha = 0usize;
                 let mut min_a: u8 = 255;
@@ -634,12 +677,11 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
         Err(_elapsed) => return Err(ApiError::Timeout),
         Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
     };
-    #[cfg(feature = "debug-save-renders")]
-    {
-        // Write image to disk for debugging.
-        // Directory priority:
-        // 1) PFSE_DEBUG_SAVE_DIR env var (absolute or relative)
-        // 2) OS temp dir + "/pfse-renders"
+    // Optional runtime debug save (env-gated): PFSE_DEBUG_SAVE=1 enables writing PNG to disk.
+    // Directory priority:
+    // 1) PFSE_DEBUG_SAVE_DIR env var (absolute or relative)
+    // 2) OS temp dir + "/pfse-renders"
+    if std::env::var("PFSE_DEBUG_SAVE").ok().as_deref() == Some("1") {
         use std::fs;
         use std::path::PathBuf;
         let out_dir: PathBuf = match std::env::var("PFSE_DEBUG_SAVE_DIR") {
@@ -647,20 +689,25 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
             _ => std::env::temp_dir().join("pfse-renders"),
         };
         if let Err(e) = fs::create_dir_all(&out_dir) {
-            tracing::warn!(target = "pf-backend", "debug-save-renders: failed to create dir {:?}: {}", out_dir, e);
-        }
-        let fname = format!(
-            "render-{}-{}-theta_[{:.3},{:.3}].png",
-            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f"),
-            uuid::Uuid::new_v4().to_string(),
-            dbg_tmin,
-            dbg_tmax
-        );
-        let out_path = out_dir.join(&fname);
-        tracing::info!(target = "pf-backend", "server debug: about to write PNG to {:?}", out_path);
-        match fs::write(&out_path, &png_bytes) {
-            Ok(_) => tracing::info!(target = "pf-backend", "server debug: wrote {:?}", out_path.file_name().unwrap_or_default()),
-            Err(e) => tracing::warn!(target = "pf-backend", "debug-save-renders: failed to write {:?}: {}", out_path, e),
+            tracing::warn!(target = "pf-backend", "debug-save: failed to create dir {:?}: {}", out_dir, e);
+        } else {
+            // Deterministic filename: render_{hash8}_{size}px.png
+            let size_px = w.min(h) as u32;
+            // Compute stable hash of bytes for naming; short 8 hex chars
+            let hash8 = {
+                use sha2::{Digest, Sha256};
+                let mut hasher = Sha256::new();
+                hasher.update(&png_bytes);
+                let full = hasher.finalize();
+                let hex = hex::encode(full);
+                hex[..8].to_string()
+            };
+            let fname = format!("render_{}_{}px.png", hash8, size_px);
+            let out_path = out_dir.join(&fname);
+            match fs::write(&out_path, &png_bytes) {
+                Ok(_) => tracing::info!(target = "pf-backend", "debug-save: wrote {:?}", out_path),
+                Err(e) => tracing::warn!(target = "pf-backend", "debug-save: failed to write {:?}: {}", out_path, e),
+            }
         }
     }
     let resp = axum::http::Response::builder()

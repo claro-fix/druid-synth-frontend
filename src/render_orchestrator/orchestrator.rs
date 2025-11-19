@@ -1,5 +1,5 @@
 use yew::{UseStateHandle, Callback};
-use web_sys::{Blob, Url, HtmlImageElement};
+use web_sys::{Blob, Url, HtmlImageElement, BlobPropertyBag};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
 use pf_synth_shared::PfSynthPreset;
@@ -50,7 +50,10 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     pub fn set_debounce_ms(&mut self, debounce_ms: u32) { let mut core = self.core.borrow_mut(); core.debounce_ms = debounce_ms; let now = self.clock.now_ms(); core.recompute_max_wait(now); }
     pub fn request(&mut self, trigger: RenderTrigger) {
         let policy = crate::persistence::get_render_trigger_policy(); if !should_trigger(&policy, &trigger) { return; }
-        let preset_val = (*self.preset).clone(); let size_val = (*self.size).clone(); let include_label_val = *self.include_label; let domain_mode_val = (*self.domain_mode_state).clone(); let r_bias_val = *self.r_bias_px; let r_scale_val = *self.r_scale_px; let acts = (*self.activations).clone(); let muted = (*self.muted).clone(); let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect(); let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
+    let preset_val = (*self.preset).clone(); let size_val = (*self.size).clone(); let include_label_val = *self.include_label; let domain_mode_val = (*self.domain_mode_state).clone();
+    // Use canonical fixed bias from state (initialized via constant R_BIAS_PX).
+    let r_bias_val = *self.r_bias_px; let r_scale_val = *self.r_scale_px;
+    let acts = (*self.activations).clone(); let muted = (*self.muted).clone(); let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect(); let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, r_bias_val, r_scale_val) { Ok(h) => h, Err(e) => { self.error.set(Some(format!("hash error: {}", e))); return; } };
         let now = self.clock.now_ms(); let is_explicit = matches!(trigger, RenderTrigger::ExplicitUserRequest);
         if is_explicit {
@@ -67,8 +70,23 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     fn execute(&mut self) {
         let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() { Some(t) => t, None => return, };
         let trigger = trig.map(|t| format!("{:?}", t)); self.loading.set(true); self.error.set(None);
-        let preset_val = (*self.preset).clone(); let size_val = (*self.size).clone(); let include_label_val = *self.include_label; let domain_mode_val = (*self.domain_mode_state).clone(); let acts = (*self.activations).clone(); let muted = (*self.muted).clone(); let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect(); let r_bias_val = *self.r_bias_px; let r_scale_val = *self.r_scale_px; let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val); let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
+    let preset_val = (*self.preset).clone(); let size_val = (*self.size).clone(); let include_label_val = *self.include_label; let domain_mode_val = (*self.domain_mode_state).clone(); let acts = (*self.activations).clone(); let muted = (*self.muted).clone(); let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
+    // Canonical fixed bias from state.
+    let r_bias_val = *self.r_bias_px; let r_scale_val = *self.r_scale_px; let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val); let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
         if let Some(cb) = self.on_execute.as_ref() { let args = crate::RenderArgs { req_id, hash: hash.clone(), size_px: size_val.pixels(), scale_px: r_scale_val as u32, evol_alpha: preset_val.evolution.alpha, evol_beta: preset_val.evolution.beta, yarn_alpha: preset_val.yarn.alpha, yarn_beta: preset_val.yarn.beta, include_label: include_label_val, policy_code: crate::persistence::get_render_trigger_policy().code().to_string(), }; cb.emit(args); }
+        // Debug: emit the effective size/scale and theta window before dispatching
+        let nz_count = effective_acts.iter().filter(|&&x| x != 0.0).count();
+        crate::log(&format!(
+            "orchestrator: execute request size_px={} r_scale_px={:.2} theta=[{:.6},{:.6}] nz={}",
+            size_val.pixels(), r_scale_val, theta_min, theta_max, nz_count
+        ));
+        if crate::core::DEBUG_R_STATS {
+            let stats = crate::core::compute_r_stats(r_bias_val, r_scale_val, theta_min, theta_max);
+            crate::log(&format!(
+                "r-stats samples={} r_min={:.3} r_max={:.3} any_negative={}",
+                stats.sample_count, stats.r_min, stats.r_max, stats.any_negative
+            ));
+        }
         let cache = self.cache.clone(); let object_url = self.object_url.clone(); let loading = self.loading.clone(); let error = self.error.clone(); let img_decoding = self.img_decoding.clone(); let last_completed_id = self.last_completed_id.clone(); let core_rc = self.core.clone(); let started_ms = self.clock.now_ms();
         wasm_bindgen_futures::spawn_local(async move {
             let req_hash = hash.clone(); let key = (req_hash.clone(), size_val.pixels(), include_label_val);
@@ -85,7 +103,14 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32; let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
                     core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency)); { let mut core = core_rc.borrow_mut(); core.metrics.last_error_message = None; }
                     if stale { loading.set(false); return; }
-                    let array = Uint8Array::from(bytes.as_slice()); let blob_parts = Array::new(); blob_parts.push(&array); let blob = Blob::new_with_u8_array_sequence(&blob_parts).unwrap(); let url = Url::create_object_url_with_blob(&blob).unwrap();
+                    let array = Uint8Array::from(bytes.as_slice());
+                    let blob_parts = Array::new();
+                    blob_parts.push(&array);
+                    // Ensure the Blob has the correct MIME type for reliable decode/display.
+                    let mut opts = BlobPropertyBag::new();
+                    opts.set_type("image/png");
+                    let blob = Blob::new_with_u8_array_sequence_and_options(&blob_parts, &opts).unwrap();
+                    let url = Url::create_object_url_with_blob(&blob).unwrap();
                     cache.borrow_mut().put(key, url.clone()); super::globals::set_global_last_object_url(Some(url.clone())); img_decoding.set(true);
                     let object_url2 = object_url.clone(); let img_decoding2 = img_decoding.clone(); let url_for_async = url.clone();
                     wasm_bindgen_futures::spawn_local(async move { let image = HtmlImageElement::new().unwrap(); image.set_src(&url_for_async); let _ = JsFuture::from(image.decode()).await; object_url2.set(Some(url_for_async.clone())); super::globals::set_global_last_object_url(Some(url_for_async)); img_decoding2.set(false); });

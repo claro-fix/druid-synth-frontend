@@ -106,7 +106,7 @@ async fn main() -> anyhow::Result<()> {
                 "e_alpha": 1.0,
                 "e_beta": 1.0,
                 "r_bias_px": 1.0,
-                "r_scale_px": 100.0
+                "r_scale_px": 600.0
             },
             "style": {"stroke_width": 4.0},
             "size_px": size_px,
@@ -148,6 +148,12 @@ async fn main() -> anyhow::Result<()> {
     let (_w_full, _h_full, rgba_full) = decode_png_rgba(&png_full);
     let nz_full = count_alpha_nz(&rgba_full);
     std::fs::write(out_dir.join("theta_neg_to_pos_full_half_sd.png"), &png_full)?;
+
+    let (status_full, png_full) = post(&app, mk_body(-sd, sd)).await?;
+    assert_eq!(status_full, axum::http::StatusCode::OK);
+    let (_w_full, _h_full, rgba_full) = decode_png_rgba(&png_full);
+    let nz_full = count_alpha_nz(&rgba_full);
+    std::fs::write(out_dir.join("theta_neg_to_pos_full_sd.png"), &png_full)?;
 
     println!("Sizes: neg=({w_neg}x{h_neg}), nz_neg={nz_neg}, nz_pos={nz_pos}, nz_full={nz_full}");
     println!("Coverage invariants: full>=max(neg,pos)={} and full<=neg+pos <= {}", nz_neg.max(nz_pos), nz_neg + nz_pos);

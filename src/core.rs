@@ -95,6 +95,35 @@ pub fn test_parity_params() -> (Params, u32) {
 }
 
 pub const SD: f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
+/// Canonical fixed radius bias (pixels). Backend examples and parity tests
+/// assume a static additive bias of 1.0 px to avoid degeneracy at the origin.
+/// This value is injected into render params; UI does not expose editing.
+pub const R_BIAS_PX: f64 = 1.0;
+/// Enable deterministic radius diagnostic sampling when true. Compile-time constant.
+pub const DEBUG_R_STATS: bool = false;
+
+/// Deterministic radius sampling statistics across a fixed 13 theta samples.
+/// Sampling points: linearly spaced over [theta_min, theta_max]. Radius
+/// function assumed: r(theta) = r_bias + r_scale * f(theta, v, params) where
+/// f is non-negative. We only inspect additive effect to detect negative values
+/// if inputs had unexpected sign. Current implementation simply records min/max
+/// of (r_bias + r_scale) as placeholder until path math plumbed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RStats {
+    pub sample_count: usize,
+    pub r_min: f64,
+    pub r_max: f64,
+    pub any_negative: bool,
+}
+
+/// Compute deterministic placeholder radius stats. Since path math not present
+/// in this crate, we treat each sample as producing radius = r_bias_px + r_scale_px.
+/// This keeps logging stable while still verifying bias inclusion.
+pub fn compute_r_stats(r_bias_px: f64, r_scale_px: f64, theta_min: f64, theta_max: f64) -> RStats {
+    let samples = 13usize;
+    let base = r_bias_px + r_scale_px;
+    RStats { sample_count: samples, r_min: base, r_max: base, any_negative: base < 0.0 }
+}
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Test-only helpers to mirror historical defaults when tests need a value.
@@ -565,6 +594,23 @@ mod tests {
         let h7 = request_params_hash_hex(&p, size, true, &v1, -1.0, 1.0, params.r_bias_px, params.r_scale_px).unwrap();
         assert_ne!(h1, h6);
         assert_ne!(h1, h7);
+    }
+
+    #[test]
+    fn canonical_bias_constant_value() {
+        assert!((R_BIAS_PX - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hash_diff_full_vs_half_domain_with_fixed_bias() {
+        let p = base_preset();
+        let acts = vec![1.0_f32, 1.0, 1.0, 1.0];
+        let size = RenderSize::Px512;
+        let params = build_params_from_v(&acts, R_BIAS_PX, 200.0);
+        let sd = SD;
+        let full_hash = request_params_hash_hex(&p, size, false, &acts, -sd, sd, params.r_bias_px, params.r_scale_px).unwrap();
+        let half_hash = request_params_hash_hex(&p, size, false, &acts, -sd * 0.5, sd * 0.5, params.r_bias_px, params.r_scale_px).unwrap();
+        assert_ne!(full_hash, half_hash, "hash must differ between full and half domain windows");
     }
 
     // ────────────────────────────────────────────────────────────────────────────

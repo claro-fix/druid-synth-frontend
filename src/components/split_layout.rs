@@ -41,13 +41,17 @@ pub fn split_layout() -> Html {
     // Render parameters and orchestrator wiring
     let include_label = use_state(|| true);
     let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
-    // Keep activations, edit mirror, and muted vectors the same length.
-    // Start with a compact default (8). Bump all three together when changing resolution.
-    let activations = use_state(|| vec![0.0_f32; 8]);
-    let muted = use_state(|| vec![false; 8]);
+    // Orchestrator service (must be declared before we derive activation/muted hooks from it)
+    let orchestrator_service = crate::render_orchestrator::use_render_orchestrator();
+    // Source of truth for activations/muted now comes from OrchestratorService (AppProvider).
+    // Hooks must be top-level; declare fallback then replace if service provides handles.
+    let fallback_activations = use_state(|| vec![0.0_f32; 8]);
+    let fallback_muted = use_state(|| vec![false; 8]);
+    let activations = if let Some(svc) = orchestrator_service.as_ref() { svc.activations_handle().unwrap_or(fallback_activations) } else { fallback_activations };
+    let muted = if let Some(svc) = orchestrator_service.as_ref() { svc.muted_handle().unwrap_or(fallback_muted) } else { fallback_muted };
     let activations_edit = {
-        let n = (*activations).len();
-        use_state(|| vec!["0.000".to_string(); n])
+        let acts = (*activations).clone();
+        use_state(|| acts.iter().map(|v| format!("{:.3}", v)).collect::<Vec<String>>())
     };
     // Token to reset ActivationsGrid undo/redo and per-cell histories when baseline restores
     let acts_reset_token = use_state(|| 0_u64);
@@ -57,6 +61,29 @@ pub fn split_layout() -> Html {
         let len = (*activations).len() as u32;
         use_state(|| len)
     };
+    // Keep grid_resolution and activations_edit vector length in sync with activations length changes.
+    {
+        let activations = activations.clone();
+        let activations_edit = activations_edit.clone();
+        let grid_resolution = grid_resolution.clone();
+        let acts_reset_token = acts_reset_token.clone();
+        use_effect_with((*activations).len(), move |len: &usize| {
+            let len_u = *len as u32;
+            if *grid_resolution != len_u {
+                grid_resolution.set(len_u);
+            }
+            if (*activations_edit).len() != *len {
+                let mut new_edit = Vec::with_capacity(*len);
+                for v in (*activations).iter() {
+                    new_edit.push(format!("{:.3}", v));
+                }
+                activations_edit.set(new_edit);
+                acts_reset_token.set((*acts_reset_token).wrapping_add(1));
+            }
+            || ()
+        });
+    }
+    // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
     let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
@@ -73,13 +100,6 @@ pub fn split_layout() -> Html {
         s if s <= 2800 => crate::core::RenderSize::Px2800,
         _ => crate::core::RenderSize::Px5600,
     });
-    // Image/cache/state for orchestrator
-    let cache = std::rc::Rc::new(std::cell::RefCell::new(crate::LruCache::new(64)));
-    let object_url = use_state(|| None::<String>);
-    let loading = use_state(|| false);
-    let error = use_state(|| None::<String>);
-    let img_decoding = use_state(|| false);
-    let last_completed_id = std::rc::Rc::new(std::cell::RefCell::new(0_u64));
     // Render args log (postbox): newest first, capped at 20
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     let c_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::PARAM_C, 1).clamp(1, 12));
@@ -140,52 +160,12 @@ pub fn split_layout() -> Html {
             render_args_log.set(v);
         })
     };
-    // Construct orchestrator once and keep Rc in a refcell for callbacks
-    crate::log("SplitLayout: before orchestrator new_rc");
-    let orchestrator_rc = {
-        let preset = preset.clone();
-        let render_size = render_size.clone();
-        let domain_mode = domain_mode.clone();
-        let include_label = include_label.clone();
-        let r_bias_px = r_bias_px.clone();
-        let r_scale_px = r_scale_px.clone();
-        let cache = cache.clone();
-        let object_url = object_url.clone();
-        let loading = loading.clone();
-        let error = error.clone();
-        let img_decoding = img_decoding.clone();
-        let activations = activations.clone();
-        let muted = muted.clone();
-        let last_completed_id = last_completed_id.clone();
-        use_mut_ref(move || {
-            crate::log("SplitLayout: constructing orchestrator");
-            Some(crate::render_orchestrator::RenderOrchestrator::new_rc(
-                crate::render_orchestrator::RealClock,
-                250, // debounce
-                800, // initial max-wait; will recompute
-                preset,
-                render_size,
-                domain_mode,
-                include_label,
-                r_bias_px,
-                r_scale_px,
-                cache,
-                object_url,
-                loading,
-                error,
-                img_decoding,
-                activations,
-                muted,
-                last_completed_id,
-                Some(on_execute.clone()),
-            ))
-        })
-    };
-    crate::log("SplitLayout: after orchestrator new_rc");
-    // Keep r_scale_px in sync when scale preset changes
+    // orchestrator_service already declared above; reuse here for clarity in subsequent sections.
+    // Keep r_scale_px and orchestrator size in sync when scale preset changes
     {
         let r_scale_px = r_scale_px.clone();
         let render_size = render_size.clone();
+        let orchestrator_service = orchestrator_service.clone();
         let deps = *scale_px_state;
         use_effect_with(deps, move |s: &u32| {
             let s_f = *s as f64;
@@ -208,17 +188,49 @@ pub fn split_layout() -> Html {
             if *render_size != rs {
                 render_size.set(rs);
             }
+            // Propagate to orchestrator service so backend sees the expected values
+            if let Some(svc) = orchestrator_service.as_ref() {
+                svc.set_radius_params(0.0, s_f);
+                svc.set_size(rs);
+            }
             || ()
         });
     }
     let render_trigger = {
-        let orchestrator_rc = orchestrator_rc.clone();
+        let orchestrator_service = orchestrator_service.clone();
         Callback::from(move |t: crate::render_orchestrator::RenderTrigger| {
-            if let Some(rc) = orchestrator_rc.borrow().as_ref() {
-                rc.borrow_mut().request(t);
+            if let Some(svc) = orchestrator_service.as_ref() {
+                svc.request(t);
             }
         })
     };
+    // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.
+    {
+        let activations = activations.clone();
+        let page = page.clone();
+        let render_trigger_cb = render_trigger.clone();
+        let prev_hash = use_mut_ref(|| 0_u64);
+        use_effect_with((*activations).clone(), move |acts: &Vec<f32>| {
+            use std::hash::{Hash, Hasher};
+            struct F32Bits<'a>(&'a [f32]);
+            impl<'a> Hash for F32Bits<'a> {
+                fn hash<H: Hasher>(&self, state: &mut H) {
+                    for v in self.0 {
+                        state.write_u32(v.to_bits());
+                    }
+                }
+            }
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            F32Bits(acts.as_slice()).hash(&mut hasher);
+            let h = hasher.finish();
+            if h != *prev_hash.borrow() && matches!(*page, PageKind::Easel) {
+                *prev_hash.borrow_mut() = h;
+                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            }
+            || ()
+        });
+    }
+    // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
     // Restore baseline: apply saved snapshot (if any), bump activations reset token,
     // and trigger a settings-changed render; announce via toast.
     let on_reset_baseline = {
@@ -262,9 +274,12 @@ pub fn split_layout() -> Html {
         let page = page.clone();
         Callback::from(move |kind: PageKind| page.set(kind))
     };
-    // Stable no-op on_change callback for ActivationsGrid to avoid prop churn
+    // Grid change callback triggers a settings-changed render (debounced by orchestrator)
     let on_grid_change = {
-        use_callback((), |_: (), _| ())
+        let render_trigger = render_trigger.clone();
+        use_callback((), move |_: (), _| {
+            render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+        })
     };
     crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
@@ -281,7 +296,15 @@ pub fn split_layout() -> Html {
         PageKind::Easel => { crate::log("SplitLayout: building Easel left_content"); html! {
             <div data-testid="panel-easel" class="stack-col">
                 <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    // Parameters panel placeholder (new UI wiring to land separately)
+                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel
+                        preset={preset.clone()}
+                        render_trigger={render_trigger.clone()}
+                        scale_px={scale_px_state.clone()}
+                        c_value={c_state.clone()}
+                        on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
+                        on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
+                        baseline_present={baseline_snapshot.is_some()}
+                    />
                     // Mount Activations Grid below parameters to enable a11y + virtualization editing.
                     <div class="mt-2" aria-label="Activations editor">
                         <crate::components::activations_grid::ActivationsGrid
@@ -293,24 +316,59 @@ pub fn split_layout() -> Html {
                             reset_token={Some(*acts_reset_token)}
                         />
                     </div>
-                // <crate::components::pf_synth_params_panel::PfSynthParamsPanel
-                //         preset={preset.clone()}
-                //         render_trigger={render_trigger.clone()}
-                //         scale_px={scale_px_state.clone()}
-                //         c_value={c_state.clone()}
-                //         on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
-                //         on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
-                //         baseline_present={baseline_snapshot.is_some()}
-                //     />
                 </div>
                 <div class="panel" role="region" aria-label="Render Controls">
                     <crate::components::render_controls::RenderControls
-                        loading={*loading}
-                        last_object_url={(*object_url).clone()}
+                        loading={orchestrator_service.as_ref().map(|s| s.snapshot().loading).unwrap_or(false)}
+                        last_object_url={orchestrator_service.as_ref().and_then(|s| s.snapshot().object_url.clone())}
                         trigger={render_trigger.clone()}
                         args_log={(*render_args_log).clone()}
                         size_px={*scale_px_state}
                     />
+                    <div class="mt-2">
+                        <button class="btn" onclick={{
+                            let orchestrator_service = orchestrator_service.clone();
+                            let preset = preset.clone();
+                            let r_scale_px = r_scale_px.clone();
+                            let size_px = *scale_px_state;
+                            Callback::from(move |_| {
+                                if let Some(_svc) = orchestrator_service.as_ref() {
+                                    // Build base params from current UI state
+                                    let p = (*preset).clone();
+                                    let acts = vec![0.0_f32, 1.0, 1.0];
+                                    let params = crate::core::build_params_from_v(&acts, 1.0, *r_scale_px);
+                                    let sd = std::f64::consts::PI.powi(3) * 2.0;
+                                    let windows = [(-sd*0.5, 0.0), (0.0, sd*0.5), (-sd*0.5, sd*0.5)];
+                                    wasm_bindgen_futures::spawn_local(async move {
+                                        for (tmin, tmax) in windows {
+                                            let mut payload = crate::core::render_request_params_payload(&params, size_px);
+                                            if let Some(obj) = payload.as_object_mut() { obj.insert("theta_min".into(), serde_json::json!(tmin)); obj.insert("theta_max".into(), serde_json::json!(tmax)); }
+                                            match crate::api::render_png_params(payload).await {
+                                                Ok(bytes) => {
+                                                    let array = js_sys::Uint8Array::from(bytes.as_slice());
+                                                    let parts = js_sys::Array::new();
+                                                    parts.push(&array);
+                                                    let mut opts = web_sys::BlobPropertyBag::new(); opts.set_type("image/png");
+                                                    if let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &opts) {
+                                                        if let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) {
+                                                            crate::render_orchestrator::set_global_last_object_url(Some(url.clone()));
+                                                            crate::history_ring::push_snapshot("demo_halves", &url);
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    crate::log(&format!("demo_halves: request error: {}", e));
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    });
+                                }
+                            })
+                        }}>
+                            {"Demo: Render Halves (−SD/2..0, 0..SD/2, both)"}
+                        </button>
+                    </div>
                 </div>
                 <div class="panel" role="region" aria-label="Settings">
                     <crate::components::settings_panel::SettingsPanel />
@@ -359,6 +417,28 @@ pub fn split_layout() -> Html {
     // ring_visible is newest→older; current is first, previous is second
     let current_snapshot = ring_visible.first().cloned();
     let previous_snapshot = if ring_visible.len() >= 2 { ring_visible.get(1).cloned() } else { None };
+
+    // One-shot success toast when a new render snapshot becomes current
+    {
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        let current_id = current_snapshot.as_ref().map(|e| e.id).unwrap_or(0);
+        let last_announced = use_mut_ref(|| 0_u64);
+        use_effect_with(current_id, move |id: &u64| {
+            if *id != 0 && *id != *last_announced.borrow() {
+                *last_announced.borrow_mut() = *id;
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Render complete".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Success),
+                        duration_ms: None,
+                    });
+                }
+            }
+            || ()
+        });
+    }
 
     // Selection-aware preview: when a thumbnail is selected, preview that entry as current
     // and show its immediate older neighbor as previous (if any).

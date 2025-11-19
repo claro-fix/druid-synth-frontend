@@ -83,7 +83,7 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                 <option value="">{"Preset"}</option>
                 { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px==*props.scale_px}>{ format!("{} px", px) }</option> }) }
             </select>
-            <span id="scale-help" class="text-subtle">{ format!("{}..{} px; Bias fixed at 0 px", MIN_SCALE, MAX_SCALE) }</span>
+            <span id="scale-help" class="text-subtle">{ format!("{}..{} px; Bias fixed at 1 px", MIN_SCALE, MAX_SCALE) }</span>
         </div>
     }
 }

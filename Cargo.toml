@@ -35,7 +35,7 @@ web-sys = { version = "0.3", features = [
 	"KeyboardEvent", "KeyboardEventInit", "WheelEvent", "WheelEventInit", "MouseEvent",
 	"DomTokenList",
 	"CssStyleDeclaration", "Storage", "DomRect",
-	"Url", "Blob", "File", "FileList",
+	"Url", "Blob", "BlobPropertyBag", "File", "FileList",
 	# Audio
 	"AudioContext", "OscillatorNode", "GainNode", "AudioNode", "AudioParam", "AudioDestinationNode", "BaseAudioContext", "PeriodicWave", "PeriodicWaveOptions",
 	# Speech synthesis (a11y)

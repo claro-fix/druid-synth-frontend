@@ -24,17 +24,33 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             expected_l_len: 8,
             version: 1,
         });
-        let size = use_state(|| crate::core::RenderSize::Px512);
-        let domain_mode_state = use_state(|| crate::core::DomainMode::HalfSdFull);
+        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+        let size = use_state(|| {
+            if persisted_scale <= 512 { crate::core::RenderSize::Px512 }
+            else if persisted_scale <= 700 { crate::core::RenderSize::Px700 }
+            else if persisted_scale <= 1400 { crate::core::RenderSize::Px1400 }
+            else if persisted_scale <= 2100 { crate::core::RenderSize::Px2100 }
+            else if persisted_scale <= 2800 { crate::core::RenderSize::Px2800 }
+            else { crate::core::RenderSize::Px5600 }
+        });
+    // Default to full domain [-SD, SD] per canonical backend examples.
+    let domain_mode_state = use_state(|| crate::core::DomainMode::FullSdFull);
         let include_label = use_state(|| true);
-        let r_bias_px = use_state(|| 0.0);
-        let r_scale_px = use_state(|| 128.0);
+        // Initialize radius bias from canonical constant (avoid origin degeneracy).
+        let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
+        // Seed a few activation values to produce visible geometry on first render.
+        let r_scale_px = use_state(|| persisted_scale as f64);
         let cache = Rc::new(RefCell::new(crate::LruCache::new(64)));
         let object_url = use_state(|| None::<String>);
         let loading = use_state(|| false);
         let error = use_state(|| None::<String>);
         let img_decoding = use_state(|| false);
-        let activations = use_state(|| vec![0.0f32; 64]);
+        let activations = use_state(|| {
+            let mut v = vec![0.0f32; 64];
+            // Deterministic seeding (first 4 non-zero) purely for initial visibility; user may edit.
+            v[0] = 0.0; v[1] = 1.0; v[2] = 0.0; v[3] = 1.0;
+            v
+        });
         let muted = use_state(|| vec![false; 64]);
         let last_completed_id = Rc::new(RefCell::new(0u64));
         let orchestrator_rc = RenderOrchestrator::new_rc(

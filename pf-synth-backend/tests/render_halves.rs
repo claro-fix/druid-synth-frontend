@@ -93,5 +93,13 @@ async fn render_negative_and_positive_halves_are_drawn() {
     let full_path = out_dir.join("theta_neg_to_pos_full_half_sd.png");
     std::fs::write(&full_path, &bytes_full).unwrap();
     assert!(bytes_full.len() > 512, "full range PNG too small");
-    // We intentionally skip decoding & alpha counts here; example handles deeper inspection.
+    
+
+    // Full range (within half SD)
+    let resp_full = do_post(&app, mk_body(-sd, sd )).await;
+    assert_eq!(resp_full.status(), 200);
+    let bytes_full = resp_full.into_body().collect().await.unwrap().to_bytes();
+    let full_path = out_dir.join("theta_neg_to_pos_full_sd.png");
+    std::fs::write(&full_path, &bytes_full).unwrap();
+    assert!(bytes_full.len() > 512, "full range PNG too small");
 }

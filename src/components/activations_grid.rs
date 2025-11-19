@@ -787,10 +787,12 @@ pub fn activations_grid(props: &Props) -> Html {
             })
         };
         let on_input_change = {
-            let edit_state = edit_state.clone(); let cell_index = i;
+            let edit_state = edit_state.clone(); let cell_index = i; let refresh = refresh.clone();
             Callback::from(move |e: InputEvent| {
                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
                 let mut s = (*edit_state).clone(); s[cell_index] = input.value(); edit_state.set(s);
+                // Inform host that input changed (can debounce downstream)
+                refresh.emit(());
             })
         };
         let on_input_blur = {

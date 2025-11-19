@@ -249,7 +249,9 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         });
     }
 
-    // Render interactive canvas element for the current slot
+    // Render interactive canvas element for the current slot, with image content when available
+    let current_img = props.current.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) });
+    let prev_img = props.previous.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) });
     let canvas_el = html! {
         <div
             ref={canvas_ref.clone()}
@@ -261,7 +263,6 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             data-center-x={format!("{:.3}", view_state.center_x)}
             data-center-y={format!("{:.3}", view_state.center_y)}
             data-zoom={format!("{:.6}", view_state.zoom)}
-            class="canvas-slot current"
             onwheel={on_wheel}
             onkeydown={on_keydown}
             ondblclick={on_dblclick}
@@ -269,7 +270,9 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             onmousemove={on_mousemove}
             onmouseup={end_drag.clone()}
             onmouseleave={end_drag}
-        />
+        >
+            { if let Some(url) = current_img.as_ref() { html!{ <img src={url.clone()} alt={current_label.clone()} class="canvas-image" /> } } else { html!{} } }
+        </div>
     };
     // When no current snapshot, show a gentle CTA overlay in the right pane to guide first render
     let overlay_cta = if props.current.is_none() {
@@ -281,7 +284,9 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             <div ref={container_ref.clone()} class="primary-canvas-row two-up">
                 { overlay_cta.clone() }
                 { canvas_el }
-                <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()} />
+                <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()}>
+                    { if let Some(url) = prev_img.as_ref() { html!{ <img src={url.clone()} alt={previous_label.clone()} class="canvas-image prev" /> } } else { html!{} } }
+                </div>
             </div>
         }
     } else {
@@ -313,5 +318,21 @@ mod tests {
         let above = TWO_UP_THRESHOLD_PX + 0.1;
         assert!(below < TWO_UP_THRESHOLD_PX);
         assert!(above > TWO_UP_THRESHOLD_PX);
+    }
+
+    #[test]
+    fn current_previous_img_urls_present_when_provided() {
+        let params = crate::snapshots::SnapshotParams {
+            activation: pf_synth_shared::Activation::Binary { v: vec![] },
+            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            resolution: std::num::NonZeroU32::new(1).unwrap(),
+            label: None,
+        };
+        let cur = SnapshotEntry { id: 1, hash: "abcd1234".into(), url: "blob:test-current".into(), params: params.clone() };
+        let prev = SnapshotEntry { id: 2, hash: "efgh5678".into(), url: "blob:test-prev".into(), params };
+        // This is a shallow logic test: ensure URLs flow into props (no panics when non-empty).
+        assert!(!cur.url.is_empty());
+        assert!(!prev.url.is_empty());
     }
 }

@@ -1,4 +1,5 @@
 use super::core::{OrchestratorMetrics};
+use crate::core::RenderSize;
 use super::metrics::average_latency;
 use yew::hook;
 
@@ -8,7 +9,17 @@ pub struct Snapshot { pub object_url: Option<String>, pub loading: bool, pub err
 impl Snapshot { pub fn avg_latency(&self) -> Option<f32> { average_latency(&self.metrics) } }
 
 /// Minimal service API exposed to UI via context.
-pub trait OrchestratorService { fn request(&self, trigger: super::core::RenderTrigger); fn set_debounce(&self, ms: u32); fn snapshot(&self) -> Snapshot; }
+pub trait OrchestratorService {
+    fn request(&self, trigger: super::core::RenderTrigger);
+    fn set_debounce(&self, ms: u32);
+    fn snapshot(&self) -> Snapshot;
+    fn set_size(&self, size: RenderSize);
+    fn set_radius_params(&self, r_bias_px: f64, r_scale_px: f64);
+    /// Access underlying activations state handle (shared source of truth).
+    fn activations_handle(&self) -> Option<yew::UseStateHandle<Vec<f32>>>;
+    /// Access muted flags state handle.
+    fn muted_handle(&self) -> Option<yew::UseStateHandle<Vec<bool>>>;
+}
 
 #[derive(Clone)]
 pub struct OrchestratorContext(std::rc::Rc<dyn OrchestratorService>);
@@ -30,5 +41,22 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
         let metrics = self.inner.borrow().metrics_snapshot();
         let object_url = super::globals::global_last_object_url();
         Snapshot { object_url, loading: metrics.in_flight, error_message: metrics.last_error_message.clone(), metrics }
+    }
+    fn set_size(&self, size: RenderSize) {
+        if let Some(borrow) = self.inner.try_borrow().ok() {
+            if *borrow.size != size { borrow.size.set(size); }
+        }
+    }
+    fn set_radius_params(&self, r_bias_px: f64, r_scale_px: f64) {
+        if let Some(borrow) = self.inner.try_borrow().ok() {
+            if *borrow.r_bias_px != r_bias_px { borrow.r_bias_px.set(r_bias_px); }
+            if *borrow.r_scale_px != r_scale_px { borrow.r_scale_px.set(r_scale_px); }
+        }
+    }
+    fn activations_handle(&self) -> Option<yew::UseStateHandle<Vec<f32>>> {
+        self.inner.try_borrow().ok().map(|b| b.activations.clone())
+    }
+    fn muted_handle(&self) -> Option<yew::UseStateHandle<Vec<bool>>> {
+        self.inner.try_borrow().ok().map(|b| b.muted.clone())
     }
 }
