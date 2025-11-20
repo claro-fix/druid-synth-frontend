@@ -30,3 +30,8 @@ pub mod status_announcer;
 pub mod test_cues_panel;
 pub mod thumbnail;
 pub mod toast;
+pub mod label_editor;
+pub mod size_selector;
+pub mod interactive_panel;
+pub mod config_panel;
+pub mod export_panel;

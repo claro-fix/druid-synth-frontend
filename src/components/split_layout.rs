@@ -105,6 +105,8 @@ pub fn split_layout() -> Html {
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     let c_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::PARAM_C, 1).clamp(1, 12));
     let baseline_snapshot = use_state(|| None::<crate::snapshots::baseline::BaselineSnapshot>);
+    // Shared label handle for panels
+    let label_handle = use_state(|| preset.label.clone());
     {
         let baseline_snapshot = baseline_snapshot.clone();
         let preset = preset.clone();
@@ -282,103 +284,150 @@ pub fn split_layout() -> Html {
             render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
+    // Download callbacks (mouse and unit) for reuse
+    let toast_api = use_context::<crate::components::toast::ToastApi>();
+    let svc_for_download = crate::render_orchestrator::use_render_orchestrator();
+    let on_download_mouse: Callback<web_sys::MouseEvent> = {
+        let preset = preset.clone();
+        let toast_api = toast_api.clone();
+        let svc_for_download = svc_for_download.clone();
+        Callback::from(move |_evt: web_sys::MouseEvent| {
+            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "No image to download yet".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
+                    });
+                }
+                return;
+            };
+            let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
+            let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
+            let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, false);
+            let dpi_val = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
+            let p = (*preset).clone();
+            let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
+            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
+            let fname = crate::export::resolve_filename(&pattern, &inputs);
+            let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val == 0 { None } else { Some(dpi_val) } };
+            let (pairs, phys) = crate::export::build_export_metadata(&inputs, &opts);
+            if embed_meta || phys.is_some() {
+                if let Some(api) = toast_api.as_ref() {
+                    let note = if embed_meta && phys.is_some() {
+                        "Metadata and DPI hint requested; not embedded in this build."
+                    } else if embed_meta {
+                        "Metadata requested; not embedded in this build."
+                    } else {
+                        "DPI hint requested; not embedded in this build."
+                    };
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: note.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                    });
+                }
+                let _ = pairs; let _ = phys;
+            }
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                if let Ok(el) = doc.create_element("a") {
+                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
+                        a.set_href(&url);
+                        a.set_download(&fname);
+                        let _ = a.click();
+                    }
+                }
+            }
+        })
+    };
+    let on_download_unit: Callback<()> = {
+        let preset = preset.clone();
+        let toast_api = toast_api.clone();
+        let svc_for_download = svc_for_download.clone();
+        Callback::from(move |_unit: ()| {
+            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "No image to download yet".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                    });
+                }
+                return;
+            };
+            let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
+            let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
+            let p = (*preset).clone();
+            let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
+            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
+            let fname = crate::export::resolve_filename(&pattern, &inputs);
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                if let Ok(el) = doc.create_element("a") {
+                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
+                        a.set_href(&url);
+                        a.set_download(&fname);
+                        let _ = a.click();
+                    }
+                }
+            }
+        })
+    };
     crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
-                <div class="panel" role="region" aria-label="Presets">
+                <div class="pfse-panel" role="region" aria-label="Presets">
                     <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
                 </div>
-                <div class="panel" role="region" aria-label="Settings">
+                <div class="pfse-panel" role="region" aria-label="Settings">
                     <crate::components::settings_panel::SettingsPanel />
                 </div>
             </div>
         },
-        PageKind::Easel => { crate::log("SplitLayout: building Easel left_content"); html! {
+        PageKind::Easel => { crate::log("SplitLayout: building Easel left_content (refactored panels)"); html! {
             <div data-testid="panel-easel" class="stack-col">
-                <div class="panel" role="region" aria-label="PF Synth Parameters">
-                    <crate::components::pf_synth_params_panel::PfSynthParamsPanel
-                        preset={preset.clone()}
-                        render_trigger={render_trigger.clone()}
-                        scale_px={scale_px_state.clone()}
-                        c_value={c_state.clone()}
-                        on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
-                        on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
-                        baseline_present={baseline_snapshot.is_some()}
-                    />
-                    // Mount Activations Grid below parameters to enable a11y + virtualization editing.
-                    <div class="mt-2" aria-label="Activations editor">
-                        <crate::components::activations_grid::ActivationsGrid
-                            resolution={grid_resolution.clone()}
-                            activations={activations.clone()}
-                            activations_edit={activations_edit.clone()}
-                            muted={muted.clone()}
-                            on_change={on_grid_change.clone()}
-                            reset_token={Some(*acts_reset_token)}
-                        />
-                    </div>
-                </div>
-                <div class="panel" role="region" aria-label="Render Controls">
-                    <crate::components::render_controls::RenderControls
-                        loading={orchestrator_service.as_ref().map(|s| s.snapshot().loading).unwrap_or(false)}
-                        last_object_url={orchestrator_service.as_ref().and_then(|s| s.snapshot().object_url.clone())}
-                        trigger={render_trigger.clone()}
-                        args_log={(*render_args_log).clone()}
-                        size_px={*scale_px_state}
-                    />
-                    <div class="mt-2">
-                        <button class="btn" onclick={{
-                            let orchestrator_service = orchestrator_service.clone();
-                            let preset = preset.clone();
-                            let r_scale_px = r_scale_px.clone();
-                            let size_px = *scale_px_state;
-                            Callback::from(move |_| {
-                                if let Some(_svc) = orchestrator_service.as_ref() {
-                                    // Build base params from current UI state
-                                    let p = (*preset).clone();
-                                    let acts = vec![0.0_f32, 1.0, 1.0];
-                                    let params = crate::core::build_params_from_v(&acts, 1.0, *r_scale_px);
-                                    let sd = std::f64::consts::PI.powi(3) * 2.0;
-                                    let windows = [(-sd*0.5, 0.0), (0.0, sd*0.5), (-sd*0.5, sd*0.5)];
-                                    wasm_bindgen_futures::spawn_local(async move {
-                                        for (tmin, tmax) in windows {
-                                            let mut payload = crate::core::render_request_params_payload(&params, size_px);
-                                            if let Some(obj) = payload.as_object_mut() { obj.insert("theta_min".into(), serde_json::json!(tmin)); obj.insert("theta_max".into(), serde_json::json!(tmax)); }
-                                            match crate::api::render_png_params(payload).await {
-                                                Ok(bytes) => {
-                                                    let array = js_sys::Uint8Array::from(bytes.as_slice());
-                                                    let parts = js_sys::Array::new();
-                                                    parts.push(&array);
-                                                    let mut opts = web_sys::BlobPropertyBag::new(); opts.set_type("image/png");
-                                                    if let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &opts) {
-                                                        if let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) {
-                                                            crate::render_orchestrator::set_global_last_object_url(Some(url.clone()));
-                                                            crate::history_ring::push_snapshot("demo_halves", &url);
-                                                        }
-                                                    }
-                                                }
-                                                Err(e) => {
-                                                    crate::log(&format!("demo_halves: request error: {}", e));
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    });
-                                }
-                            })
-                        }}>
-                            {"Demo: Render Halves (−SD/2..0, 0..SD/2, both)"}
-                        </button>
-                    </div>
-                </div>
-                <div class="panel" role="region" aria-label="Settings">
-                    <crate::components::settings_panel::SettingsPanel />
-                </div>
+                <crate::components::interactive_panel::InteractivePanel
+                    preset={preset.clone()}
+                    render_trigger={render_trigger.clone()}
+                    scale_px_state={scale_px_state.clone()}
+                    c_state={c_state.clone()}
+                    baseline_present={baseline_snapshot.is_some()}
+                    on_save_baseline={Callback::from(move |_| on_save_baseline.emit(()))}
+                    on_reset_baseline={Callback::from(move |_| on_reset_baseline.emit(()))}
+                    grid_resolution={grid_resolution.clone()}
+                    activations={activations.clone()}
+                    activations_edit={activations_edit.clone()}
+                    muted={muted.clone()}
+                    on_grid_change={on_grid_change.clone()}
+                    acts_reset_token={Some(*acts_reset_token)}
+                    label_handle={label_handle.clone()}
+                    on_label_commit={Callback::from({
+                        let preset = preset.clone();
+                        let label_handle_commit = label_handle.clone();
+                        move |opt: Option<String>| {
+                            let mut np = (*preset).clone();
+                            np.label = opt.clone();
+                            preset.set(np);
+                            label_handle_commit.set(opt);
+                        }
+                    })}
+                />
+                <crate::components::config_panel::ConfigPanel
+                    size_px_state={scale_px_state.clone()}
+                    label_handle={label_handle.clone()}
+                />
+                <crate::components::export_panel::ExportPanel
+                    loading={orchestrator_service.as_ref().map(|s| s.snapshot().loading).unwrap_or(false)}
+                    can_manual_render={matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual)}
+                    on_render_now={Callback::from({ let render_trigger = render_trigger.clone(); move |e: web_sys::MouseEvent| { let _ = &e; render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest) } })}
+                    on_download={on_download_mouse.clone()}
+                    has_object_url={orchestrator_service.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_some()}
+                />
             </div>
         }},
         PageKind::Info => { crate::log("SplitLayout: building Info left_content");
             html! {
-                <div class="panel" data-testid="panel-info">
+                <div class="pfse-panel" data-testid="panel-info" role="region" aria-label="Information Panel">
                     <h3>{"Keyboard Shortcuts"}</h3>
                     <ul class="lh-relaxed">
                         <li>{"Ctrl/Cmd+Enter — Render now"}</li>
@@ -493,12 +542,12 @@ pub fn split_layout() -> Html {
     // Toast API for notifications
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let svc_for_download = crate::render_orchestrator::use_render_orchestrator();
-    let on_download = {
+    let on_download: Callback<web_sys::MouseEvent> = {
         let preset = preset.clone();
         let toast_api = toast_api.clone();
         let app_settings = app_settings.clone();
         let svc_for_download = svc_for_download.clone();
-        Callback::from(move |_: ()| {
+        Callback::from(move |_evt: web_sys::MouseEvent| {
             let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
                 if let Some(api) = toast_api.as_ref() {
                     api.add.emit(crate::components::toast::ToastRequest {
@@ -1008,7 +1057,7 @@ pub fn split_layout() -> Html {
                         preset={preset.clone()}
                         render_trigger={render_trigger.clone()}
                         on_snapshot={on_snapshot.clone()}
-                        on_download={on_download.clone()}
+                        on_download={on_download_unit.clone()}
                         on_zoom_in={{
                             let view_state = view_state.clone();
                             let view_box = view_box.clone();

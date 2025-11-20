@@ -14,6 +14,15 @@ body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,
 .section{margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px}
 .section-header{padding:8px 12px; color:var(--muted); border-bottom:1px solid var(--border-2)}
 .section-body{padding:12px}
+.pfse-panel{margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:12px}
+.pfse-panel:first-child{margin-top:0}
+.pfse-panel h3{margin:0 0 4px; font-size:15px; font-weight:600; letter-spacing:.5px; color:var(--muted)}
+.stack-12{display:flex; flex-direction:column; gap:12px}
+.m-0{margin:0}
+.mt-2{margin-top:8px}
+.truncate{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.gap-2{gap:8px}
+.h6{font-size:15px; font-weight:600}
 
 .btn{appearance:none; border:1px solid var(--border-2); background:transparent; color:var(--text); padding:8px 12px; border-radius:6px; cursor:pointer}
 .btn:hover{border-color:var(--border)}
@@ -58,6 +67,7 @@ body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,
 .mb-8{margin-bottom:8px}
 .mt-6{margin-top:6px}
 .mt-12{margin-top:12px}
+.mt-2{margin-top:8px}
 .mr-8{margin-right:8px}
 .row{display:flex}
 .items-center{align-items:center}

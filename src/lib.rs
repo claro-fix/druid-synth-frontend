@@ -53,6 +53,7 @@ pub use crate::components::activations_grid::{apply_change, BatchChange};
 // Re-export ActivationsGrid component for wasm integration tests (virtualization behaviors).
 // Limited to test stability; keep internal until UI API solidifies.
 pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
+pub use crate::components::export_panel::ExportPanel as PublicExportPanel;
 // Public re-exports for tests and limited external usage
 pub use crate::settings::AppSettings as PublicAppSettings;
 

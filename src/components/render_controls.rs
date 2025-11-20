@@ -16,8 +16,8 @@ fn policy_label(p: &crate::persistence::RenderTriggerPolicy) -> &'static str {
     match p {
         P::AutoOnChange => "Auto",
         P::AutoDebounced => "Debounced",
+        P::AutoImmediate => "Immediate",
         P::Manual => "Manual",
-        P::Hybrid => "Hybrid",
     }
 }
 
@@ -114,5 +114,6 @@ mod tests {
         use crate::persistence::RenderTriggerPolicy as P;
         assert_eq!(format_status_line(1400, &P::AutoDebounced, 300), "1400 px • Debounced • 300 ms");
         assert_eq!(format_status_line(512, &P::Manual, 500), "512 px • Manual • 500 ms");
+        assert_eq!(format_status_line(1024, &P::AutoImmediate, 150), "1024 px • Immediate • 150 ms");
     }
 }

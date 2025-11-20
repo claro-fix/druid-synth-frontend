@@ -3,7 +3,7 @@ use pf_synth_preset_editor::render_orchestrator::{RenderTrigger, should_trigger}
 
 #[test]
 fn policy_code_roundtrip() {
-    for p in [RenderTriggerPolicy::AutoOnChange, RenderTriggerPolicy::AutoDebounced, RenderTriggerPolicy::Manual, RenderTriggerPolicy::Hybrid] {
+    for p in [RenderTriggerPolicy::AutoOnChange, RenderTriggerPolicy::AutoDebounced, RenderTriggerPolicy::AutoImmediate, RenderTriggerPolicy::Manual] {
         // write & read (no-op on non-wasm builds; fallback path)
         set_render_trigger_policy(&p);
         let got = get_render_trigger_policy();
@@ -16,13 +16,20 @@ fn policy_code_roundtrip() {
 
 #[test]
 fn should_trigger_matrix() {
-    let auto = RenderTriggerPolicy::AutoOnChange;
+    let auto_change = RenderTriggerPolicy::AutoOnChange;
+    let auto_debounced = RenderTriggerPolicy::AutoDebounced;
+    let auto_immediate = RenderTriggerPolicy::AutoImmediate;
     let manual = RenderTriggerPolicy::Manual;
-    let hybrid = RenderTriggerPolicy::Hybrid;
-    assert!(should_trigger(&auto, &RenderTrigger::SettingsChanged));
-    assert!(should_trigger(&auto, &RenderTrigger::ViewChanged));
+    // AutoOnChange triggers for both
+    assert!(should_trigger(&auto_change, &RenderTrigger::SettingsChanged));
+    assert!(should_trigger(&auto_change, &RenderTrigger::ViewChanged));
+    // AutoDebounced triggers for both (behavior identical to AutoOnChange for matrix purposes)
+    assert!(should_trigger(&auto_debounced, &RenderTrigger::SettingsChanged));
+    assert!(should_trigger(&auto_debounced, &RenderTrigger::ViewChanged));
+    // AutoImmediate also triggers for both
+    assert!(should_trigger(&auto_immediate, &RenderTrigger::SettingsChanged));
+    assert!(should_trigger(&auto_immediate, &RenderTrigger::ViewChanged));
+    // Manual only triggers explicit
     assert!(!should_trigger(&manual, &RenderTrigger::ViewChanged));
     assert!(should_trigger(&manual, &RenderTrigger::ExplicitUserRequest));
-    assert!(should_trigger(&hybrid, &RenderTrigger::ViewChanged));
-    assert!(should_trigger(&hybrid, &RenderTrigger::SettingsChanged));
 }

@@ -64,10 +64,10 @@ pub fn render_policy_section() -> Html {
             <div class="field">
                 <label for="render-policy">{"Render policy"}</label>
                 <select id="render-policy" onchange={on_policy}>
-                    <option value="auto" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::AutoOnChange)}>{"Auto (on change)"}</option>
-                    <option value="debounced" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::AutoDebounced)}>{"Auto (debounced)"}</option>
-                    <option value="manual" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::Manual)}>{"Manual"}</option>
-                    <option value="hybrid" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::Hybrid)}>{"Hybrid (view auto)"}</option>
+                    <option value="auto" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::AutoOnChange)} data-testid="policy-auto-onchange">{"Auto (on change)"}</option>
+                    <option value="debounced" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::AutoDebounced)} data-testid="policy-auto-debounced">{"Auto (debounced)"}</option>
+                    <option value="auto_immediate" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::AutoImmediate)} data-testid="policy-auto-immediate">{"Auto (immediate)"}</option>
+                    <option value="manual" selected={matches!(policy_current, crate::persistence::RenderTriggerPolicy::Manual)} data-testid="policy-manual-only">{"Manual"}</option>
                 </select>
                 <p class="hint">{"When to render after changes. Manual never auto-renders."}</p>
             </div>

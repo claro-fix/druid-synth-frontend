@@ -74,8 +74,8 @@ pub fn get_json<T: for<'de> serde::Deserialize<'de>>(name: &str) -> Option<T> {
 pub enum RenderTriggerPolicy {
     AutoOnChange,
     AutoDebounced,
+    AutoImmediate,
     Manual,
-    Hybrid,
 }
 
 impl RenderTriggerPolicy {
@@ -83,16 +83,16 @@ impl RenderTriggerPolicy {
         match self {
             Self::AutoOnChange => "auto",
             Self::AutoDebounced => "debounced",
+            Self::AutoImmediate => "auto_immediate",
             Self::Manual => "manual",
-            Self::Hybrid => "hybrid",
         }
     }
     pub fn from_code(s: &str) -> Self {
         match s {
             "auto" => Self::AutoOnChange,
             "debounced" => Self::AutoDebounced,
+            "auto_immediate" => Self::AutoImmediate,
             "manual" => Self::Manual,
-            "hybrid" => Self::Hybrid,
             _ => {
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn render_policy_code_roundtrip() {
-        let policies = [RenderTriggerPolicy::AutoOnChange, RenderTriggerPolicy::AutoDebounced, RenderTriggerPolicy::Manual, RenderTriggerPolicy::Hybrid];
+        let policies = [RenderTriggerPolicy::AutoOnChange, RenderTriggerPolicy::AutoDebounced, RenderTriggerPolicy::AutoImmediate, RenderTriggerPolicy::Manual];
         for p in policies.iter() {
             let code = p.code();
             let back = RenderTriggerPolicy::from_code(code);

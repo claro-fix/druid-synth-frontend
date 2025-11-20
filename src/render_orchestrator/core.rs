@@ -14,15 +14,8 @@ pub enum RenderTrigger {
 pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger: &RenderTrigger) -> bool {
     use crate::persistence::RenderTriggerPolicy as P;
     match policy {
-        P::AutoOnChange | P::AutoDebounced => true,
+        P::AutoOnChange | P::AutoDebounced | P::AutoImmediate => true,
         P::Manual => matches!(trigger, RenderTrigger::ExplicitUserRequest),
-        P::Hybrid => match trigger {
-            RenderTrigger::SettingsChanged => true,
-            RenderTrigger::ViewChanged => true,
-            RenderTrigger::ExplicitUserRequest => true,
-            RenderTrigger::AutoIntervalTick => false,
-            RenderTrigger::Other(_) => true,
-        },
     }
 }
 

@@ -1,4 +1,18 @@
 # PF Synth Preset Editor
+### Sidebar Panels
+
+The left sidebar is organized into discrete panels sharing a common visual chrome and accessibility contract:
+
+| Panel | Test ID | Purpose |
+|-------|---------|---------|
+| Interactive | `panel-interactive` | Parameters, activations grid, label editor, size selector |
+| Config | `panel-config` | Render policy selector + filename preview (status region) |
+| Export | `panel-export` | Manual render (Manual mode only) + download control |
+| Info | `panel-info` | Keyboard shortcuts and reference list |
+
+Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. See `docs/panels.md` for details and guidance on adding new panels.
+
+# PF Synth Preset Editor
 
 Front door to an interactive Rust + WASM application for creating, editing, and rendering PF Synth presets, with a roadmap toward snapshot management and animation authoring (powered downstream by the `south_north` toolkit).
 
