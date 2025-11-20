@@ -21,6 +21,28 @@ Add domain customization and finalize render policy logic.
 - Validation & error messaging: invalid input logs descriptive message; field highlights (token-based) on error.
 - Postpone export pattern editing clarifications (document TODO).
 
+### Implementation checklist (guidance)
+- Domain panel component: `src/components/domain_panel.rs` (new) mounted within Config or as separate card in `split_layout.rs`.
+- Enum definition: `src/domain_presets.rs` with `pub enum DomainPreset { Full, LowerHalf, UpperHalf, Custom }` and `impl DomainPreset { pub fn to_value(&self) -> (f64,f64) { /* placeholder ranges */ } }` using SD length `sd = 2*(pi^3)`.
+  - Full: (-sd/2, sd/2); LowerHalf: (-sd/2, 0); UpperHalf: (0, sd/2); Custom: managed by user inputs.
+- Custom inputs: two number fields with test hooks `domain-min-input`, `domain-max-input`; commit on blur/Enter.
+- Validation helper: `fn validate_domain(min: f64, max: f64) -> Result<(f64,f64), DomainErr>` — unit tested; logs once per invalid pair with prefix `pfse:domain:`.
+- Error styling: apply `.input-error` utility class (red border via `--pfse-danger`) on invalid fields.
+- Policy selector integration: on policy change flush pending renders (`orchestrator_service.flush_pending()` or queued debounce reset) before applying new mode.
+- Domain tagging in filename: add TODO comment near preview logic; no implementation now.
+
+Test hook IDs:
+- Domain panel root: `panel-domain`.
+- Preset buttons: `domain-preset-full`, `domain-preset-lower`, `domain-preset-upper`, `domain-preset-custom`.
+- Policy selector (from Task 49): reused `policy-mode-select` plus ensure domain triggers render counts align with mode.
+
+Console log rules:
+- Prefix domain validation failures with `pfse:domain:`; single log per invalid unchanged pair.
+
+Accessibility:
+- Preset buttons have aria-label including theta range (e.g., "Domain Full minus SD/2 to plus SD/2").
+- Custom inputs use `aria-invalid` when in error state.
+
 ## Non-Goals
 - Advanced domain math or period palette integration.
 - Policy expansion beyond 3 modes.
@@ -32,6 +54,9 @@ Add domain customization and finalize render policy logic.
 - Policy modes operate as spec; immediate vs debounced vs suppressed verified by test counts.
 - Filename preview remains correct; domain tag either present if implemented or documented as TODO.
 - Tests: domain preset triggers, custom range validation, policy mode timing differences.
+ - Flush semantics: switching from Auto Debounced to Manual Only results in zero pending auto renders.
+ - Invalid domain entries neither trigger renders nor change committed theta range.
+ - Error styling uses token-based color only (no hard-coded hex).
 
 ## Test Plan
 - WASM: switch to Auto Immediate, change domain — assert render count increments immediately.

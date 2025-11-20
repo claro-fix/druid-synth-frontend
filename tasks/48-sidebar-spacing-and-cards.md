@@ -22,9 +22,12 @@ The left sidebar (panels: Presets, Render Controls, Settings) becomes cramped wh
 ## Proposed solutions
 
 ### 1) SplitLayout left pane clamp (L2)
-- Min width: 304 px (token-aligned; within 280–320 px guidance). Max width: 48% of shell.
-- Keyboard-accessible gutter reflects aria-valuemin/max/now according to clamp.
+Clamp semantics refined (no fixed set of intermediate breakpoints; continuous resizing allowed within bounds):
+- Min width: 304 px (chosen inside 280–320 guidance band; deterministic constant).
+- Max width: 50% of container (fractional; recomputed on resize; never exceeds half viewport width).
+- Keyboard-accessible gutter reflects aria-valuemin (304), aria-valuemax (dynamic half viewport), aria-valuenow (current px).
 - Right pane absorbs further squeeze; avoid double scrollbars.
+Implementation modules: `src/components/split_layout.rs` (resize logic), `style/splitlayout.css` (clamp visualization).
 
 ### 2) Card normalization (A5)
 - One visual border per card (section). Remove nested card borders inside cards.
@@ -66,15 +69,19 @@ Apply to:
 - Keep "+"/"−" as a compact stepper next to the numeric readout (nowrap, 8 px gap). Ensure hit area ≥ 32–40 px height.
 - Keep "Mute" / "Clear" as short labels (nowrap) arranged horizontally; min-width group 160 px to avoid wrapping; revisit icons in a follow-up task.
 
-### 7) Status and logs clarity
-- Status row (render size and debounce): place in a dedicated line with nowrap; muted text; 8 px top/bottom padding.
-- Log (postbox) uses monospace; keep 12–16 px padding, minimum height unchanged; do not allow controls to sit inside the log area.
+### 7) Logs clarity (status row removed)
+- No dedicated persistent status row (confirmed). Toasts + optional audio cues handle render notifications.
+- Render args log (postbox) remains monospace; keep 12–16 px padding, minimum height unchanged; controls stay outside log area.
+Modules: `src/components/render_controls.rs`, `status_strings.rs` (if reused) — ensure no new status strip introduced.
 
 ## Implementation notes
-- Update `style/splitlayout.css` (or equivalent) to enforce left clamp and gutter ARIA values.
-- Add/update a sidebar-specific stylesheet (e.g., `style/sidebar.css`) to hold card/spacing standards without touching unrelated components.
-- Prefer adding utility classes (e.g., `.stack-12`, `.row-1fr-auto`, `.nowrap`) if consistent with current codebase conventions.
-- Do not hard-code pixels; reference tokens from `style/design_tokens.css`.
+Utility class introduction (new work to enable downstream tasks):
+- Add or extend `style/utilities/spacing.css` for stack spacing helpers: `.stack-4` `.stack-8` `.stack-12` `.stack-16` `.stack-24` mapping to spacing tokens.
+- Add `style/utilities/grid.css` for row patterns: `.row-1fr-auto` (grid template columns `1fr auto` with gap token), `.row-auto-1fr` if needed later.
+- Add text helpers in `style/utilities/typography.css`: `.nowrap` (white-space:nowrap), `.truncate` (overflow hidden, ellipsis, min-width logic) — accessible name retained via title/aria-label where needed.
+- Add `.btn-critical` composing `.btn` + nowrap enforcement + min-width (140px) using tokens; avoid inline styles.
+Module references: `src/components/split_layout.rs` (clamp), `src/components/*_panel.rs` (card spacing), `style/splitlayout.css`, new/updated utility CSS files under `style/utilities/`.
+Do not hard-code pixels other than the single authoritative 304 px min clamp constant; all other spacing via tokens.
 
 ## A11y invariants (must remain true)
 - Landmarks/roles unchanged; aria-* attributes on grid cells and controls preserved.
@@ -82,14 +89,13 @@ Apply to:
 - Buttons and stepper targets meet ≥ 40 px clickable height where feasible; otherwise ≥ 32 px with clear focus ring.
 
 ## Acceptance criteria
-- Left pane cannot be resized below 304 px; ARIA valuemin/max/now reflect clamp.
-- No visible wrapping of critical labels/buttons in the sidebar at min width (304 px). “Render Now” and “Baseline” never split.
+- Left pane cannot be resized below 304 px; ARIA valuemin/max (dynamic) and valuenow reflect clamp logic.
+- No visible wrapping of critical labels/buttons at min width (304 px). “Render Now” (and future critical buttons) never split.
 - No nested card borders. Card padding = 16 px; internal gaps = 12 px; inter-card spacing = 24 px.
-- Baseline row aligns input and button on one line ≥ 360 px; stacks cleanly below that with proper gaps.
-- Grid micro-actions remain on one line and meet minimum hit size; numeric readouts not overlapped or wrapped.
-- Status row displays “No render yet — 1400 px • Debounced ≈ 300 ms” (or equivalent) on a single line with truncation if necessary.
-- All visuals use tokens; no hard-coded sizes/colors introduced.
- - Baseline panel slated for removal/replacement by new Interactive + Config + Export panel structure (see Task 49). Any current acceptance criteria involving Baseline row considered historical; removal does not violate this task when replaced with standardized panels.
+- Baseline row criteria considered historical; removal acceptable when replaced by Interactive/Config/Export panels (Task 49).
+- Grid micro-actions remain on one line; meet ≥32 px height; numeric readouts not overlapped or wrapped.
+- All visuals use tokens; no hard-coded colors/sizes except min clamp constant.
+- Utility classes (`.stack-*`, `.row-1fr-auto`, `.nowrap`, `.truncate`) present and referenced by panels.
 
 ## Risks and mitigations
 - Very narrow viewports: enforce clamp to avoid destructive wrapping.
@@ -97,9 +103,14 @@ Apply to:
 - Regression in layout CSS specificity: scope styles to sidebar container class to avoid leakage.
 
 ## Test plan
-- Manual: shrink left column to min; verify no wrapping on critical controls.
-- WASM tests (follow-up): assert computed styles for `white-space: nowrap` on primary buttons and aria attributes on gutter.
-- Visual spot checks in Chromium/Firefox; Safari best-effort.
+Manual:
+- Resize left pane to <304 attempt: verify clamp stops at 304.
+- At 304 px: confirm no wrapping on critical buttons (.btn-critical uses nowrap & ellipsis if overflow).
+Automated (WASM follow-up):
+- Assert gutter aria-valuemin=304 and valuemax≈(viewport_width/2 rounded) within tolerance.
+- Assert `.btn-critical` has computed white-space:nowrap.
+- Assert panels use single border (DOM queries for `.panel` count vs nested borders absence).
+Visual spot checks: Chromium/Firefox; Safari best-effort (contrast & clamp parity).
 
 ## Next (if follow-up needed)
 Quartet Alignment (Tasks 48–52)

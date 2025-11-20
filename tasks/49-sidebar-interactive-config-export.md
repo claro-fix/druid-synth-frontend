@@ -23,6 +23,34 @@ Replace ambiguous Baseline section with three clear panels:
 - Accessibility: buttons/input have aria-labels; undo announces change.
 - Styling: use Task 48 tokens; one border per panel card; spacing A4/A5 compliance.
 
+### Implementation checklist (for execution agent)
+Frontend modules to touch (no implementation here—scoped guidance only):
+- Panels composition: `src/components/split_layout.rs` (replace Baseline panel usage with new panel mounts).
+- New curated component: `src/components/label_editor.rs` (draft/committed/undo state machine; docblock; exported via `components/mod.rs`).
+- Size selector logic: `src/components/render_controls.rs` or new `size_selector.rs` (preset buttons + free input; clamp helper).
+- Policy selector: `src/components/render_policy_control.rs` (extend to support Auto Immediate, flush queued debounced renders on mode change).
+- Export panel actions: may reuse existing render/download wiring (`EaselRuntimeHeader`, `render_controls.rs`), migrated into dedicated Export panel component.
+- Utility classes added in Task 48 used for layout: `.stack-12`, `.row-1fr-auto`, `.nowrap`, `.truncate`, `.btn-critical`.
+
+Helper abstractions to add:
+- `LabelState { draft: String, committed: String }` with methods: `set_draft`, `commit`, `undo`, `is_dirty`.
+- `fn normalize_size(input: &str) -> Result<(u32, bool /*clamped*/), SizeErr>` returning sanitized size (log once per clamp event; prefix `pfse:`).
+- `RenderPolicy` enum update: remove Hybrid variant; new variant `AutoImmediate`; orchestrator adapter `set_policy()` flushes queue.
+
+Test hook IDs (add to elements):
+- Panels: `panel-interactive`, `panel-config`, `panel-export`.
+- Label editor: `label-editor`, undo button: `label-undo-btn`, input: `label-input`.
+- Size selector: buttons `size-btn-512` etc., free input `size-input`.
+- Policy mode selector: root `policy-mode-select`, options `policy-auto-debounced`, `policy-auto-immediate`, `policy-manual-only`.
+- Filename preview: `filename-preview`.
+- Zoom controls (feature gated): `zoom-in`, `zoom-out`, `zoom-reset`, `zoom-fit-toggle`.
+
+Console logging rules:
+- Prefix all size clamp messages with `pfse:size:` and render policy changes with `pfse:policy:`.
+- Single log per offending size value until input changes.
+
+Domain tagging: explicitly deferred (no changes to filename preview). Insert TODO comment near filename preview logic referencing Task 51.
+
 ## Non-Goals
 - Iconography changes (Task 52).
 - Export pattern editing beyond stub.
@@ -38,12 +66,16 @@ Replace ambiguous Baseline section with three clear panels:
 - Zoom controls only visible with feature enabled.
 - All spacing & borders conform to Task 48.
 - Tests: label commit/undo, size clamp, policy mode behavior toggling, zoom feature gating.
+ - Test hooks present and stable (IDs listed in Implementation checklist).
+ - Render policy transition flushes any queued debounced render (verified by snapshot of orchestrator pending count = 0 after switch).
 
 ## Test Plan (Initial)
 - Unit: label state machine (draft, commit, undo).
 - WASM: switch policy modes; assert render events count differences.
 - WASM: size >12000 input clamps and logs.
 - Feature gating: build without `zoom_controls` ensures absence.
+ - WASM: after switching from Auto Debounced to Manual Only, pending debounced render does not execute (render count unchanged).
+ - WASM: filename preview updates live on label commit and size change.
 
 ## Risks
 - Render mode race conditions; mitigate by single orchestrator update channel.

@@ -16,6 +16,24 @@ Polish UI after structural & functional foundations: introduce icons, activation
 - A11y: All new icon buttons have ≥ 40 px hit area or 32 px with focus ring.
 - Documentation updates: UI_STYLE_GUIDE, UI_LAYOUT_SPEC additions for icons & density rules.
 
+### Implementation checklist (guidance)
+- Icon system: introduce `style/components/icons.css` and sprite or inline SVGs under `assets/icons/` (token-colored via `currentColor`).
+- Micro-action replacements: update relevant components (`activation_grid_helpers.rs`, `activation_batch_actions.rs`) to swap text "+"/"−" for icon buttons with test hooks `icon-inc`, `icon-dec` etc.
+- Density mode: add body class `density-compact`; in `style/utilities/spacing.css` define adjusted variables (e.g., spacing-3 -> 10px, spacing-5 -> 20px) while keeping ≥8px baseline; toggle persisted in settings panel (feature gated if desired).
+- Export pattern editor: new component `export_pattern_editor.rs` with pattern parser enforcing whitelist tokens {label,width,height,hash8,domain?}; deterministic substitution; error messages use `.input-error` styling.
+- Ultra-narrow (<320 px): add responsive rule set in `style/splitlayout.css` under media query `(max-width: 680px)` clamping left pane to min and stacking controls; document exceptions in Style Guide.
+- Curated components doc: create `docs/curated_components.md` listing `LabelEditor`, future `DomainPanel`, `ExportPatternEditor` with narrative diagrams.
+
+Test hook IDs to add:
+- Icon buttons: `icon-inc`, `icon-dec`, `icon-mute`, `icon-clear`.
+- Density toggle: `density-toggle`.
+- Pattern editor: `export-pattern-input`, `export-pattern-commit`, `export-pattern-error`.
+
+Accessibility:
+- Icon buttons include aria-label describing action; tooltips optional but consistent.
+- Density toggle announces change via toast (aria-live polite).
+- Pattern editor input uses `aria-invalid` on parse failure.
+
 ## Non-Goals
 - New render policy modes.
 - Backend changes.
@@ -26,6 +44,8 @@ Polish UI after structural & functional foundations: introduce icons, activation
 - Activation grid redesign maintains functionality (edits still trigger renders) — test passes.
 - Export pattern editor validates pattern tokens; incorrect tokens produce error message and block commit.
 - Responsive behavior at <320 px documented and visually stable.
+ - Curated components doc exists and lists each component with responsibilities & invariants.
+ - Density mode preserves ≥32 px control height and ≥8 px spacing tokens; a11y focus ring unaffected.
 
 ## Test Plan
 - WASM: activation edits post-redesign still trigger renders.
