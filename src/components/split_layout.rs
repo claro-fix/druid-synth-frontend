@@ -84,8 +84,8 @@ pub fn split_layout() -> Html {
         });
     }
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
-    // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
-    let r_bias_px = use_state(|| 0.0_f64);
+    // Radius params: bias fixed at 1.0 (hidden), scale from settings with default
+    let r_bias_px = use_state(|| 1.0_f64);
     let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
     let r_scale_px = {
         let s = *scale_px_state as f64;
