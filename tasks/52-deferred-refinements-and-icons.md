@@ -52,6 +52,29 @@ Accessibility:
 - Unit: pattern parser (allowed tokens set).
 - A11y audit script: ensure aria-label on all icon buttons.
 
+### Expanded test plan (added)
+Unit:
+- Pattern parser rejects disallowed tokens (`timestamp` if excluded), handles empty pattern, duplicates, ordering significance (deterministic substitution order).
+- Density mode spacing adjustments: given base tokens, applying `density-compact` modifies expected subset only; test via function if abstracted or CSS snapshot.
+
+WASM:
+- Icon buttons: each has `aria-label`, is focusable, and triggers same action as previous text button (e.g., increment activation value).
+- Density toggle toggles body class `density-compact` and spacing decreases (measure gap between two panels before/after).
+- Ultra-narrow (<320 px) responsive stacking: simulate viewport width reduction (if possible) or apply class; verify stacking rules (controls not overlapping, scrollbar strategy active).
+- Export pattern editor: valid pattern commits updates preview; invalid pattern sets `aria-invalid` + shows error element with test hook `export-pattern-error`.
+- Activation grid redesign: muted state visual token class present; focus outline retained.
+
+Edge cases:
+- Density mode toggled repeatedly; spacing returns to original deterministically.
+- Pattern with all allowed tokens each once results in correct filename (order preserved); pattern with missing label fallback behavior documented and tested.
+
+Accessibility:
+- Icon buttons maintain ≥32 px hit area (measure offsetHeight) and visible focus ring.
+- Toast announcement for density toggle occurs only once per toggle event (no duplicates).
+
+Regression guard:
+- Ensure no reintroduction of Baseline-related classes or IDs.
+
 ## Risks
 - Icon ambiguity; mitigate with fallback text label tooltip.
 - Pattern misuse leading to invalid filenames; enforce whitelist.

@@ -22,6 +22,7 @@ pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 pub mod params_validation;
+pub mod ui_constants; // Task 48: shared clamp & spacing constants
 // Render arguments summary for UI postbox (new)
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {

@@ -63,6 +63,30 @@ Accessibility:
 - WASM: Manual mode change domain — assert no render until Render clicked.
 - Unit: validate domain range parsing function.
 
+### Expanded test plan (added)
+Unit:
+- `validate_domain` cases: min < max (ok), min == max (Err), min > max (Err), extremely large magnitude values (still accepted if finite), NaN input (Err), Infinity (Err).
+- DomainPreset `to_value` correctness for placeholder ranges; ensure symmetry of Full (-sd/2, sd/2) and halves partition without overlap/gap.
+
+WASM:
+- Selecting each preset triggers a render in Auto modes; in Manual mode no render until explicit trigger.
+- Domain invalid entry logs once (`pfse:domain:`) per unchanged invalid pair (enter invalid, blur again → single log).
+- Policy switch flush: start in Auto Debounced, make change (debounced pending), switch to Manual → verify pending aborted (render count does not increment later).
+- Auto Immediate vs Auto Debounced latency difference: measure time between input commit and render completion (basic monotonic measurement if harness permits; else count sequencing).
+- Filename preview domain tag TODO presence (ensure a TODO comment in code; test may read for placeholder string through DOM comment or omit test if inaccessible).
+- Error styling: invalid domain inputs show `.input-error` class and `aria-invalid=true`, revert on correction.
+
+Edge cases:
+- Rapid alternating between presets and custom partial entries (only min filled) → no render until both valid; ensure stable state.
+- Input cleared; treat as invalid and do not trigger render.
+
+Accessibility:
+- Preset buttons aria-label include numeric approximations of ranges (rounded); ensure truncation does not remove clarity.
+- Tab order logical: presets → custom inputs → policy selector.
+
+Regression guard:
+- Activation grid still only appears in Interactive panel (query ensures not duplicated).
+
 ## Risks
 - Race conditions between policy mode switch and queued render; mitigate by serial orchestrator updates.
 - Edge-case theta ranges (equal values) — reject gracefully.

@@ -77,6 +77,31 @@ Domain tagging: explicitly deferred (no changes to filename preview). Insert TOD
  - WASM: after switching from Auto Debounced to Manual Only, pending debounced render does not execute (render count unchanged).
  - WASM: filename preview updates live on label commit and size change.
 
+### Expanded test plan (added)
+Unit:
+- `normalize_size` parsing: valid numeric, leading/trailing spaces, non-numeric (Err), >12000 (clamped flag true), large near u32::MAX (error or reject gracefully).
+- RenderPolicy transition: flush pending debounce queue (simulate queued trigger; after set_policy Manual → pending count 0).
+- LabelState edge: undo when clean (no change), commit empty string, commit same value (no spurious dirty flag).
+
+WASM:
+- Policy mode rapid toggling Auto Immediate ↔ Auto Debounced during activation edits: render counts differ (immediate increments per change; debounced coalesces).
+- Size clamp dedup logging: enter 13000 twice without changing value → only one `pfse:size:` log.
+- Zoom controls gating: ensure absence of test hooks when feature off; presence and functioning (click triggers zoom state change) when feature on (future gating test).
+- Filename preview unaffected by draft label until commit; after Enter/blur commit updates preview.
+- Manual Only mode: make multiple edits → zero auto renders; click Render button triggers exactly one render.
+- Accessible name retention: truncated long label still announces full name via `aria-label`.
+
+Edge cases:
+- Size input cleared then blurred (empty) → decide behavior (reject or default). Test chosen behavior (document in code). 
+- Undo after size change (size has no undo) ensures no misleading UI state.
+
+Accessibility:
+- Aria-live announcement for undo action (toast or polite region) exists once; no duplicates.
+- Focus retention after policy switch (focus remains on selector or returns deterministically).
+
+Regression guard:
+- Ensure removal of Baseline panel artifacts (query by old test id if existed → none).
+
 ## Risks
 - Render mode race conditions; mitigate by single orchestrator update channel.
 - Size clamp silent confusion; mitigate with visible hint (title attr) + console log.

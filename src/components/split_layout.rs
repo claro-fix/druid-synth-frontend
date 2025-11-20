@@ -21,8 +21,9 @@ pub enum PageKind {
 pub fn split_layout() -> Html {
     crate::log("SplitLayout: render start");
     // Layout sizing state: left pane width in pixels (not persisted)
-    const MIN_LEFT_PX: f64 = 280.0;
-    const MAX_LEFT_FRACTION: f64 = 0.5; // clamp to 50% of container
+    // Task 48: authoritative clamp constants (shared also in ui_constants.rs)
+    const MIN_LEFT_PX: f64 = crate::ui_constants::MIN_LEFT_PX; // 304px (A4/A5 spec band)
+    const MAX_LEFT_FRACTION: f64 = crate::ui_constants::MAX_LEFT_FRACTION; // 0.5 (50%)
     const GUTTER_W: f64 = 8.0;
     let left_px = use_state(|| 320.0_f64);
     let container_ref = use_node_ref();
@@ -971,7 +972,7 @@ pub fn split_layout() -> Html {
             <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
             <div
                 class="splitlayout-body"
-                ref={container_ref}
+                ref={container_ref.clone()}
                 data-layout-cols={format!("{:.0}px,{},1fr", *left_px as f64, GUTTER_W)}
                 style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", *left_px as f64, GUTTER_W)}
             >
@@ -981,6 +982,7 @@ pub fn split_layout() -> Html {
                     </div>
                     <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
                 </div>
+                // Task 48: dynamic gutter aria-valuemax uses container width * fraction (recomputed each render)
                 <div
                     class="splitlayout-gutter"
                     role="separator"
@@ -988,7 +990,12 @@ pub fn split_layout() -> Html {
                     tabindex={0}
                     aria-label="Resize panels"
                     aria-valuemin={(MIN_LEFT_PX as i32).to_string()}
-                    aria-valuemax={(9999_i32).to_string()}
+                    aria-valuemax={(
+                        if let Some(el) = container_ref.clone().cast::<web_sys::HtmlElement>() {
+                            let rect = el.get_bounding_client_rect();
+                            (rect.width() * MAX_LEFT_FRACTION).max(MIN_LEFT_PX + 1.0).round() as i32
+                        } else { (MIN_LEFT_PX + 320.0).round() as i32 }
+                    ).to_string()}
                     aria-valuenow={((*left_px) as i32).to_string()}
                     onmousedown={on_gutter_mousedown}
                     onkeydown={on_gutter_keydown}

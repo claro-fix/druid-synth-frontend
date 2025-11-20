@@ -112,6 +112,62 @@ Automated (WASM follow-up):
 - Assert panels use single border (DOM queries for `.panel` count vs nested borders absence).
 Visual spot checks: Chromium/Firefox; Safari best-effort (contrast & clamp parity).
 
+### Expanded test plan (added)
+Unit tests:
+- Clamp constant exposure: a pure helper returning `MIN_LEFT_PX` (304) to assert no accidental drift.
+- Width clamp logic: given viewport widths (800, 1200, 3000) compute max-left = floor(vw * 0.5); ensure never < MIN_LEFT_PX; ensure arithmetic stable.
+
+WASM tests:
+- Gutter ARIA attributes update after resize attempts: valuemin stays 304; valuemax recomputes on window resize event.
+- Critical buttons at min width: query `.btn-critical` and verify `offsetWidth >= 140` and `white-space: nowrap` computed style.
+- Ellipsis application: artificially inject a long label (test fixture) and verify visual truncation with accessible full name via `aria-label`.
+- No nested borders: enumerate `.panel` descendants for additional `border` styles (ensure count == number of cards only).
+- Token usage enforcement heuristic: ensure inline styles absence for hard-coded pixel spacings other than the clamp constant (regex scan of style attributes in panel subtree).
+
+Edge cases:
+- Ultra-narrow attempt (<280 px) via keyboard gutter controls: ensure clamp still stops at 304.
+- Large viewport > 4000 px: valuemax correct (half viewport); no overflow scrollbars appear.
+
+Accessibility checks:
+- Focus ring visibility on gutter when tab-focused.
+- Hit target measurement: `.btn-critical` height ≥32 px; stepper micro-actions ≥32 px.
+
+Performance sanity:
+- Resize thrash (simulate rapid drag events) does not cause layout jank (optional performance marker measurement later, TODO).
+
+### Implementation strategy (governance compliant)
+Contract (Task 48):
+- Inputs: viewport width, user resize events (drag/keyboard) on gutter.
+- Outputs: clamped left sidebar width (px), updated ARIA attributes; standardized card spacing classes.
+- Errors: none (clamps, never panic); invalid resize below min silently clamped.
+- Success: Acceptance criteria satisfied; tests green; no wrapping; deterministic spacing.
+
+Files to change/add:
+- `src/components/split_layout.rs`: enforce clamp logic (introduce constant `MIN_LEFT_PX: u32 = 304; MAX_LEFT_FRAC: f32 = 0.5;`).
+- `style/splitlayout.css`: add styles for clamped state (ensure no double scrollbars) and card chrome normalization if not already present.
+- New utility CSS: `style/utilities/spacing.css`, `style/utilities/grid.css`, `style/utilities/typography.css` (stack classes, row patterns, nowrap/truncate).
+- Potential panel CSS (if a `.panel` class not standardized) in existing stylesheet or a new `style/components/panel.css`.
+- Optional helper module `src/ui_constants.rs` exporting clamp constants for future tasks.
+- Tests: WASM tests under `tests_wasm/` (new file `tests_wasm/task48_sidebar.rs`), unit tests under `tests/` for clamp logic.
+
+Tests-first plan:
+1. Add unit test for clamp width computation.
+2. Add WASM test skeleton verifying ARIA attributes and nowrap at min width (may initially skip actual resize if harness limited, then refine).
+3. Implement clamp logic & CSS utilities.
+4. Fill remaining WASM tests for panel border normalization.
+
+Risks:
+- CSS specificity clashes with existing panel styles (Mitigation: use low-specificity utility classes; avoid `!important`).
+- Missing test harness capability for resize events (Mitigation: fallback to programmatic style assertion; note TODO if interactive drag simulation not feasible).
+
+Rollback plan:
+- Single commit per logical addition allows revert: if clamp causes regression, revert clamp constant change only.
+- Keep previous styles commented (temporary) for quick restore during review (remove before merge).
+
+Follow-up hooks:
+- Mark TODO for performance micro-benchmark on resize jank (likely out of scope now).
+- Provide constants for domain tasks (49+ reuse MIN_LEFT_PX, MAX_LEFT_FRAC) to avoid duplication.
+
 ## Next (if follow-up needed)
 Quartet Alignment (Tasks 48–52)
 -------------------------------------------------

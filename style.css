@@ -14,9 +14,6 @@ body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,
 .section{margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px}
 .section-header{padding:8px 12px; color:var(--muted); border-bottom:1px solid var(--border-2)}
 .section-body{padding:12px}
-/* Panels (used by editor groups) */
-.panel{margin-top:12px; padding:8px; border:1px solid var(--border); background:var(--surface); border-radius:8px}
-.panel-title{margin-bottom:6px; color:var(--muted)}
 
 .btn{appearance:none; border:1px solid var(--border-2); background:transparent; color:var(--text); padding:8px 12px; border-radius:6px; cursor:pointer}
 .btn:hover{border-color:var(--border)}

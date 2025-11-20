@@ -65,6 +65,30 @@ Console logging: None (not required). Keep deterministic behavior silent.
  - WASM: set large size (360) → container introduces horizontal scroll (scrollWidth > clientWidth) while Prev/Next button offsets remain 0.
  - WASM: assert `thumb-active` outline width and color via computed style tokens.
 
+### Expanded test plan (added)
+Unit:
+- `next_index` boundary scenarios: len=0 (should return 0), len=1 (always 0), current at bounds with dir beyond range.
+- `apply_thumb_size_class` returns correct class for each allowed size; unknown size (if ever passed) returns fallback (document expected behavior).
+
+WASM:
+- Keyboard navigation ignored while focused in input (simulate focus on label input then send Alt+[ → no change).
+- Rapid size slider changes (cycle through sizes quickly) retains current active snapshot and does not reset selection.
+- Horizontal scroll emergence only for 360 px: assert `scrollWidth > clientWidth` for strip; earlier sizes no horizontal scroll (unless content width exceeds container naturally).
+- Prev/Next button disabled states at bounds (attribute `disabled` or aria-disabled) and visually distinct.
+- Outline contrast: capture computed color of `.thumb-active` border versus background token; ensure matches token mapping (≥3:1 contrast rule).
+- Thumbnail resizing does not cause layout jump of surrounding panels (measure top offset before/after change).
+
+Edge cases:
+- No snapshots (empty history) → slider visible but thumbnails area empty; prev/next disabled; shortcuts no-op.
+- Single snapshot: navigation attempts do not change state; highlight present.
+
+Accessibility:
+- Each thumbnail `aria-selected` matches active; only one true at a time.
+- Slider `aria-valuenow` updates with each size change.
+
+Performance:
+- Large size (360) with many thumbnails (simulate >20) scroll performance (optional marker; ensure no forced synchronous layout loops in handler).
+
 ## Risks
 - Key events swallowed by browser defaults; mitigate with preventDefault when applicable.
 - Large (360 px) thumbnails causing vertical overflow; mitigate with internal scroll container.

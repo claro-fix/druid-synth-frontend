@@ -17,5 +17,13 @@
 .grid-6 { display: grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap: var(--pfse-spacing-2); }
 .grid-auto { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 
+/* Two-column responsive row (input + button) */
+.row-1fr-auto { display: grid; grid-template-columns: 1fr auto; column-gap: var(--pfse-spacing-3); align-items: center; }
+
+@media (max-width: 340px) {
+	.row-1fr-auto { grid-template-columns: 1fr; }
+	.row-1fr-auto > *:last-child { margin-top: var(--pfse-spacing-2); }
+}
+
 .list-vert { display: flex; flex-direction: column; gap: var(--pfse-spacing-1); max-height: 240px; overflow: auto; }
 .scroll-viewport { max-height: 600px; overflow: auto; scroll-behavior: smooth; }
