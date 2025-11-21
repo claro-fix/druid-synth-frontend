@@ -18,29 +18,28 @@ fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CellVisualState {
     Muted,
-    Active,
-    Inactive,
+    Pos,
+    Neg,
+    Zero,
 }
 
 impl CellVisualState {
     fn css_class(&self) -> &'static str {
         match self {
             CellVisualState::Muted => "cell--muted",
-            CellVisualState::Active => "cell--active",
-            CellVisualState::Inactive => "cell--inactive",
+            CellVisualState::Pos => "cell--pos",
+            CellVisualState::Neg => "cell--neg",
+            CellVisualState::Zero => "cell--zero",
         }
     }
 }
 
 #[inline]
 fn derive_state(val: f32, muted: bool) -> CellVisualState {
-    if muted {
-        CellVisualState::Muted
-    } else if val > 0.0 {
-        CellVisualState::Active
-    } else {
-        CellVisualState::Inactive
-    }
+    if muted { return CellVisualState::Muted; }
+    if val > 0.0 { return CellVisualState::Pos; }
+    if val < 0.0 { return CellVisualState::Neg; }
+    CellVisualState::Zero
 }
 
 // Shift-click selection expansion: inclusive range between anchor and target.
@@ -153,15 +152,15 @@ pub fn apply_change(values: &mut [f32], indices: &[usize], change: &BatchChange)
         BatchChange::Scale(f) => {
             for &i in indices {
                 prev.push(values[i]);
-                let nv = (values[i] * *f).max(0.0);
-                values[i] = nv;
+                let nv = values[i] * *f;
+                values[i] = nv.clamp(-12.0, 12.0);
             }
         }
         BatchChange::Add(d) => {
             for &i in indices {
                 prev.push(values[i]);
-                let nv = (values[i] + *d).max(0.0);
-                values[i] = nv;
+                let nv = values[i] + *d;
+                values[i] = nv.clamp(-12.0, 12.0);
             }
         }
         BatchChange::Clamp { min, max } => {
@@ -825,7 +824,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let on_dec = {
             let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
             Callback::from(move |_e: MouseEvent| {
-                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).max(0.0); a_state.set(a.clone());
+                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).clamp(-12.0, 12.0); a_state.set(a.clone());
                 let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
@@ -863,11 +862,11 @@ pub fn activations_grid(props: &Props) -> Html {
                 aria_rowindex={AttrValue::from(aria_rowindex)}
                 aria_colindex={AttrValue::from(aria_colindex)}
                 aria_selected={AttrValue::from(if is_selected { "true" } else { "false" })}
-                aria_checked={AttrValue::from(if *activation_mode == ActivationMode::Binary { if (*a_state)[i] > 0.0 { "true" } else { "false" } } else { "false" })}
-                aria_valuemin={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{}", global_min) } else { "0".into() })}
-                aria_valuemax={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{}", global_max) } else { "1".into() })}
-                aria_valuenow={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "1".into() } else { "0".into() } })}
-                aria_valuetext={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] > 0.0 { "active".into() } else { "inactive".into() } })}
+                aria_checked={AttrValue::from(if *activation_mode == ActivationMode::Binary { if (*a_state)[i] != 0.0 { "true" } else { "false" } } else { "false" })}
+                aria_valuemin={if *activation_mode == ActivationMode::Counts { AttrValue::from("-12") } else { AttrValue::from("0") }}
+                aria_valuemax={if *activation_mode == ActivationMode::Counts { AttrValue::from("12") } else { AttrValue::from("1") }}
+                aria_valuenow={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] != 0.0 { "1".into() } else { "0".into() } })}
+                aria_valuetext={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] != 0.0 { "active".into() } else { "inactive".into() } })}
                 header_index={idx1}
                 prime={prime}
                 value_display={AttrValue::from(val_display.clone())}
@@ -907,8 +906,6 @@ pub fn activations_grid(props: &Props) -> Html {
                 <crate::components::activation_filters_panel::ActivationFiltersPanel
                     value_min_text={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
                     value_max_text={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
-                    prime_min_text={filters_state.prime_min.map(|v| v.to_string()).unwrap_or_default()}
-                    prime_max_text={filters_state.prime_max.map(|v| v.to_string()).unwrap_or_default()}
                     on_value_min_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
                         let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
                         let raw = input.value();
@@ -923,22 +920,6 @@ pub fn activations_grid(props: &Props) -> Html {
                         let txt = raw.trim();
                         let mut f = (*filters_state).clone();
                         f.value_max = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
-                        filters_state.set(f);
-                    }) }}
-                    on_prime_min_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                        let raw = input.value();
-                        let txt = raw.trim();
-                        let mut f = (*filters_state).clone();
-                        f.prime_min = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
-                        filters_state.set(f);
-                    }) }}
-                    on_prime_max_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                        let raw = input.value();
-                        let txt = raw.trim();
-                        let mut f = (*filters_state).clone();
-                        f.prime_max = if txt.is_empty() { None } else { txt.parse::<u32>().ok() };
                         filters_state.set(f);
                     }) }}
                     on_select_visible={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
