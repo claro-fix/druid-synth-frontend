@@ -904,24 +904,6 @@ pub fn activations_grid(props: &Props) -> Html {
             // Filters UI
             <div class="row gap-2 wrap align-end mb-1">
                 <crate::components::activation_filters_panel::ActivationFiltersPanel
-                    value_min_text={filters_state.value_min.map(|v| format!("{:.3}", v)).unwrap_or_default()}
-                    value_max_text={filters_state.value_max.map(|v| format!("{:.3}", v)).unwrap_or_default()}
-                    on_value_min_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                        let raw = input.value();
-                        let txt = raw.trim();
-                        let mut f = (*filters_state).clone();
-                        f.value_min = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
-                        filters_state.set(f);
-                    }) }}
-                    on_value_max_blur={{ let filters_state = filters_state.clone(); Callback::from(move |e: FocusEvent| {
-                        let input = e.target().unwrap().dyn_into::<HtmlInputElement>().unwrap();
-                        let raw = input.value();
-                        let txt = raw.trim();
-                        let mut f = (*filters_state).clone();
-                        f.value_max = if txt.is_empty() { None } else { txt.parse::<f32>().ok() };
-                        filters_state.set(f);
-                    }) }}
                     on_select_visible={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
                         selection.set((*visible_indices).clone());
                     }) }}
