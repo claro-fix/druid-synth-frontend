@@ -1,7 +1,7 @@
 # Task 51 — Domain mode & render policy controls
 
 Status: Open
-Owner: UI/Frontend
+Owner: claro-fix; agentic-llm
 Depends on: Task 49 (panel restructure), Task 50 (history stable)
 
 ## Scope
