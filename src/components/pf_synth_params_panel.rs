@@ -4,11 +4,10 @@
 //! - Hosts Evol/Yarn controls (delegated to `EvolYarnPanel`).
 //! - Hosts Render Scale control (delegated to `RenderScaleSection`).
 //! - Exposes an Intensity C numeric input (1..12) that is not part of the preset.
-//! - Surfaces Baseline Save/Reset via lifted callbacks; no persistence performed here.
 //!
 //! Contract:
 //! - Inputs: preset state handle, scale_px state handle, C value state handle.
-//! - Outputs: debounced render trigger on changes; baseline callbacks invoked as-is.
+//! - Outputs: debounced render trigger on changes.
 //! - Validation: C input validated via `params_validation::validate_c` before state update.
 use yew::prelude::*;
 
@@ -22,15 +21,6 @@ pub struct PfSynthParamsPanelProps {
     pub scale_px: UseStateHandle<u32>,
     /// Intensity C state (1..12). Not part of the preset; lifted to parent shell.
     pub c_value: UseStateHandle<u32>,
-    /// Save current parameters as baseline (parent handles serialization/persistence).
-    pub on_save_baseline: Callback<()>,
-    /// Reset state to previously saved baseline.
-    pub on_reset_baseline: Callback<()>,
-    /// Whether a baseline snapshot is currently saved (disables Reset when false).
-    pub baseline_present: bool,
-    /// Callback to force an explicit render (relocated Render button)
-    #[prop_or_default]
-    pub on_explicit_render: Option<Callback<()>>,
 }
 
 #[function_component(PfSynthParamsPanel)]
@@ -81,15 +71,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
 
     html! {
     <div class="panel column gap-3" role="region" aria-label="Parameters">
-            <div class="row gap-8 items-center" aria-label="Render controls inline" role="group">
-                <button class="btn" aria-label="Render now" onclick={
-                    if let Some(cb) = props.on_explicit_render.clone() {
-                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
-                    } else {
-                        let rt = props.render_trigger.clone();
-                        Callback::from(move |_e: web_sys::MouseEvent| rt.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest))
-                    }
-                }>{"Render"}</button>
+            <div class="row gap-8 items-center" aria-label="Render scale" role="group">
                 <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
             </div>
             <section aria-label="Evolution & Yarn" class="column">
@@ -103,20 +85,6 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                     <input id="param-c" data-testid="param-c" type="number" min="1" max="12" step="1" value={format!("{}", *c_state)} oninput={on_c_input} class="input-lg" />
                 </div>
                 <p class="hint">{"Valid range 1–12. Invalid values are rejected."}</p>
-            </section>
-            <section aria-label="Baseline" class="column">
-                <h5 class="my-0">{"Baseline"}</h5>
-                <p class="hint">{"Save stores current parameters; Reset applies the saved baseline without creating a new snapshot."}</p>
-                <div role="group" aria-label="Baseline controls" class="row gap-2">
-                    <button class="btn" aria-label="Save Parameters Baseline" onclick={
-                        let cb = props.on_save_baseline.clone();
-                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
-                    }>{"Save Baseline"}</button>
-                    <button class="btn" aria-label="Reset Parameters to Baseline" disabled={!props.baseline_present} onclick={
-                        let cb = props.on_reset_baseline.clone();
-                        Callback::from(move |_e: web_sys::MouseEvent| cb.emit(()))
-                    }>{"Reset to Baseline"}</button>
-                </div>
             </section>
         </div>
     }

@@ -17,10 +17,9 @@ The left sidebar is organized into discrete panels sharing a common visual chrom
 
 | Panel | Test ID | Purpose |
 |-------|---------|---------|
-| Interactive | `panel-interactive` | Parameters, activations grid, label editor, size selector |
-| Config | `panel-config` | Render policy selector + filename preview (status region) |
-| Export | `panel-export` | Manual render (Manual mode only) + download control |
-| Info | `panel-info` | Keyboard shortcuts and reference list |
+| Interactive | `panel-interactive` | Parameters, activations grid, size control (label edit moved) |
+| Export | `panel-export` | Manual render (Manual mode only) + download + status line |
+| Info | `panel-info` | Keyboard shortcuts + Configuration & Naming (ConfigPanel + LabelEditor) |
 
 Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. See `docs/panels.md` for details and guidance on adding new panels.
 
@@ -64,7 +63,7 @@ Key modules (frontend):
 
 ### Snapshots consolidation and accessibility
 
-### Render Controls & Live Update (Task: x-pfsynth-render-controls-and-live-update)
+### Export Status & Live Update
 ## Accessibility (A11y) Norm Reference
 The project maintains a deterministic accessibility standard documented in `docs/a11y/norm.md`.
 Key guarantees:
@@ -82,9 +81,9 @@ See the norm and checklist (`docs/a11y/checklist.md`) before adding new interact
 	- Postbox lists up to 20 recent render argument summaries (newest first) with request id, hash8, size px, scale px, Eα/Eβ, Yα/Yβ, policy, and label flag.
 	- Accessibility: role="group" and aria-labels for controls; postbox has role="log"; live hints use aria-live="polite".
 
-	Intensity C and baseline
+	Intensity C
 	- The consolidated parameters panel includes an "Intensity C" input with strict range validation and 250 ms debounce. When persistence is enabled, the value is stored at a flat key.
-	- Baseline snapshot capture/apply is exposed under `snapshots::baseline`, with deterministic JSON roundtrip verified by a unit test.
+	- Baseline snapshot functionality was removed (Task 54) to simplify state.
 
 ### History internals (Task 23)
 A new fixed-capacity ring buffer backs snapshot history in memory:
