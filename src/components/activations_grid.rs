@@ -268,7 +268,8 @@ pub fn activations_grid(props: &Props) -> Html {
 
     // Paging mode (replaces scroll-based virtualization). Always-on for simplicity.
     let scroll_ref = use_node_ref();
-    let rows_per_page: usize = 2;
+    // Task 55 correction: 3 rows per page, 2 columns => 6 cells/page (3x2)
+    let rows_per_page: usize = 3;
     let page = use_state(|| 0usize);
 
     // Compute page-based window and subset (memoized)
@@ -276,10 +277,10 @@ pub fn activations_grid(props: &Props) -> Html {
         let vis = (*visible_indices).clone();
         let page = *page;
         use_memo((vis.clone(), page), move |(vis_local, page_idx)| {
-            let total = total_rows(vis_local.len(), 6);
+            let total = total_rows(vis_local.len(), 2);
             let start_row = page_idx.saturating_mul(rows_per_page).min(total);
             let end_row = (start_row + rows_per_page).min(total);
-            let subset = window_indices(vis_local, 6, start_row, end_row);
+            let subset = window_indices(vis_local, 2, start_row, end_row);
             ((start_row, end_row, total), subset)
         })
     };
@@ -294,7 +295,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let visible_indices = visible_indices.clone();
         let page = page.clone();
         use_effect_with((*page, (*visible_indices).len()), move |(p, vis_len)| {
-            let start = p.saturating_mul(rows_per_page) * 6;
+            let start = p.saturating_mul(rows_per_page) * 2; // rows_per_page * columns
             let max_pos = vis_len.saturating_sub(1);
             let new_pos = if *vis_len == 0 { 0 } else { start.min(max_pos) };
             if new_pos != *focused_pos {
@@ -653,7 +654,7 @@ pub fn activations_grid(props: &Props) -> Html {
                     let max_page = if total_rows_all == 0 { 0 } else { (total_rows_all - 1) / rows_per_page };
                     if *page_handle < max_page { page_handle.set(*page_handle + 1); }
                     let start_row = (*page_handle).min(max_page) * rows_per_page;
-                    let new_pos = (start_row * 6).min(visible_indices.len().saturating_sub(1));
+                    let new_pos = (start_row * 2).min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
                     if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
                 }
@@ -661,7 +662,7 @@ pub fn activations_grid(props: &Props) -> Html {
                     // Previous page
                     if *page_handle > 0 { page_handle.set(*page_handle - 1); }
                     let start_row = (*page_handle).saturating_mul(rows_per_page);
-                    let new_pos = (start_row * 6).min(visible_indices.len().saturating_sub(1));
+                    let new_pos = (start_row * 2).min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
                     if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
                 }
@@ -697,7 +698,7 @@ pub fn activations_grid(props: &Props) -> Html {
     // Decide which indices to render (page subset)
     let render_indices: Vec<usize> = window_subset.clone();
     let virtualization_active = false; // paging disables scroll virtualization
-    let columns = 6usize;
+    let columns = 2usize; // Task 55 corrected: 2 columns per row (3 rows => 6 cells/page)
     // total_rows_all computed above
 
     // Compute dynamic min/max for counts-mode aria values
@@ -901,13 +902,8 @@ pub fn activations_grid(props: &Props) -> Html {
     };
     let toolbar = html! {
     <div class="toolbar mb-2">
-            // Filters UI
             <div class="row gap-2 wrap align-end mb-1">
-                <crate::components::activation_filters_panel::ActivationFiltersPanel
-                    on_select_visible={{ let selection = selection.clone(); let visible_indices = visible_indices.clone(); Callback::from(move |_| {
-                        selection.set((*visible_indices).clone());
-                    }) }}
-                />
+                <></>
                 <crate::components::activation_pager::ActivationPager
                     current_page_label={format!("Page {} of {}", current_page_1based, total_pages)}
                     current_page_value={current_page_1based.to_string()}
