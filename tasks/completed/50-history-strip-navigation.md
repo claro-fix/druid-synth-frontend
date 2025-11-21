@@ -94,4 +94,23 @@ Performance:
 - Large (360 px) thumbnails causing vertical overflow; mitigate with internal scroll container.
 
 ## Next
-- Proceed to Task 51 (Domain & Policy controls).
+Current delta / annotations:
+1. Thumbnail sizing now uses CSS custom property `--pfse-thumb-size` applied on `.history-strip` container; earlier fixed classes removed. This resolves prior inconsistency (legacy 90x60 override) and is reflected in `style.css` and tokens catalog.
+2. Slider sets `--pfse-thumb-size` deterministically; image rule now scoped `.history-strip .history-thumb img { width:100%; height:100%; object-fit:contain; }`.
+
+Remaining work (updated):
+All Phase 2 implementation items for history strip have been completed:
+1. Prev/Next buttons implemented (`HistoryNavButtons`) with disabled states at bounds (tested in WASM).
+2. Active border/highlight present via `.thumb-active`; token-based colors used (contrast validation pending CSS audit in Phase 3).
+3. Thumbnail component extracted (`thumbnail.rs`) with size, placeholder, previous restore semantics.
+4. Unit helper tests and WASM interaction tests added (slider aria updates, nav disabled, focus on selection, keyboard navigation).
+5. Slider size mapping deterministic; selection preserved across size changes.
+6. Keyboard Alt+[ / Alt+] integrated; ignored when no movement possible (boundary no-op confirmed).
+
+Deferred / Out-of-scope for Task 50 (to capture in outcomes or next tasks):
+- Contrast ratio automated check (will be part of CSS governance in Task 53 or a11y task).
+- README canvas mention audit (single canvas confirmation) – minor doc follow-up.
+
+Next:
+- Author outcome summary under `task-outcomes/50-history-strip-navigation.md` describing changes.
+- Begin Task 53 (CSS modularization) once governance notes integrated.

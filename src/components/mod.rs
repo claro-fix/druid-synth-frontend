@@ -13,6 +13,8 @@ pub mod evolyarn_panel;
 pub mod gallery_grid;
 pub mod halves_debug_box;
 pub mod history_strip;
+pub mod history_nav_buttons;
+pub mod thumbnail_size_slider;
 pub mod notification_boundary;
 pub mod pf_synth_params_panel;
 pub mod pip_nav;

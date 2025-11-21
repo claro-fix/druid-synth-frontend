@@ -1,56 +1,69 @@
-//! Fixed-capacity history ring buffer with selection cursor.
-//! O(1) push/select with modulo arithmetic; avoids reallocations.
+//! Fixed-capacity history ring with selection and global helpers.
+//!
+//! Semantics:
+//! - Logical indexing is newest‑first: selection index 0 refers to the newest entry.
+//! - `push` is O(1), overwriting the oldest when full, and selects the newest.
+//! - `get_visible(k)` returns up to `k` entries in newest→older order without allocation of entries.
+//! - Global functions wrap a thread‑local singleton for simple integration.
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
+/// Snapshot entry stored in the history ring.
 pub struct Entry {
-    pub id: u64,             // Monotonic snapshot id
-    pub hash8: String,       // Short hash label for UI
-    pub url: Option<String>, // Object URL (wasm-only usage)
+    pub id: u64,
+    pub hash8: String,
+    pub url: Option<String>,
+    pub params: Option<crate::RenderArgs>,
 }
 
 impl Entry {
+    /// Create a new entry without params.
     pub fn new(id: u64, hash8: impl Into<String>, url: Option<String>) -> Self {
-        Self { id, hash8: hash8.into(), url }
+        Self { id, hash8: hash8.into(), url, params: None }
+    }
+    /// Create a new entry with optional params.
+    pub fn with_params(id: u64, hash8: impl Into<String>, url: Option<String>, params: Option<crate::RenderArgs>) -> Self {
+        Self { id, hash8: hash8.into(), url, params }
     }
 }
 
+/// Circular buffer with O(1) push and selection.
 pub struct HistoryRing {
-    buf: Vec<Option<Entry>>, // fixed capacity slots
+    buf: Vec<Option<Entry>>,
     cap: usize,
     len: usize,
-    head: usize,        // next write position (also count of writes mod cap)
-    sel: Option<usize>, // selection index in logical order [0..len-1]; 0=newest
+    head: usize,
+    sel: Option<usize>,
 }
 
 impl HistoryRing {
+    /// Construct with a fixed capacity ≥ 1.
     pub fn with_capacity(cap: usize) -> Self {
         assert!(cap >= 1);
         Self { buf: vec![None; cap], cap, len: 0, head: 0, sel: None }
     }
 
+    /// Capacity in entries.
     pub fn capacity(&self) -> usize {
         self.cap
     }
+    /// Current number of stored entries.
     pub fn len(&self) -> usize {
         self.len
     }
+    /// True when the ring is empty.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    // Map logical index (0=newest ... len-1=oldest) to buffer slot
     fn slot_for(&self, logical_idx: usize) -> usize {
-        // newest is at head-1; so slot = (head + cap - 1 - logical_idx) % cap
         (self.head + self.cap - 1 - logical_idx) % self.cap
     }
 
-    /// Push a new entry; overwrites oldest when full. Selection moves to newest (0).
+    /// Push a new entry; overwrites oldest when full and selects newest.
     pub fn push(&mut self, mut e: Entry) {
-        // Revoke URL if overwriting an occupied slot
         if self.len == self.cap {
             let slot = self.head;
             if let Some(old) = self.buf[slot].take() {
-                // Release retention first; then revoke if not retained anywhere else.
                 #[allow(unused_variables)]
                 if let Some(url) = old.url {
                     crate::release_url(&url);
@@ -65,21 +78,18 @@ impl HistoryRing {
         } else {
             self.len += 1;
         }
-        // Insert at head, advance head
         let slot = self.head;
-        // Ensure url string stored exactly once (move)
         let url = e.url.take();
-        // Retain the URL while the snapshot lives in the ring buffer
+        let params = e.params.take();
         if let Some(u) = url.as_ref() {
             crate::retain_url(u);
         }
-        self.buf[slot] = Some(Entry { id: e.id, hash8: e.hash8, url });
+        self.buf[slot] = Some(Entry { id: e.id, hash8: e.hash8, url, params });
         self.head = (self.head + 1) % self.cap;
-        // Selection becomes newest
         self.sel = Some(0);
     }
 
-    /// Move selection to previous (older). Returns true if moved.
+    /// Move selection to previous (older).
     pub fn select_prev(&mut self) -> bool {
         if self.len == 0 {
             return false;
@@ -93,7 +103,7 @@ impl HistoryRing {
         }
     }
 
-    /// Move selection to next (newer). Returns true if moved.
+    /// Move selection to next (newer).
     pub fn select_next(&mut self) -> bool {
         if self.len == 0 {
             return false;
@@ -107,12 +117,12 @@ impl HistoryRing {
         }
     }
 
-    /// Get selection logical index (0=newest) if any.
+    /// Get selection index (0=newest).
     pub fn selection(&self) -> Option<usize> {
         self.sel
     }
 
-    /// Returns up to K visible entries ordered newest→older.
+    /// Return up to k entries ordered newest→older.
     pub fn get_visible(&self, k: usize) -> Vec<&Entry> {
         let take_n = k.min(self.len);
         let mut out = Vec::with_capacity(take_n);
@@ -126,7 +136,7 @@ impl HistoryRing {
     }
 }
 
-// --- Global ring access for orchestrator integration (allocation-light, optional UI consumer) ---
+ 
 
 struct RingState {
     ring: HistoryRing,
@@ -136,7 +146,7 @@ struct RingState {
 thread_local! {
     static GLOBAL_RING: std::cell::RefCell<Option<RingState>> = std::cell::RefCell::new(None);
 }
-
+/// Ensure a global ring exists.
 fn ensure_installed(default_cap: usize) {
     GLOBAL_RING.with(|g| {
         if g.borrow().is_none() {
@@ -145,7 +155,7 @@ fn ensure_installed(default_cap: usize) {
     });
 }
 
-/// Set global history capacity (install if missing). Trims when reducing.
+/// Set the global history capacity, trimming if reduced.
 pub fn set_global_capacity(cap: usize) {
     ensure_installed(cap);
     GLOBAL_RING.with(|g| {
@@ -154,14 +164,14 @@ pub fn set_global_capacity(cap: usize) {
             let mut new_ring = HistoryRing::with_capacity(cap.max(1));
             for e in state.ring.get_visible(state.ring.len()).into_iter().rev() {
                 // push in oldest→newest to preserve order when pushing
-                new_ring.push(Entry { id: e.id, hash8: e.hash8.clone(), url: e.url.clone() });
+                new_ring.push(Entry { id: e.id, hash8: e.hash8.clone(), url: e.url.clone(), params: e.params.clone() });
             }
             state.ring = new_ring;
         }
     });
 }
 
-/// Push snapshot into global ring using a structural hash and URL; returns new id.
+/// Push a snapshot into the global ring and return its id.
 pub fn push_snapshot(hash_full: &str, url: &str) -> u64 {
     ensure_installed(8);
     let hash8 = &hash_full[..hash_full.len().min(8)];
@@ -175,10 +185,90 @@ pub fn push_snapshot(hash_full: &str, url: &str) -> u64 {
     })
 }
 
-/// Get up to K visible entries (owned clones) ordered newest→older.
+/// Push a snapshot with associated render parameters and return its id.
+pub fn push_snapshot_with_args(hash_full: &str, url: &str, params: crate::RenderArgs) -> u64 {
+    ensure_installed(8);
+    let hash8 = &hash_full[..hash_full.len().min(8)];
+    GLOBAL_RING.with(|g| {
+        let mut b = g.borrow_mut();
+        let state = b.as_mut().unwrap();
+        let id = state.next_id;
+        state.next_id = state.next_id.wrapping_add(1);
+        state.ring.push(Entry::with_params(id, hash8, Some(url.to_string()), Some(params)));
+        id
+    })
+}
+
+/// Get up to k visible entries as owned clones (newest→older).
 pub fn get_visible_owned(k: usize) -> Vec<Entry> {
     ensure_installed(8);
     GLOBAL_RING.with(|g| if let Some(state) = g.borrow().as_ref() { state.ring.get_visible(k).into_iter().cloned().collect() } else { Vec::new() })
+}
+
+/// Select the previous snapshot globally and return the selected id.
+pub fn select_prev() -> Option<u64> {
+    ensure_installed(8);
+    GLOBAL_RING.with(|g| {
+        if let Some(state) = g.borrow_mut().as_mut() {
+            if state.ring.select_prev() { state.ring.selected_id() } else { state.ring.selected_id() }
+        } else { None }
+    })
+}
+
+/// Select the next snapshot globally and return the selected id.
+pub fn select_next() -> Option<u64> {
+    ensure_installed(8);
+    GLOBAL_RING.with(|g| {
+        if let Some(state) = g.borrow_mut().as_mut() {
+            if state.ring.select_next() { state.ring.selected_id() } else { state.ring.selected_id() }
+        } else { None }
+    })
+}
+
+/// Select a snapshot by id.
+pub fn select_by_id(id: u64) -> bool {
+    ensure_installed(8);
+    GLOBAL_RING.with(|g| {
+        if let Some(state) = g.borrow_mut().as_mut() {
+            // Find logical index (0=newest) of id
+            for logical in 0..state.ring.len() {
+                let slot = state.ring.slot_for(logical);
+                if let Some(ref e) = state.ring.buf[slot] {
+                    if e.id == id { state.ring.sel = Some(logical); return true; }
+                }
+            }
+            false
+        } else { false }
+    })
+}
+
+/// Get the currently selected snapshot id.
+pub fn get_selected_id() -> Option<u64> {
+    ensure_installed(8);
+    GLOBAL_RING.with(|g| g.borrow().as_ref().and_then(|s| s.ring.selected_id()))
+}
+
+/// Get the currently selected render parameters, if any.
+pub fn get_selected_params() -> Option<crate::RenderArgs> {
+    ensure_installed(8);
+    GLOBAL_RING.with(|g| {
+        if let Some(state) = g.borrow().as_ref() {
+            if let Some(logical) = state.ring.sel {
+                let slot = state.ring.slot_for(logical);
+                if let Some(ref e) = state.ring.buf[slot] { return e.params.clone(); }
+            }
+        }
+        None
+    })
+}
+
+impl HistoryRing {
+    fn selected_id(&self) -> Option<u64> {
+        self.sel.map(|logical| {
+            let slot = self.slot_for(logical);
+            self.buf[slot].as_ref().map(|e| e.id).unwrap_or(0)
+        })
+    }
 }
 
 #[cfg(test)]

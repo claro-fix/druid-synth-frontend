@@ -91,10 +91,15 @@ pub fn gallery_grid(props: &GalleryGridProps) -> Html {
                 html!{
                     <crate::components::thumbnail::Thumbnail
                         key={format!("{}-{}", it.name, i)}
-                        name={it.name.clone()}
+                        id={i as u64}
+                        label={it.name.clone()}
+                        url={None::<String>}
+                        size_px={72u32}
                         selected={is_sel}
+                        is_previous={false}
                         index={i}
                         on_select={{ Callback::from(move |_| selected_setter.set(Some(i))) }}
+                        on_restore_previous={None::<Callback<web_sys::MouseEvent>>}
                     />
                 }
             }) }

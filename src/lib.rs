@@ -1,5 +1,3 @@
-// Temporary: suppress noisy warnings in pre-launch dev/test builds.
-// We scope these to non-release/test configurations to avoid hiding issues in production.
 #![cfg_attr(any(test, debug_assertions), allow(unused_imports))]
 #![cfg_attr(any(test, debug_assertions), allow(unused_variables))]
 #![cfg_attr(any(test, debug_assertions), allow(dead_code))]
@@ -9,21 +7,23 @@
 pub mod api2;
 pub use api2 as api;
 mod a11y_audio_help;
-pub mod a11y; // accessibility helpers
+pub mod a11y;
 pub mod audio_cues;
 mod components;
 mod core;
 mod events;
-pub mod export; // export filename resolver
+pub mod export;
 pub mod filters;
 pub mod history_ring;
-mod pages; // gallery, easel, info pages module
+pub mod history_helpers;
+mod history_items;
+mod history_service;
+mod pages;
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
 pub mod params_validation;
-pub mod ui_constants; // Task 48: shared clamp & spacing constants
-// Render arguments summary for UI postbox (new)
+pub mod ui_constants;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
@@ -47,14 +47,12 @@ pub mod theta; // theta presets and Shadow Domain helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer
 
-// Public test-friendly helpers (kept for existing tests)
+pub use crate::history_helpers::history_filter_visible;
+
 pub use crate::components::easel_header::sanitize_label_public;
 pub use crate::components::activations_grid::{apply_change, BatchChange};
-// Re-export ActivationsGrid component for wasm integration tests (virtualization behaviors).
-// Limited to test stability; keep internal until UI API solidifies.
 pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
 pub use crate::components::export_panel::ExportPanel as PublicExportPanel;
-// Public re-exports for tests and limited external usage
 pub use crate::settings::AppSettings as PublicAppSettings;
 
 // Minimal utilities required by orchestrator and components
@@ -62,7 +60,6 @@ use std::collections::{HashMap, VecDeque};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 
-// Lightweight log wrapper usable in wasm and native test builds
 pub(crate) fn log(msg: &str) {
     #[cfg(target_arch = "wasm32")]
     {
@@ -74,8 +71,6 @@ pub(crate) fn log(msg: &str) {
     }
 }
 
-// Global URL retention registry (wasm-only) used to prevent premature revocation.
-// Snapshots retain their image URLs until evicted from the K-sized buffer.
 #[cfg(target_arch = "wasm32")]
 thread_local! {
     static RETAINED_URLS: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
@@ -113,13 +108,11 @@ pub(crate) fn is_url_retained(url: &str) -> bool {
     }
 }
 
-// Tiny LRU cache for object URLs (revokes on eviction under wasm)
 type CacheKeyT = (String, u32, bool);
-// Public because RenderOrchestrator::new accepts an Rc<RefCell<LruCache>>; adjust when API stabilizes.
 pub struct LruCache {
     cap: usize,
     map: HashMap<CacheKeyT, String>,
-    order: VecDeque<CacheKeyT>, // front = LRU, back = MRU
+    order: VecDeque<CacheKeyT>,
 }
 
 impl LruCache {
@@ -128,7 +121,6 @@ impl LruCache {
     }
     pub fn get(&mut self, k: &CacheKeyT) -> Option<&String> {
         if self.map.contains_key(k) {
-            // move to MRU
             if let Some(pos) = self.order.iter().position(|x| x == k) {
                 let key = self.order.remove(pos).unwrap();
                 self.order.push_back(key);
@@ -140,7 +132,6 @@ impl LruCache {
     }
     pub fn put(&mut self, k: CacheKeyT, v: String) {
         if let Some(old) = self.map.get_mut(&k) {
-            // replace and move to MRU; revoke old URL if supported
             #[cfg(target_arch = "wasm32")]
             {
                 if !crate::is_url_retained(old) {
@@ -155,10 +146,8 @@ impl LruCache {
                 self.order.push_back(k.clone());
             }
         } else {
-            // insert new and mark MRU
             self.map.insert(k.clone(), v);
             self.order.push_back(k.clone());
-            // enforce capacity with eviction
             if self.order.len() > self.cap {
                 if let Some(lru_key) = self.order.pop_front() {
                     if let Some(_url) = self.map.remove(&lru_key) {
@@ -180,7 +169,6 @@ use yew::prelude::*;
 #[function_component(App)]
 fn app() -> Html {
     crate::log("App: render start");
-    // On mount, log #app child count for DOM insertion diagnostic
     {
         use yew::prelude::*;
         use_effect_with((), move |_| {
@@ -195,7 +183,6 @@ fn app() -> Html {
     }
 
     use crate::components::split_layout::SplitLayout;
-    // Align global history capacity with current settings on mount
     {
         let settings = use_context::<crate::settings::AppSettingsContext>();
         if let Some(ctx) = settings.as_ref() {
@@ -203,15 +190,12 @@ fn app() -> Html {
             crate::history_ring::set_global_capacity(cap);
         }
     }
-    // Construct orchestrator context only for wasm builds; native tests render without it.
     return html! {
         <crate::app_provider::AppProvider>
             <crate::components::toast::ToastHost>
                 <crate::components::notification_boundary::NotificationBoundary>
-                    // Live region announcer for render start/finish (aria-live polite)
                     <crate::components::status_announcer::StatusAnnouncer />
                     <SplitLayout />
-                    // Dev/test control for audio cues; safe and tiny; disabled when cues are off.
                     <crate::components::test_cues_panel::TestCuesPanel />
                 </crate::components::notification_boundary::NotificationBoundary>
             </crate::components::toast::ToastHost>
@@ -219,10 +203,8 @@ fn app() -> Html {
     };
 }
 
-// Always provide a run_app function for wasm tests and examples.
 #[cfg(target_arch = "wasm32")]
 pub fn run_app() {
-    // Prefer mounting inside #app; fallback to body if missing
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         if let Some(root) = doc.get_element_by_id("app") {
             crate::log("App: mounting into #app");
@@ -234,11 +216,9 @@ pub fn run_app() {
     yew::Renderer::<App>::new().render();
 }
 
-// In non-test builds, expose run_app as the JS start entrypoint.
 #[cfg(all(target_arch = "wasm32", not(feature = "test-api")))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn _start() {
-    // Install a minimal panic hook to surface errors in the browser console
     std::panic::set_hook(Box::new(|info| {
         #[cfg(target_arch = "wasm32")]
         {
@@ -249,13 +229,11 @@ pub fn _start() {
     run_app();
 }
 
-// Test-only: allow wasm tests to mount the app explicitly without relying on the start attribute.
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 pub fn mount_app_for_tests() {
     yew::Renderer::<App>::new().render();
 }
 
-// Minimal re-exports for integration tests (keeps internal module boundaries while exposing components).
 pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
 pub use crate::settings::SettingsProvider as PublicSettingsProvider;
 pub use crate::components::toast::ToastHost as PublicToastHost;
@@ -263,7 +241,6 @@ pub use crate::components::toast::{ToastApi as PublicToastApi, ToastRequest as P
 pub use crate::components::toast::ToastKind as PublicToastKind;
 pub use crate::components::notification_boundary::NotificationBoundary as PublicNotificationBoundary;
 
-// Test-only mount that wraps SplitLayout with providers and toast host to enable UI interactions.
 #[cfg(target_arch = "wasm32")]
 pub fn mount_shell_for_tests() {
     use yew::prelude::*;

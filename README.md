@@ -1,5 +1,17 @@
 # PF Synth Preset Editor
 ### Sidebar Panels
+### History Strip Navigation
+
+The history strip shows recent snapshots with keyboard and button navigation.
+
+Key details:
+- Sizes: 32, 48, 72, 128, 360 px (inspection mode).
+- Shortcuts: Alt+[ previous, Alt+] next (ignored when an input/textarea is focused).
+- Active snapshot has outline and `aria-selected="true"`.
+- Size slider (`thumbnail-size-slider`) exposes `role="slider"` with `aria-valuenow` reflecting pixel size.
+
+See `docs/history_strip.md` for full contract and accessibility notes.
+
 
 The left sidebar is organized into discrete panels sharing a common visual chrome and accessibility contract:
 

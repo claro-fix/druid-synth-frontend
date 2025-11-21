@@ -278,31 +278,16 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     let overlay_cta = if props.current.is_none() {
         html! { <div class="empty-state-cta" role="note" aria-live="off">{"Tip: choose a Render Size on the left and click Render Now to see your first image."}</div> }
     } else { html!{} };
-    if props.show_recent && *container_width >= TWO_UP_THRESHOLD_PX {
-        // Side-by-side when wide enough; reuse previous snapshot label; no extra renders
-        html! {
-            <div ref={container_ref.clone()} class="primary-canvas-row two-up">
-                { overlay_cta.clone() }
-                { canvas_el }
-                <div class="canvas-slot previous" role="img" aria-label={previous_label.clone()}>
-                    { if let Some(url) = prev_img.as_ref() { html!{ <img src={url.clone()} alt={previous_label.clone()} class="canvas-image prev" /> } } else { html!{} } }
-                </div>
-            </div>
-        }
-    } else {
-        // Single view; if show_recent but narrow, render a subtle overlay chip as a reminder
-        let chip = if props.show_recent {
-            html! {<span class="recent-chip" aria-hidden="true">{"Recent"}</span>}
-        } else {
-            html! {}
-        };
-        html! {
-            <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
-                { chip }
-                { overlay_cta }
-                { canvas_el }
-            </div>
-        }
+    // Always single view (previous duplicate canvas removed per Task 50 update).
+    let chip = if props.show_recent {
+        html! {<span class="recent-chip" aria-hidden="true">{"Recent"}</span>}
+    } else { html! {} };
+    html! {
+        <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
+            { chip }
+            { overlay_cta }
+            { canvas_el }
+        </div>
     }
 }
 

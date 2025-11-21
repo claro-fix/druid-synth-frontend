@@ -39,6 +39,8 @@ This document lists the exact literal values for all theme and shared tokens. Th
 - Panel widths
   - --pfse-panel-width-left: 30vw
   - --pfse-panel-width-right: 70vw
+ - History / Thumbnails
+  - --pfse-thumb-size: 72px (dynamic runtime override for history strip sizing)
 
 ## Dark theme tokens (.theme-dark)
 - Background

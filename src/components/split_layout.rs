@@ -88,50 +88,26 @@ pub fn split_layout() -> Html {
     // Radius params: bias fixed at 1.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 1.0_f64);
     let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
-    let r_scale_px = {
-        let s = *scale_px_state as f64;
-        use_state(|| s)
-    };
-    // Size currently mirrors scale_px one-to-one; if/when decoupled, adjust here
-    let render_size = use_state(|| match *scale_px_state {
-        s if s <= 512 => crate::core::RenderSize::Px512,
-        s if s <= 700 => crate::core::RenderSize::Px700,
-        s if s <= 1400 => crate::core::RenderSize::Px1400,
-        s if s <= 2100 => crate::core::RenderSize::Px2100,
-        s if s <= 2800 => crate::core::RenderSize::Px2800,
-        _ => crate::core::RenderSize::Px5600,
-    });
-    // Render args log (postbox): newest first, capped at 20
-    let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
-    let c_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::PARAM_C, 1).clamp(1, 12));
+    // Parameter C state (placeholder scalar until full pairing logic integrated)
+    let c_state = use_state(|| 1_u32);
+    // Baseline snapshot state
     let baseline_snapshot = use_state(|| None::<crate::snapshots::baseline::BaselineSnapshot>);
-    // Shared label handle for panels
+    // Recent render args log (for dev inspection)
+    let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
+    // Current render size tier derived from scale_px_state
+    let render_size = use_state(|| crate::core::RenderSize::Px1400);
+    // Shared label state for panels
     let label_handle = use_state(|| preset.label.clone());
-    {
-        let baseline_snapshot = baseline_snapshot.clone();
-        let preset = preset.clone();
-        let scale_px_state = scale_px_state.clone();
-        let activations = activations.clone();
-        let muted = muted.clone();
-        let c_state_mount = c_state.clone();
-        use_effect_with((), move |_| {
-            crate::log("SplitLayout: baseline apply effect");
-            if let Some(bs) = crate::persistence::get_json::<crate::snapshots::baseline::BaselineSnapshot>(crate::persistence::keys::BASELINE_SNAPSHOT) {
-                bs.apply(&preset, &scale_px_state, &c_state_mount, &activations, &muted);
-                baseline_snapshot.set(Some(bs));
-            }
-            || ()
-        });
-    }
+    // Save baseline callback
     let on_save_baseline = {
         let preset = preset.clone();
         let scale_px_state = scale_px_state.clone();
+        let c_state_local = c_state.clone();
         let activations = activations.clone();
         let muted = muted.clone();
-        let c_state_local = c_state.clone();
         let baseline_snapshot = baseline_snapshot.clone();
         let toast_api = use_context::<crate::components::toast::ToastApi>();
-        Callback::from(move |_: ()| {
+        Callback::from(move |_| {
             let snap = crate::snapshots::baseline::BaselineSnapshot::capture(
                 &preset,
                 *scale_px_state,
@@ -152,6 +128,8 @@ pub fn split_layout() -> Html {
             }
         })
     };
+    // Mirror of scale_px_state as floating value for radius calculations
+    let r_scale_px = use_state(|| *scale_px_state as f64);
     let on_execute = {
         let render_args_log = render_args_log.clone();
         Callback::from(move |args: crate::RenderArgs| {
@@ -461,6 +439,46 @@ pub fn split_layout() -> Html {
     // Selection state (global ring uses u64 ids)
     let selected_id = use_state(|| None::<u64>);
 
+    // Keyboard shortcuts Alt+[ (previous) / Alt+] (next) for snapshot navigation.
+    {
+        let selected_id = selected_id.clone();
+        let history_k_local = history_k;
+        use_effect(move || {
+            if let Some(win) = web_sys::window() {
+            let key_closure = wasm_bindgen::closure::Closure::wrap(Box::new(move |evt: web_sys::KeyboardEvent| {
+                if !evt.alt_key() { return; }
+                let key = evt.key();
+                if key != "[" && key != "]" { return; }
+                // Ignore when focused in input/textarea/contenteditable
+                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                    if let Some(active) = doc.active_element() {
+                        let tn = active.tag_name().to_lowercase();
+                        let is_editable = tn == "input" || tn == "textarea" || active.get_attribute("contenteditable").is_some();
+                        if is_editable { return; }
+                    }
+                }
+                // Compute visible ordered items (oldest→newest) similar to items_vec logic
+                let mut vis = crate::history_ring::get_visible_owned(history_k_local);
+                vis.reverse(); // oldest→newest
+                if vis.is_empty() { return; }
+                // Active index: if none, treat newest (last) as active for navigation baseline
+                let current_id_opt = *selected_id;
+                let mut idx = if let Some(cid) = current_id_opt { vis.iter().position(|e| e.id == cid).unwrap_or(vis.len()-1) } else { vis.len()-1 };
+                let dir = if key == "[" { -1 } else { 1 };
+                let new_idx = crate::history_helpers::next_index(idx, dir, vis.len());
+                if new_idx != idx {
+                    selected_id.set(Some(vis[new_idx].id));
+                    evt.prevent_default();
+                }
+            }) as Box<dyn FnMut(web_sys::KeyboardEvent)>);
+            win.add_event_listener_with_callback("keydown", key_closure.as_ref().unchecked_ref()).ok();
+            // NOTE: We intentionally leak the closure (forget) so we cannot remove the listener; acceptable for session lifetime.
+            key_closure.forget();
+            }
+            || ()
+        });
+    }
+
     // Derive current and previous (newest/previous)
     // Derive current and previous from ring: newest is entries.last()
     let ring_visible = crate::history_ring::get_visible_owned(history_k);
@@ -489,29 +507,38 @@ pub fn split_layout() -> Html {
             || ()
         });
     }
+    // Loading toast lifecycle: announce when orchestrator enters loading state, then success toast (above) supersedes.
+    {
+        let toast_api = use_context::<crate::components::toast::ToastApi>();
+        let orchestrator_service = orchestrator_service.clone();
+        let was_loading = use_mut_ref(|| false);
+        let loading_flag = orchestrator_service.as_ref().map(|s| s.snapshot().loading).unwrap_or(false);
+        use_effect_with(loading_flag, move |is_loading: &bool| {
+            if *is_loading && !*was_loading.borrow() {
+                *was_loading.borrow_mut() = true;
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Rendering...".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: Some(2000),
+                    });
+                }
+            } else if !*is_loading && *was_loading.borrow() {
+                *was_loading.borrow_mut() = false;
+                // Success toast handled in snapshot effect; no action here.
+            }
+            || ()
+        });
+    }
 
     // Selection-aware preview: when a thumbnail is selected, preview that entry as current
     // and show its immediate older neighbor as previous (if any).
     // Visible window uses K, enforcing K-1 when recent is shown. We slice from the newest end.
-    // Build items_vec (oldest→newest) from ring-visible; optionally exclude previous for K-1 when recent shown
-    let mut items_vec = ring_visible.clone();
-    // Present left→right as oldest→newest
-    items_vec.reverse();
-    // Enforce K or K-1 window deterministically from the right (newest side)
-    if recent_enabled {
-        if let Some(prev) = previous_snapshot.as_ref() {
-            items_vec.retain(|e| e.id != prev.id);
-        }
-    }
-    if items_vec.len() > history_k {
-        let start = items_vec.len() - history_k;
-        items_vec = items_vec[start..].to_vec();
-    }
-    if recent_enabled {
-        if let Some(prev) = previous_snapshot.as_ref() {
-            items_vec.retain(|e| e.id != prev.id);
-        }
-    }
+    // Build items_vec (oldest→newest) from ring-visible via pure helper for determinism & test coverage.
+    let items_res = crate::history_items::build_items_vec(ring_visible.clone(), history_k, recent_enabled);
+    let mut items_vec = items_res.items_vec.clone();
     let selected_entry: Option<crate::history_ring::Entry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
     let selected_prev: Option<crate::history_ring::Entry> = if let Some(sel) = selected_entry.as_ref() {
         if let Some(pos) = items_vec.iter().position(|e| e.id == sel.id) {

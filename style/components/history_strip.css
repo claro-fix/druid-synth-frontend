@@ -1,0 +1,21 @@
+/* Component styles: History Strip (extracted Phase 3) */
+/* Tokens assumed defined in global: --pfse-thumb-size, --pfse-accent-primary, surface/border vars */
+.history-strip { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.history-strip-controls { display:flex; align-items:center; gap:12px; }
+.history-strip-scroll { display:flex; gap:clamp(4px, calc(var(--pfse-thumb-size) / 12), 18px); overflow-x:auto; padding:4px 0; white-space:nowrap; }
+.history-strip-scroll::-webkit-scrollbar { height:10px; }
+.history-strip-scroll::-webkit-scrollbar-track { background:var(--surface-2); }
+.history-strip-scroll::-webkit-scrollbar-thumb { background:var(--border-2); border-radius:6px; }
+.history-thumb { position:relative; display:flex; align-items:center; justify-content:center; background:#000; border:1px solid var(--border-2); cursor:pointer; flex:0 0 auto; padding:0; }
+.history-strip .history-thumb img { display:block; width:100%; object-fit:contain; }
+.thumb-active { outline:2px solid var(--pfse-accent-primary); outline-offset:2px; box-shadow:0 0 0 2px var(--pfse-accent-primary); }
+.thumb-size-slider { display:flex; align-items:center; gap:8px; }
+.thumb-size-label { min-width:64px; text-align:center; font-size:13px; color:var(--muted); }
+/* Fallback size classes */
+.thumb-sz-32 { width:32px; height:32px; }
+.thumb-sz-48 { width:48px; height:48px; }
+.thumb-sz-72 { width:72px; height:72px; }
+.thumb-sz-128 { width:128px; height:128px; }
+.thumb-sz-360 { width:360px; height:360px; }
+/* Variable-driven dimension (preferred) */
+.history-strip .history-thumb { width:var(--pfse-thumb-size); height:var(--pfse-thumb-size); }

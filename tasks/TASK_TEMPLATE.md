@@ -3,7 +3,7 @@ Status: planned | in‑progress | implemented | delivered | ready‑to‑close
 Milestone: R0 | R1 | R2
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: PLAN.md → <section>; IMPLEMENTATION.md → <section>; AGENTS.md → <area>
-Depends on: <task ids or “none”>
+Depends on: <task ids or “none”>g
 
 Branch: <kebab-case-branch-name-matching-this-file>
 Task file: tasks/<kebab-case-branch-name>.md
