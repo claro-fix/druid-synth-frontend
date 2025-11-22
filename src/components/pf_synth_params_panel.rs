@@ -3,7 +3,7 @@
 //! Responsibilities:
 //! - Hosts Evol/Yarn controls (delegated to `EvolYarnPanel`).
 //! - Hosts Render Scale control (delegated to `RenderScaleSection`).
-//! - Exposes an Intensity C numeric input (1..12) that is not part of the preset.
+//! - Exposes an Angular Intensity (formerly Intensity C) numeric input (1..12) that is not part of the preset.
 //!
 //! Contract:
 //! - Inputs: preset state handle, scale_px state handle, C value state handle.
@@ -19,7 +19,7 @@ pub struct PfSynthParamsPanelProps {
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
     /// Render scale in pixels (delegated subpanel controls it; mirrored here for consistency).
     pub scale_px: UseStateHandle<u32>,
-    /// Intensity C state (1..12). Not part of the preset; lifted to parent shell.
+    /// Angular Intensity state (1..12). Not part of the preset; lifted to parent shell.
     pub c_value: UseStateHandle<u32>,
 }
 
@@ -44,7 +44,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
         })
     };
 
-    // Intensity C input handler with validation and debounced render
+    // Angular Intensity input handler with validation and debounced render
     let on_c_input = {
         let c_state = c_state.clone();
         let toast_api = toast_api.clone();
@@ -78,13 +78,40 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                 <h5 class="my-0">{"Evolution & Yarn"}</h5>
                 <crate::components::evolyarn_panel::EvolYarnPanel preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
             </section>
-            <section aria-label="Intensity C" class="column">
-                <h5 class="my-0">{"Intensity C (0–1)"}</h5>
-                <div role="group" aria-label="Intensity C input" class="row cols-center">
-                    <label for="param-c" class="label-xs">{"C"}</label>
-                    <input id="param-c" data-testid="param-c" type="number" min="1" max="12" step="1" value={format!("{}", *c_state)} oninput={on_c_input} class="input-lg" />
+            <section aria-label="Angular Intensity" class="column">
+                <h5 class="my-0">{"Angular Intensity"}</h5>
+                <div class="activation-card activation-card--grid" role="group" aria-label="Angular Intensity value editor">
+                    <div class="activation-grid-rows">
+                        <div class="row-coeff" data-testid="angular-intensity-coeff">
+                            <input aria-label="Angular Intensity value"
+                                   id="param-c"
+                                   data-testid="param-c"
+                                   type="text"
+                                   inputmode="numeric"
+                                   pattern="[0-9]*"
+                                   value={format!("{}", *c_state)}
+                                   oninput={on_c_input.clone()}
+                                   class="coeff-input coeff-input--editable coeff-input--heading" />
+                        </div>
+                        <div class="row-incdec" data-testid="angular-intensity-incdec">
+                            <button class="btn btn-lg btn-activ" aria-label="Increase Angular Intensity" onclick={{
+                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
+                                    let cur = *c_state; if cur < 12 { c_state.set(cur + 1); schedule_render.emit(()); }
+                                })
+                            }} data-testid="angular-intensity-inc"><span aria-hidden="true">{"➕"}</span></button>
+                            <button class="btn btn-lg btn-activ" aria-label="Decrease Angular Intensity" onclick={{
+                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
+                                    let cur = *c_state; if cur > 1 { c_state.set(cur - 1); schedule_render.emit(()); }
+                                })
+                            }} data-testid="angular-intensity-dec"><span aria-hidden="true">{"➖"}</span></button>
+                            <button class="btn btn-lg btn-activ coeff-zero-btn" aria-label="Set Angular Intensity to 1" onclick={{
+                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
+                                    if *c_state != 1 { c_state.set(1); schedule_render.emit(()); }
+                                })
+                            }} data-testid="angular-intensity-one"><span aria-hidden="true">{"1"}</span></button>
+                        </div>
+                    </div>
                 </div>
-                <p class="hint">{"Valid range 1–12. Invalid values are rejected."}</p>
             </section>
         </div>
     }

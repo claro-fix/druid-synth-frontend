@@ -80,8 +80,8 @@ The PF Synth Controls panel embeds the unified `RenderExportCluster`:
 	- Debounced auto renders (250 ms) on parameter edits when policy permits.
 	- Accessibility: cluster has role="group" and a polite `role="status"` span; activations grid and theta controls reuse existing ARIA contracts.
 
-	Intensity C
-	- The consolidated parameters panel includes an "Intensity C" input with strict range validation and 250 ms debounce. When persistence is enabled, the value is stored at a flat key.
+	Angular Intensity (formerly Intensity C)
+	- The consolidated parameters panel includes an "Angular Intensity" input (1–12) with strict range validation (same underlying field as prior Intensity C) and 250 ms debounce. When persistence is enabled, the value is stored at a flat key.
 	- Baseline snapshot functionality was removed (Task 54) to simplify state.
 
 ### History internals (Task 23)

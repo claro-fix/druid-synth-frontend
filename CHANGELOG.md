@@ -1,6 +1,18 @@
 ## Unreleased
 - Task: persist-ui-indicators — Inline status + minimal metadata (size_px, policy, debounc_ms, snapshot) with optional persistence; accessible details disclosure; no changes to render outputs.
 
+### Added (Task 58 – Activations Grid & Coefficient UX)
+- Zero coefficient button (`coeff-zero-btn`) replacing ambiguous clear ❌ icon; numeric 0 label with idempotent action (no duplicate history when already zero).
+- Differentiation classes: `.cell-prime--primary` (prime emphasis) and `.cell-index--util` (index deemphasis) plus `.coeff-input--editable` affordance for editable inputs (hover/focus styles).
+- WASM tests: `activations_zero_and_styles_wasm.rs` verifying zero button presence/idempotence and differentiation class rendering.
+
+### Changed (Task 58)
+- Label rename: "Intensity C" → "Angular Intensity" (panel heading, aria-labels, README docs) retaining same validation range [1..12].
+- Help text updated: Clear action now described as Zero with idempotent semantics.
+
+### Fixed (Task 58)
+- Prevent redundant history entries & persistence writes on repeated zeroing of an already-zero coefficient.
+
 ### Added (Task 57 – Navigation & Panel Consolidation)
 - Unified `RenderExportCluster` component consolidating Render (Manual policy only), Download, and deterministic status line (size/policy/debounce with Ready/Rendering prefix).
 - Modular `ThetaWindowSection` migrated into PF Synth Controls panel (formerly Interactive), deprecating legacy `theta_section.rs`.

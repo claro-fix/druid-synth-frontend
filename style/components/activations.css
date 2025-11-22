@@ -33,4 +33,52 @@
 /* Improve number readability inside cells */
 .cell-index,.cell-prime{color:var(--pfse-text-high); text-shadow:0 1px 2px rgba(0,0,0,0.55)}
 .coeff-input{color:var(--pfse-text-high); text-shadow:0 1px 2px rgba(0,0,0,0.55)}
+.coeff-input--heading{font-size:26px; font-weight:600; text-align:center; letter-spacing:.6px; padding:6px 10px;}
+
+/* Differentiation: prime vs index */
+.cell-index--util{opacity:.75; font-weight:500;}
+.cell-prime--primary{font-weight:600; letter-spacing:.5px;}
+
+/* Editable input affordance */
+.coeff-input--editable{cursor:text; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); padding:4px 8px; border-radius:6px; transition:background 140ms ease, box-shadow 140ms ease;}
+.coeff-input--editable:hover{background:var(--pfse-surface-secondary);}
+.coeff-input--editable:focus{outline:none; box-shadow:0 0 0 2px var(--pfse-accent-primary);}
+
+/* Zero button (numeric reset) */
+.coeff-zero-btn{min-width:48px; font-size:18px; font-weight:600; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:8px; color:var(--pfse-text-high); text-shadow:0 1px 2px rgba(0,0,0,0.6);}
+.coeff-zero-btn:hover{background:var(--pfse-surface-secondary);}
+.coeff-zero-btn:active{background:color-mix(in srgb, var(--pfse-accent-primary) 15%, var(--pfse-surface-secondary));}
+
+/* High-contrast icons inside activation buttons */
+.activation-card .btn-activ span[aria-hidden="true"],
+.activation-card .coeff-zero-btn span[aria-hidden="true"]{
+	color:var(--pfse-text-high);
+	text-shadow:0 1px 2px rgba(0,0,0,0.6);
+}
+
+/* Optional caption slot if added later */
+.coeff-zero-caption{font-size:11px; color:var(--pfse-text-muted); letter-spacing:.4px;}
+
+/* Disabled activation button */
+.activation-card .btn-disabled{opacity:.4; cursor:not-allowed; filter:grayscale(40%);} 
+
+/* Glow for unmute action: highlight mute button when cell is muted (aria-pressed=true) */
+.activation-card.cell--muted .btn-activ[aria-pressed="true"]{
+	background: color-mix(in srgb, var(--pfse-accent-primary) 35%, var(--pfse-surface-primary) 65%);
+	box-shadow: 0 0 0 2px var(--pfse-accent-primary), 0 0 8px 2px rgba(0,0,0,0.6);
+	border-color: var(--pfse-accent-primary);
+	color: var(--pfse-text-high);
+}
+.activation-card.cell--muted .btn-activ[aria-pressed="true"] span[aria-hidden="true"]{ text-shadow:0 1px 3px rgba(0,0,0,0.7); }
+
+/* Viewport: remove explicit scrolling; allow content to size naturally */
+.scroll-viewport{overflow:visible;}
+
+/* Prime metallic banner */
+.prime-banner{display:flex; width:100%; align-items:center; justify-content:center; padding:6px 10px; border-radius:10px; position:relative; background:linear-gradient(135deg, hsl(var(--prime-hue) 70% 55%) 0%, hsl(var(--prime-hue) 80% 48%) 40%, hsl(var(--prime-hue) 95% 42%) 100%); box-shadow:0 2px 6px rgba(0,0,0,.55), inset 0 0 8px rgba(255,255,255,.18); overflow:visible; cursor:pointer; border:2px solid transparent; transition:box-shadow 160ms ease, border-color 160ms ease;}
+.prime-banner:hover{box-shadow:0 3px 10px rgba(0,0,0,.6), inset 0 0 10px rgba(255,255,255,.25);}
+.prime-banner:focus{outline:none; box-shadow:0 0 0 3px var(--pfse-accent-primary), 0 3px 10px rgba(0,0,0,.65);}
+.prime-banner--muted{background:linear-gradient(135deg, hsl(var(--prime-hue) 20% 25%) 0%, hsl(var(--prime-hue) 25% 20%) 40%, hsl(var(--prime-hue) 30% 15%) 100%); border-color:hsl(var(--prime-hue) 80% 45%); box-shadow:0 0 0 2px hsl(var(--prime-hue) 80% 45%), 0 2px 6px rgba(0,0,0,.7), inset 0 0 4px rgba(255,255,255,.15);}
+.prime-banner:before{content:""; position:absolute; inset:0; border-radius:10px; background:linear-gradient(75deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,.25) 70%, rgba(255,255,255,0) 100%); pointer-events:none;}
+.prime-number{font-size:40px; font-weight:800; letter-spacing:1px; line-height:1; color:#fff; text-shadow:0 3px 8px rgba(0,0,0,.75), 0 0 12px rgba(0,0,0,.6); position:relative; top:2px;}
 
