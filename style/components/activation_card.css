@@ -1,0 +1,43 @@
+/* Activation card styling and state variants */
+.activation-card{background:var(--pfse-surface-secondary); border:1px solid var(--pfse-border-secondary); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; position:relative; min-height:140px}
+.activation-card:focus{outline:2px solid var(--ring); outline-offset:2px}
+.activation-card-header{display:flex; justify-content:space-between; align-items:center; font-size:11px; letter-spacing:.5px; color:var(--muted)}
+.activation-card-weight{font-size:15px; font-weight:600; font-family:monospace; overflow:hidden; text-overflow:ellipsis}
+.activation-card-meta{display:flex; gap:6px; font-size:11px; color:var(--muted)}
+.activation-card-actions{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:4px; margin-top:4px}
+.activation-card-actions button{width:100%}
+
+/* State classes based on value sign & mute */
+.cell--pos .activation-card-weight{color:var(--success)}
+.cell--neg .activation-card-weight{color:var(--danger)}
+.cell--muted{opacity:.45; filter:saturate(.3)}
+.cell--muted .activation-card-weight{color:var(--muted)}
+
+/* Selected & focused layering refinement */
+.cell--selected.activation-card{box-shadow:0 0 0 2px #66c}
+.cell--focused.activation-card{box-shadow:0 0 0 2px #4af}
+
+/* Input inside card */
+.activation-card input[type="text"]{background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 8px; color:var(--text); font-family:monospace; font-size:14px}
+.activation-card input[type="text"]:focus{outline:2px solid var(--ring); outline-offset:2px}
+
+/* New grid layout */
+/* Four-row layout */
+.activation-card--grid{padding:4px; border-radius:10px}
+.activation-grid-rows{display:flex; flex-direction:column; gap:8px}
+.row-top{display:flex; gap:8px; align-items:center}
+.cell-index,.cell-prime{flex:1; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:6px; padding:10px 0; text-align:center; font-size:15px; font-weight:600; letter-spacing:.4px}
+.row-coeff{display:flex}
+.coeff-input{width:100%; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:6px; padding:10px 14px; font-family:var(--pfse-font-mono); font-size:16px; line-height:1.3}
+.row-incdec,.row-mute-clear{display:flex; gap:10px}
+.btn-activ{flex:1; min-height:46px; font-size:20px; display:flex; align-items:center; justify-content:center; border-radius:8px; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); cursor:pointer; transition:background 140ms ease, transform 80ms ease}
+.btn-activ:hover{background:var(--pfse-surface-secondary)}
+.btn-activ:active{transform:scale(.97)}
+.btn-activ[aria-pressed="true"]{background:color-mix(in srgb, var(--pfse-danger) 18%, var(--pfse-surface-secondary) 82%);}
+.btn-activ:focus{outline:2px solid var(--pfse-focus-ring-color); outline-offset:2px}
+
+/* Adaptive layout for very narrow panels */
+@media (max-width:640px){
+  .activation-card{min-height:120px}
+  .btn-activ{min-height:42px; font-size:18px}
+}

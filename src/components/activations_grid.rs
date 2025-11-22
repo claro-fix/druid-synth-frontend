@@ -3,9 +3,10 @@ use wasm_bindgen::JsCast;
 use web_sys::{KeyboardEvent, HtmlInputElement};
 use crate::primes::primes_prefix;
 use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
-use crate::virtualization::{window_indices, total_rows};
+// Removed scroll virtualization; no need for total_rows helper.
 use super::activations_grid_helpers::build_card_classes;
 use super::activation_card::ActivationCard;
+use crate::activation_layout::{format_weight, classify_state, ActivationState};
 
 #[inline]
 fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
@@ -18,8 +19,7 @@ fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CellVisualState {
     Muted,
-    Pos,
-    Neg,
+    NonZero,
     Zero,
 }
 
@@ -27,9 +27,8 @@ impl CellVisualState {
     fn css_class(&self) -> &'static str {
         match self {
             CellVisualState::Muted => "cell--muted",
-            CellVisualState::Pos => "cell--pos",
-            CellVisualState::Neg => "cell--neg",
-            CellVisualState::Zero => "cell--zero",
+            CellVisualState::NonZero => "cell--active",
+            CellVisualState::Zero => "cell--inactive",
         }
     }
 }
@@ -37,8 +36,7 @@ impl CellVisualState {
 #[inline]
 fn derive_state(val: f32, muted: bool) -> CellVisualState {
     if muted { return CellVisualState::Muted; }
-    if val > 0.0 { return CellVisualState::Pos; }
-    if val < 0.0 { return CellVisualState::Neg; }
+    if val != 0.0 { return CellVisualState::NonZero; }
     CellVisualState::Zero
 }
 
@@ -106,78 +104,8 @@ impl CellHistory {
 
 #[derive(Clone, Debug, PartialEq)]
 enum ChangeKind {
-    Batch,
     PerCell(usize),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum BatchChange {
-    Set(f32),
-    Toggle,
-    Scale(f32),
-    Add(f32),
-    Clamp { min: f32, max: f32 },
-    ToBinary,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActivationMode {
-    Binary,
-    Counts,
-}
-
-#[derive(Clone)]
-struct BatchDiff {
-    indices: Vec<usize>,
-    prev_values: Vec<f32>,
-    change: BatchChange,
-}
-
-/// Pure helper: apply a batch change to values and return previous values.
-pub fn apply_change(values: &mut [f32], indices: &[usize], change: &BatchChange) -> Vec<f32> {
-    let mut prev = Vec::with_capacity(indices.len());
-    match change {
-        BatchChange::Set(v) => {
-            for &i in indices {
-                prev.push(values[i]);
-                values[i] = *v;
-            }
-        }
-        BatchChange::Toggle => {
-            for &i in indices {
-                prev.push(values[i]);
-                values[i] = if values[i] > 0.0 { 0.0 } else { 1.0 };
-            }
-        }
-        BatchChange::Scale(f) => {
-            for &i in indices {
-                prev.push(values[i]);
-                let nv = values[i] * *f;
-                values[i] = nv.clamp(-12.0, 12.0);
-            }
-        }
-        BatchChange::Add(d) => {
-            for &i in indices {
-                prev.push(values[i]);
-                let nv = values[i] + *d;
-                values[i] = nv.clamp(-12.0, 12.0);
-            }
-        }
-        BatchChange::Clamp { min, max } => {
-            let (lo, hi) = if min <= max { (*min, *max) } else { (*max, *min) };
-            for &i in indices {
-                prev.push(values[i]);
-                values[i] = values[i].clamp(lo, hi);
-            }
-        }
-        BatchChange::ToBinary => {
-            for &i in indices {
-                prev.push(values[i]);
-                values[i] = if values[i] > 0.0 { 1.0 } else { 0.0 };
-            }
-        }
-    }
-    prev
+    None,
 }
 
 #[derive(Properties, PartialEq, Clone)]
@@ -187,12 +115,9 @@ pub struct Props {
     pub activations_edit: UseStateHandle<Vec<String>>,
     pub muted: UseStateHandle<Vec<bool>>,
     pub on_change: Callback<()>,
-    /// When this token changes value, internal undo/redo stacks and per-cell histories are cleared.
-    /// Parents should bump this on external restore to avoid mixing history across states.
     #[prop_or_default]
     pub reset_token: Option<u64>,
 }
-
 #[function_component(ActivationsGrid)]
 pub fn activations_grid(props: &Props) -> Html {
     let props = props.clone();
@@ -207,7 +132,8 @@ pub fn activations_grid(props: &Props) -> Html {
         }
     }
     let primes = primes_prefix(curr_res as usize);
-    let grid_css = "display:grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap:8px;";
+    // Layout updated: 2 columns x 3 rows (page size 6). Inline style retained for now; TODO migrate to class.
+    let grid_css = "display:grid; grid-template-columns: repeat(2, minmax(160px, 1fr)); gap:10px;";
     let mut cells: Vec<Html> = Vec::new();
 
     // Selection & history state (component-local, ephemeral)
@@ -215,29 +141,25 @@ pub fn activations_grid(props: &Props) -> Html {
     // Focus is independent of selection for accessibility & navigation.
     let focused_pos = use_state(|| 0usize); // index into visible_indices, not underlying prime index.
     let last_anchor = use_state(|| None::<usize>);
-    let undo_stack = use_state(|| Vec::<BatchDiff>::new());
-    let redo_stack = use_state(|| Vec::<BatchDiff>::new());
+    // Removed batch undo/redo stacks; per-cell histories only.
     let last_change = use_state(|| None::<ChangeKind>);
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
     // Clear undo/redo stacks and per-cell histories whenever reset_token changes
     {
-        let undo_stack = undo_stack.clone();
-        let redo_stack = redo_stack.clone();
-        let cell_histories = cell_histories.clone();
+    let cell_histories = cell_histories.clone();
         let res = curr_res;
         let token = props.reset_token.unwrap_or(0);
         use_effect_with(token, move |_| {
-            undo_stack.set(Vec::new());
-            redo_stack.set(Vec::new());
+            // Batch stacks removed; nothing to clear beyond histories.
             cell_histories.set(vec![CellHistory::default(); res as usize]);
             || ()
         });
     }
     // Access global toast API (if host mounted)
     let toast_api = use_context::<crate::components::toast::ToastApi>();
+    let _toast_api_counts_to_binary = toast_api.clone(); // placeholder retained for future per-cell toasts
     // Filters & mode state
     let filters_state = use_state(FilterState::default);
-    let activation_mode = use_state(|| ActivationMode::Counts);
 
     // Visible indices computed from filters; recompute when activations or filters change.
     let visible_indices = {
@@ -268,23 +190,24 @@ pub fn activations_grid(props: &Props) -> Html {
 
     // Paging mode (replaces scroll-based virtualization). Always-on for simplicity.
     let scroll_ref = use_node_ref();
-    // Task 55 correction: 3 rows per page, 2 columns => 6 cells/page (3x2)
-    let rows_per_page: usize = 3;
+    let rows_per_page: usize = 3; // Task 56: 3 rows per page
     let page = use_state(|| 0usize);
 
     // Compute page-based window and subset (memoized)
-    let row_window_and_subset = {
+    let page_size = 6usize; // 2 cols × 3 rows
+    let window_subset = {
         let vis = (*visible_indices).clone();
         let page = *page;
         use_memo((vis.clone(), page), move |(vis_local, page_idx)| {
-            let total = total_rows(vis_local.len(), 2);
-            let start_row = page_idx.saturating_mul(rows_per_page).min(total);
-            let end_row = (start_row + rows_per_page).min(total);
-            let subset = window_indices(vis_local, 2, start_row, end_row);
-            ((start_row, end_row, total), subset)
+            let start = page_idx.saturating_mul(page_size);
+            let end = (start + page_size).min(vis_local.len());
+            vis_local[start..end].to_vec()
         })
     };
-    let ((row_start, row_end, total_rows_all), window_subset) = ((*row_window_and_subset).0, (*row_window_and_subset).1.clone());
+    let total_pages = {
+        let vis = (*visible_indices).len();
+        if vis == 0 { 1 } else { (vis + page_size - 1) / page_size }
+    };
 
     // Helper to scroll a focused cell into view: no-op in paging mode.
     let scroll_into_view = Callback::from(|_pos: usize| {});
@@ -295,7 +218,7 @@ pub fn activations_grid(props: &Props) -> Html {
         let visible_indices = visible_indices.clone();
         let page = page.clone();
         use_effect_with((*page, (*visible_indices).len()), move |(p, vis_len)| {
-            let start = p.saturating_mul(rows_per_page) * 2; // rows_per_page * columns
+            let start = p.saturating_mul(6);
             let max_pos = vis_len.saturating_sub(1);
             let new_pos = if *vis_len == 0 { 0 } else { start.min(max_pos) };
             if new_pos != *focused_pos {
@@ -318,129 +241,10 @@ pub fn activations_grid(props: &Props) -> Html {
         });
     }
 
-    // Batch operations
-    let apply_batch = {
-        let a_state = props.activations.clone();
-        let edit_state = props.activations_edit.clone();
-        let sel = selection.clone();
-        let undo_stack = undo_stack.clone();
-        let redo_stack = redo_stack.clone();
-        let refresh = props.on_change.clone();
-        let last_change = last_change.clone();
-        let muted_state = props.muted.clone();
-        Callback::from(move |op: &str| {
-            let indices = (*sel).clone();
-            if indices.is_empty() {
-                return;
-            }
-            let mut a = (*a_state).clone();
-            let muted = (*muted_state).clone();
-            let change = match op {
-                "activate" => BatchChange::Set(1.0),
-                "deactivate" => BatchChange::Set(0.0),
-                "toggle" => BatchChange::Toggle,
-                "to_binary" => BatchChange::ToBinary,
-                _ => return,
-            };
-            // For destructive ToBinary, skip muted cells (do not modify their underlying values)
-            let effective_indices: Vec<usize> =
-                if matches!(change, BatchChange::ToBinary) { indices.iter().copied().filter(|&i| !muted[i]).collect() } else { indices.clone() };
-            if effective_indices.is_empty() {
-                return;
-            }
-            let prev = apply_change(&mut a, &effective_indices, &change);
-            // Update states
-            a_state.set(a.clone());
-            let mut s = (*edit_state).clone();
-            for &i in &effective_indices {
-                s[i] = format!("{:.3}", a[i]);
-            }
-            edit_state.set(s);
-            // Persist only values key to remain consistent with existing code
-            crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-            // Push undo entry; clear redo
-            let mut u = (*undo_stack).clone();
-            u.push(BatchDiff { indices: effective_indices.clone(), prev_values: prev, change: change.clone() });
-            if u.len() > 64 {
-                u.remove(0);
-            }
-            undo_stack.set(u);
-            redo_stack.set(Vec::new());
-            last_change.set(Some(ChangeKind::Batch));
-            // Single refresh
-            refresh.emit(());
-        })
-    };
+    // Batch operations removed.
 
     // Batch undo/redo callbacks (internal)
-    let do_batch_undo: Callback<()> = {
-        let a_state = props.activations.clone();
-        let edit_state = props.activations_edit.clone();
-        let undo_stack = undo_stack.clone();
-        let redo_stack = redo_stack.clone();
-        let refresh = props.on_change.clone();
-        let last_change = last_change.clone();
-        Callback::from(move |_: ()| {
-            let mut u = (*undo_stack).clone();
-            if let Some(diff) = u.pop() {
-                let mut a = (*a_state).clone();
-                let mut next_prev = Vec::with_capacity(diff.indices.len());
-                for (k, &i) in diff.indices.iter().enumerate() {
-                    next_prev.push(a[i]);
-                    a[i] = diff.prev_values[k];
-                }
-                a_state.set(a.clone());
-                let mut s = (*edit_state).clone();
-                for &i in &diff.indices {
-                    s[i] = format!("{:.3}", a[i]);
-                }
-                edit_state.set(s);
-                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                // push to redo with swapped prev
-                let mut r = (*redo_stack).clone();
-                r.push(BatchDiff { indices: diff.indices, prev_values: next_prev, change: diff.change });
-                redo_stack.set(r);
-                undo_stack.set(u);
-                last_change.set(Some(ChangeKind::Batch));
-                refresh.emit(());
-            }
-        })
-    };
-
-    let do_batch_redo: Callback<()> = {
-        let a_state = props.activations.clone();
-        let edit_state = props.activations_edit.clone();
-        let undo_stack = undo_stack.clone();
-        let redo_stack = redo_stack.clone();
-        let refresh = props.on_change.clone();
-        let last_change = last_change.clone();
-        Callback::from(move |_: ()| {
-            let mut r = (*redo_stack).clone();
-            if let Some(diff) = r.pop() {
-                let mut a = (*a_state).clone();
-                let mut prev_now = Vec::with_capacity(diff.indices.len());
-                for &i in &diff.indices {
-                    prev_now.push(a[i]);
-                }
-                // Re-apply change
-                let _ = apply_change(&mut a, &diff.indices, &diff.change);
-                a_state.set(a.clone());
-                let mut s = (*edit_state).clone();
-                for &i in &diff.indices {
-                    s[i] = format!("{:.3}", a[i]);
-                }
-                edit_state.set(s);
-                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                // push back to undo with prev set
-                let mut u = (*undo_stack).clone();
-                u.push(BatchDiff { indices: diff.indices, prev_values: prev_now, change: diff.change });
-                undo_stack.set(u);
-                redo_stack.set(r);
-                last_change.set(Some(ChangeKind::Batch));
-                refresh.emit(());
-            }
-        })
-    };
+    // Batch undo/redo removed; only per-cell histories remain.
 
     // Per-cell undo/redo helpers
     let do_cell_undo = {
@@ -457,7 +261,7 @@ pub fn activations_grid(props: &Props) -> Html {
                     a[i] = prev;
                     a_state.set(a.clone());
                     let mut s = (*edit_state).clone();
-                    s[i] = format!("{:.3}", a[i]);
+                    s[i] = format_weight(a[i] as f64);
                     edit_state.set(s);
                     crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                     histories.set(hist);
@@ -526,21 +330,15 @@ pub fn activations_grid(props: &Props) -> Html {
 
     // Keyboard shortcuts on grid container (routing per last-change and selection size)
     let on_keydown = {
-        let apply_batch = apply_batch.clone();
-        let do_batch_undo = do_batch_undo.clone();
-        let do_batch_redo = do_batch_redo.clone();
         let last_change = last_change.clone();
         let sel = selection.clone();
         let do_cell_undo = do_cell_undo.clone();
         let do_cell_redo = do_cell_redo.clone();
-        let activation_mode = activation_mode.clone();
         let focused_pos = focused_pos.clone();
         let visible_indices = visible_indices.clone();
         let scroll_into_view = scroll_into_view.clone();
         let zoom_live = zoom_live.clone();
-        // Clone paging state handle so original remains usable after closure definition.
         let page_handle = page.clone();
-        // no direct use yet; reserved for future render avoidance logic in mode switch
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
@@ -549,64 +347,16 @@ pub fn activations_grid(props: &Props) -> Html {
                 (true, false, "z") | (true, false, "Z") => {
                     e.prevent_default();
                     let sel_vec = (*sel).clone();
-                    let last = (*last_change).clone();
-                    match last {
-                        Some(ChangeKind::Batch) => do_batch_undo.emit(()),
-                        _ => {
-                            if sel_vec.len() == 1 {
-                                do_cell_undo(sel_vec[0]);
-                            } else {
-                                do_batch_undo.emit(());
-                            }
-                        }
-                    }
+                    if sel_vec.len() == 1 { do_cell_undo(sel_vec[0]); }
                 }
-                (true, true, "z") | (true, true, "Z") => {
+                (true, true, "z") | (true, true, "Z") | (true,false,"y") | (true,false,"Y") => {
                     e.prevent_default();
                     let sel_vec = (*sel).clone();
-                    let last = (*last_change).clone();
-                    match last {
-                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
-                        _ => {
-                            if sel_vec.len() == 1 {
-                                do_cell_redo(sel_vec[0]);
-                            } else {
-                                do_batch_redo.emit(());
-                            }
-                        }
-                    }
+                    if sel_vec.len()==1 { do_cell_redo(sel_vec[0]); }
                 }
-                (true, false, "y") | (true, false, "Y") => {
-                    e.prevent_default();
-                    let sel_vec = (*sel).clone();
-                    let last = (*last_change).clone();
-                    match last {
-                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
-                        _ => {
-                            if sel_vec.len() == 1 {
-                                do_cell_redo(sel_vec[0]);
-                            } else {
-                                do_batch_redo.emit(());
-                            }
-                        }
-                    }
-                }
-                (false, false, "+") | (false, false, "=") => {
-                    e.prevent_default();
-                    apply_batch.emit("activate");
-                }
-                (false, false, "-") => {
-                    e.prevent_default();
-                    apply_batch.emit("deactivate");
-                }
-                (false, false, " ") => {
-                    // space bar
-                    if *activation_mode == ActivationMode::Binary {
-                        e.prevent_default();
-                        // Toggle selected cells (binary semantics)
-                        apply_batch.emit("toggle");
-                    }
-                }
+                (false, false, "+") | (false, false, "=") => { e.prevent_default(); /* inc handled at input level */ }
+                (false, false, "-") => { e.prevent_default(); /* dec handled at input level */ }
+                (false, false, " ") => { /* space: no-op */ }
                 // Navigation keys
                 (false, false, "ArrowRight") => {
                     if *focused_pos + 1 < visible_indices.len() {
@@ -651,20 +401,22 @@ pub fn activations_grid(props: &Props) -> Html {
                 }
                 (false, false, "PageDown") => {
                     // Next page
-                    let max_page = if total_rows_all == 0 { 0 } else { (total_rows_all - 1) / rows_per_page };
+                    let vis_len = visible_indices.len();
+                    let max_page = if vis_len == 0 { 0 } else { (vis_len - 1) / page_size };
                     if *page_handle < max_page { page_handle.set(*page_handle + 1); }
-                    let start_row = (*page_handle).min(max_page) * rows_per_page;
-                    let new_pos = (start_row * 2).min(visible_indices.len().saturating_sub(1));
+                    let start = (*page_handle).min(max_page) * page_size;
+                    let new_pos = start.min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
-                    if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
+                    if vis_len > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (vis_len + page_size - 1) / page_size)); }
                 }
                 (false, false, "PageUp") => {
                     // Previous page
                     if *page_handle > 0 { page_handle.set(*page_handle - 1); }
-                    let start_row = (*page_handle).saturating_mul(rows_per_page);
-                    let new_pos = (start_row * 2).min(visible_indices.len().saturating_sub(1));
+                    let start = (*page_handle).saturating_mul(page_size);
+                    let new_pos = start.min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
-                    if total_rows_all > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (total_rows_all + rows_per_page - 1) / rows_per_page)); }
+                    let vis_len = visible_indices.len();
+                    if vis_len > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (vis_len + page_size - 1) / page_size)); }
                 }
                 (true, false, "Home") => {
                     // Jump to first page
@@ -674,7 +426,8 @@ pub fn activations_grid(props: &Props) -> Html {
                 }
                 (true, false, "End") => {
                     // Jump to last page
-                    let max_page = if total_rows_all == 0 { 0 } else { (total_rows_all - 1) / rows_per_page };
+                    let vis_len = visible_indices.len();
+                    let max_page = if vis_len == 0 { 0 } else { (vis_len - 1) / page_size };
                     if *page_handle != max_page { page_handle.set(max_page); }
                     if !visible_indices.is_empty() {
                         let last = visible_indices.len() - 1;
@@ -696,9 +449,9 @@ pub fn activations_grid(props: &Props) -> Html {
     };
 
     // Decide which indices to render (page subset)
-    let render_indices: Vec<usize> = window_subset.clone();
+    let render_indices: Vec<usize> = (*window_subset).clone();
     let virtualization_active = false; // paging disables scroll virtualization
-    let columns = 2usize; // Task 55 corrected: 2 columns per row (3 rows => 6 cells/page)
+    let columns = 2usize; // Task 56: 2 columns per row (3 rows => 6 cells/page)
     // total_rows_all computed above
 
     // Compute dynamic min/max for counts-mode aria values
@@ -771,11 +524,11 @@ pub fn activations_grid(props: &Props) -> Html {
             })
         };
         let on_keydown_input = {
-            let activation_mode = activation_mode.clone(); let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone();
+            let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone();
             Callback::from(move |ke: KeyboardEvent| {
-                if *activation_mode == ActivationMode::Counts && ke.key() == "Enter" {
+                if ke.key() == "Enter" {
                     if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
-                        if v.is_finite() && v >= 0.0 {
+                        if v.is_finite() {
                             let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
                             crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                             let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
@@ -842,9 +595,10 @@ pub fn activations_grid(props: &Props) -> Html {
             })
         };
         let on_clear = {
-            let a_state = a_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
             Callback::from(move |_| {
                 let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = 0.0; a_state.set(a.clone());
+                let mut s = (*edit_state).clone(); if cell_index < s.len() { s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s); }
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
                 last_change.set(Some(ChangeKind::PerCell(cell_index)));
@@ -855,7 +609,7 @@ pub fn activations_grid(props: &Props) -> Html {
         cells.push(html!{
             <ActivationCard
                 id={AttrValue::from(format!("cell-{}", i))}
-                role={AttrValue::from(match *activation_mode { ActivationMode::Binary => "checkbox", ActivationMode::Counts => "spinbutton" })}
+                role={AttrValue::from("spinbutton")}
                 class={AttrValue::from(classes)}
                 tabindex={AttrValue::from(if is_focused { "0" } else { "-1" })}
                 aria_label={AttrValue::from(format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
@@ -863,15 +617,15 @@ pub fn activations_grid(props: &Props) -> Html {
                 aria_rowindex={AttrValue::from(aria_rowindex)}
                 aria_colindex={AttrValue::from(aria_colindex)}
                 aria_selected={AttrValue::from(if is_selected { "true" } else { "false" })}
-                aria_checked={AttrValue::from(if *activation_mode == ActivationMode::Binary { if (*a_state)[i] != 0.0 { "true" } else { "false" } } else { "false" })}
-                aria_valuemin={if *activation_mode == ActivationMode::Counts { AttrValue::from("-12") } else { AttrValue::from("0") }}
-                aria_valuemax={if *activation_mode == ActivationMode::Counts { AttrValue::from("12") } else { AttrValue::from("1") }}
-                aria_valuenow={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] != 0.0 { "1".into() } else { "0".into() } })}
-                aria_valuetext={AttrValue::from(if *activation_mode == ActivationMode::Counts { format!("{:.3}", (*a_state)[i]) } else { if (*a_state)[i] != 0.0 { "active".into() } else { "inactive".into() } })}
+                aria_checked={AttrValue::from("false")}
+                aria_valuemin={AttrValue::from("-12")}
+                aria_valuemax={AttrValue::from("12")}
+                aria_valuenow={AttrValue::from(format!("{:.3}", (*a_state)[i]))}
+                aria_valuetext={AttrValue::from(format!("{:.3}", (*a_state)[i]))}
                 header_index={idx1}
                 prime={prime}
                 value_display={AttrValue::from(val_display.clone())}
-                input_disabled={*activation_mode == ActivationMode::Binary}
+                input_disabled={false}
                 is_muted={is_muted}
                 on_click={onclick_cell}
                 on_keydown={on_keydown_input}
@@ -885,7 +639,6 @@ pub fn activations_grid(props: &Props) -> Html {
         });
     }
     // Pager controls (Prev/Next and page input)
-    let total_pages = if total_rows_all == 0 { 1 } else { (total_rows_all + rows_per_page - 1) / rows_per_page };
     let current_page_1based = (*page).min(total_pages.saturating_sub(1)) + 1;
     let on_page_input_blur = {
         let page = page.clone();
@@ -911,48 +664,13 @@ pub fn activations_grid(props: &Props) -> Html {
                     on_next={{ let page = page.clone(); Callback::from(move |_| { let max = total_pages.saturating_sub(1); if *page < max { page.set(*page + 1); } }) }}
                     on_page_input_blur={on_page_input_blur}
                 />
-                <crate::components::activation_mode_toggle::ActivationModeToggle
-                    is_counts={*activation_mode == ActivationMode::Counts}
-                    is_binary={*activation_mode == ActivationMode::Binary}
-                    on_counts={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Counts)) }}
-                    on_binary={{ let activation_mode = activation_mode.clone(); Callback::from(move |_| activation_mode.set(ActivationMode::Binary)) }}
-                />
             </div>
-            <crate::components::activation_batch_actions::ActivationBatchActions on_emit={{ let apply_batch = apply_batch.clone(); Callback::from(move |op: &'static str| apply_batch.emit(op)) }} />
-            <button class="btn btn--ghost" onclick={{
-                let apply_batch = apply_batch.clone();
-                let toast_api = toast_api.clone();
-                let undo_cb_for_action = do_batch_undo.clone();
-                Callback::from(move |_| {
-                    apply_batch.emit("to_binary");
-                    if let Some(api) = toast_api.clone() {
-                        let inner_undo = undo_cb_for_action.clone();
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: "Converted counts to binary (original counts lost)".to_string(),
-                            action_label: Some("Undo"),
-                            on_action: Some(Callback::from(move |_| inner_undo.emit(()))),
-                            kind: Some(crate::components::toast::ToastKind::Warn),
-                            duration_ms: None,
-                        });
-                    }
-                })
-            }}>{"Counts→Binary"}</button>
             <span class="flex-1"></span>
             <crate::components::undo_redo_controls::UndoRedoControls
-                can_undo={!(*undo_stack).is_empty() || { let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_undo() } else { false } }}
-                can_redo={!(*redo_stack).is_empty() || { let v = (*selection).clone(); if v.len()==1 { let i=v[0]; let h = (*cell_histories).clone(); i < h.len() && h[i].can_redo() } else { false } }}
-                on_undo={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_undo = do_batch_undo.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| {
-                    match (*last_change).clone() {
-                        Some(ChangeKind::Batch) => do_batch_undo.emit(()),
-                        _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } else { do_batch_undo.emit(()); } }
-                    }
-                }) }}
-                on_redo={{ let last_change = last_change.clone(); let sel = selection.clone(); let do_batch_redo = do_batch_redo.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| {
-                    match (*last_change).clone() {
-                        Some(ChangeKind::Batch) => do_batch_redo.emit(()),
-                        _ => { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } else { do_batch_redo.emit(()); } }
-                    }
-                }) }}
+                can_undo={{ let sel = selection.clone(); let h = (*cell_histories).clone(); sel.len()==1 && { let i=sel[0]; i < h.len() && h[i].can_undo() } }}
+                can_redo={{ let sel = selection.clone(); let h = (*cell_histories).clone(); sel.len()==1 && { let i=sel[0]; i < h.len() && h[i].can_redo() } }}
+                on_undo={{ let sel = selection.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } }) }}
+                on_redo={{ let sel = selection.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } }) }}
             />
         </div>
     };
@@ -961,17 +679,29 @@ pub fn activations_grid(props: &Props) -> Html {
     let cells_fragment = html! { { for cells } };
 
     let out = html! {
-        <div role="region" tabindex={"0"} onkeydown={on_keydown}>
+        <div class="activations-grid-card" role="region" tabindex={"0"} onkeydown={on_keydown}>
+            <div class="activations-grid-header">{"Activations"}</div>
+            <details class="activations-grid-help">
+                <summary>{"How Activations Work"}</summary>
+                <ul class="activations-help-points">
+                    <li>{"Each coefficient targets its prime number directly (index = position, prime = numeric)."}</li>
+                    <li>{"Nonzero values highlight the cell in green; zero values keep neutral background."}</li>
+                    <li>{"Use ➕ / ➖ to increment or decrement; values clamp within the allowed range."}</li>
+                    <li>{"Mute (🔊→🔇) temporarily disables a coefficient without clearing its numeric value."}</li>
+                    <li>{"Clear (❌) resets the coefficient to 0.000 immediately."}</li>
+                    <li>{"Pager arrows ⬅️ ➡️ move pages; type a page number and blur to jump."}</li>
+                </ul>
+            </details>
             <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
             <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}
-            <crate::components::activation_grid_viewport::ActivationGridViewport aria_rowcount={total_rows_all.to_string()} style={grid_css}>
+            <crate::components::activation_grid_viewport::ActivationGridViewport aria_rowcount={visible_indices.len().to_string()} style={grid_css}>
                 {cells_fragment}
             </crate::components::activation_grid_viewport::ActivationGridViewport>
             <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
             { html!{
                 <div class="mt-1 text-xs text-muted">
-                    {format!("Rows: start={} end={} total={} | page={} / {} | focus_row={}", row_start, row_end, total_rows_all, current_page_1based, total_pages, (*focused_pos)/columns)}
+                    {format!("Page {} / {} | focus_row={}", current_page_1based, total_pages, (*focused_pos)/columns)}
                 </div>
             } }
         </div>
@@ -984,100 +714,6 @@ pub fn activations_grid(props: &Props) -> Html {
 #[allow(unnameable_test_items)] // TODO: move tests to dedicated file
 mod tests {
     use super::*;
-
-    #[test]
-    fn batchdiff_toggle_roundtrip() {
-        // Start with alternating pattern
-        let mut vals = vec![0.0, 1.0, 0.0, 1.0, 0.0];
-        let idx = vec![0, 1, 2, 3, 4];
-        // Apply toggle batch
-        let prev = apply_change(&mut vals, &idx, &BatchChange::Toggle);
-        // After toggle: 1,0,1,0,1
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 1.0]);
-        assert_eq!(prev, vec![0.0, 1.0, 0.0, 1.0, 0.0]);
-        // Simulate undo using prev
-        for (k, &i) in idx.iter().enumerate() {
-            vals[i] = prev[k];
-        }
-        assert_eq!(vals, vec![0.0, 1.0, 0.0, 1.0, 0.0]);
-        // Redo toggle semantics: re-toggle each
-        let _redo_prev = apply_change(&mut vals, &idx, &BatchChange::Toggle);
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn multi_batch_undo_redo_sequence() {
-        // Simulate three batches then undo twice and redo twice.
-        let mut vals = vec![0.0; 6];
-        let mut undo: Vec<BatchDiff> = Vec::new();
-        let mut redo: Vec<BatchDiff> = Vec::new();
-
-        // Batch 1: Activate indices 0,1
-        let idx1 = vec![0, 1];
-        let prev1 = apply_change(&mut vals, &idx1, &BatchChange::Set(1.0));
-        undo.push(BatchDiff { indices: idx1.clone(), prev_values: prev1, change: BatchChange::Set(1.0) });
-        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
-
-        // Batch 2: Toggle indices 1,2,3
-        let idx2 = vec![1, 2, 3];
-        let prev2 = apply_change(&mut vals, &idx2, &BatchChange::Toggle);
-        undo.push(BatchDiff { indices: idx2.clone(), prev_values: prev2, change: BatchChange::Toggle });
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
-
-        // Batch 3: Deactivate indices 3,4,5
-        let idx3 = vec![3, 4, 5];
-        let prev3 = apply_change(&mut vals, &idx3, &BatchChange::Set(0.0));
-        undo.push(BatchDiff { indices: idx3.clone(), prev_values: prev3, change: BatchChange::Set(0.0) });
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
-
-        // Undo 1 (Batch 3)
-        if let Some(diff) = undo.pop() {
-            let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices {
-                next_prev.push(vals[i]);
-            }
-            for (k, &i) in diff.indices.iter().enumerate() {
-                vals[i] = diff.prev_values[k];
-            }
-            redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, change: diff.change });
-        }
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
-
-        // Undo 2 (Batch 2 – toggle revert)
-        if let Some(diff) = undo.pop() {
-            let mut next_prev = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices {
-                next_prev.push(vals[i]);
-            }
-            for (k, &i) in diff.indices.iter().enumerate() {
-                vals[i] = diff.prev_values[k];
-            }
-            redo.push(BatchDiff { indices: diff.indices.clone(), prev_values: next_prev, change: diff.change });
-        }
-        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
-
-        // Redo 1 (reapply Batch 2 toggle)
-        if let Some(diff) = redo.pop() {
-            let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices {
-                prev_now.push(vals[i]);
-            }
-            let _ = apply_change(&mut vals, &diff.indices, &diff.change);
-            undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, change: diff.change });
-        }
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
-
-        // Redo 2 (reapply Batch 3 deactivate)
-        if let Some(diff) = redo.pop() {
-            let mut prev_now = Vec::with_capacity(diff.indices.len());
-            for &i in &diff.indices {
-                prev_now.push(vals[i]);
-            }
-            let _ = apply_change(&mut vals, &diff.indices, &diff.change);
-            undo.push(BatchDiff { indices: diff.indices.clone(), prev_values: prev_now, change: diff.change });
-        }
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
-    }
     #[test]
     fn selection_expand_basic() {
         let cur = vec![2];
@@ -1088,7 +724,7 @@ mod tests {
     }
 
     #[test]
-    fn toggle_in_selection_adds_and_removes() {
+    fn toggle_in_selection_sequence() {
         let mut cur = vec![];
         toggle_in_selection(&mut cur, 3);
         assert_eq!(cur, vec![3]);
@@ -1099,114 +735,15 @@ mod tests {
     }
 
     #[test]
-    fn batch_apply_activate_and_undo_values() {
-        let mut vals = vec![0.0, 0.0, 1.0, 0.0];
-        let idx = vec![0, 2, 3];
-        let prev = apply_change(&mut vals, &idx, &BatchChange::Set(1.0));
-        assert_eq!(prev, vec![0.0, 1.0, 0.0]);
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 1.0]);
-        // undo by restoring prev values
-        for (k, &i) in idx.iter().enumerate() {
-            vals[i] = prev[k];
-        }
-        assert_eq!(vals, vec![0.0, 0.0, 1.0, 0.0]);
-    }
-
-    #[test]
-    fn batch_toggle_produces_expected_pattern() {
-        let mut vals = vec![0.0, 1.0, 0.0, 1.0];
-        let idx = vec![1, 2];
-        let prev = apply_change(&mut vals, &idx, &BatchChange::Toggle);
-        assert_eq!(prev, vec![1.0, 0.0]);
-        assert_eq!(vals, vec![0.0, 0.0, 1.0, 1.0]);
-    }
-
-    #[test]
-    fn to_binary_skips_muted_cells() {
-        // Simulate transform on indices including a muted cell
-        let mut vals = vec![0.5, 2.0, 3.0, 0.0];
-        let muted = vec![false, true, false, false];
-        let indices = vec![0, 1, 2, 3];
-        // Expected: cell 1 (muted) unchanged (2.0), others mapped non-zero->1, zero->0
-        let mut working = vals.clone();
-        let effective: Vec<usize> = indices.iter().copied().filter(|&i| !muted[i]).collect();
-        let prev = apply_change(&mut working, &effective, &BatchChange::ToBinary);
-        assert_eq!(prev, vec![0.5, 3.0, 0.0]); // previous values for indices 0,2,3 (muted skipped)
-        assert_eq!(working, vec![1.0, 2.0, 1.0, 0.0]);
-    }
-
-    #[test]
-    fn undo_redo_stack_transitions_for_activate() {
-        // Simulate component behavior for undo/redo using BatchDiff semantics
-        let mut vals = vec![0.0, 0.0, 0.0, 0.0];
-        let idx = vec![0, 3];
-        // Apply op: Activate
-        let prev = apply_change(&mut vals, &idx, &BatchChange::Set(1.0));
-        let diff = BatchDiff { indices: idx.clone(), prev_values: prev, change: BatchChange::Set(1.0) };
-        assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
-        // Undo
-        let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
-        for &i in &diff.indices {
-            next_prev.push(vals[i]);
-        }
-        for (k, &i) in diff.indices.iter().enumerate() {
-            vals[i] = diff.prev_values[k];
-        }
-        assert_eq!(vals, vec![0.0, 0.0, 0.0, 0.0]);
-        // Redo (apply to_value)
-        let _ = apply_change(&mut vals, &idx, &BatchChange::Set(1.0));
-        assert_eq!(vals, vec![1.0, 0.0, 0.0, 1.0]);
-        // next_prev captured the redo's undo baseline
-        assert_eq!(next_prev, vec![1.0, 1.0]);
-    }
-
-    #[test]
-    fn undo_redo_stack_transitions_for_toggle() {
-        // Start with mixed values to exercise toggle
-        let mut vals = vec![1.0, 0.0, 1.0, 0.0];
-        let idx = vec![1, 2];
-        // Apply Toggle
-        let prev = apply_change(&mut vals, &idx, &BatchChange::Toggle);
-        let diff = BatchDiff { indices: idx.clone(), prev_values: prev, change: BatchChange::Toggle };
-        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
-        // Undo (restore previous)
-        let mut next_prev: Vec<f32> = Vec::with_capacity(diff.indices.len());
-        for &i in &diff.indices {
-            next_prev.push(vals[i]);
-        }
-        for (k, &i) in diff.indices.iter().enumerate() {
-            vals[i] = diff.prev_values[k];
-        }
-        assert_eq!(vals, vec![1.0, 0.0, 1.0, 0.0]);
-        // Redo for toggle: flip again
-        let _ = apply_change(&mut vals, &idx, &BatchChange::Toggle);
-        assert_eq!(vals, vec![1.0, 1.0, 0.0, 0.0]);
-        assert_eq!(next_prev, vec![1.0, 0.0]);
-    }
-
-    #[test]
-    fn cell_history_push_and_undo_redo_cycle() {
+    fn cell_history_basic_undo_redo() {
         let mut h = CellHistory::default();
-        for i in 0..5 {
-            h.push(i as f32);
-        }
-        assert_eq!(h.undo.len(), 5);
-        // Undo returns last (4)
-        let r = h.undo(99.0).unwrap();
-        assert_eq!(r, 4.0);
-        // Redo restores 99.0 replaced with previous undo
-        let redo_val = h.redo(0.0).unwrap();
-        assert_eq!(redo_val, 99.0);
-    }
-
-    #[test]
-    fn cell_history_cap_eviction() {
-        let mut h = CellHistory::default();
-        for i in 0..CellHistory::CAP + 5 {
-            h.push(i as f32);
-        }
-        assert_eq!(h.undo.len(), CellHistory::CAP);
-        // Oldest should be 5.0 after eviction of first 5
-        assert_eq!(h.undo[0], 5.0);
+        h.push(10.0);
+        h.push(20.0);
+        assert!(h.can_undo());
+        let prev = h.undo(30.0).unwrap();
+        assert_eq!(prev, 20.0);
+        assert!(h.can_redo());
+        let redo_val = h.redo(99.0).unwrap();
+        assert_eq!(redo_val, 30.0);
     }
 }

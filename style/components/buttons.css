@@ -1,3 +1,8 @@
+/* Accent render button */
+.btn-render-now{background:linear-gradient(135deg,var(--pfse-accent-primary) 0%,var(--pfse-accent-secondary) 70%); color:var(--pfse-text-on-accent); font-weight:600; letter-spacing:.5px; box-shadow:0 2px 6px rgba(0,0,0,0.35);}
+.btn-render-now:hover{filter:brightness(1.08);}
+.btn-render-now:active{filter:brightness(0.92); transform:translateY(1px);}
+.render-now-wrap{display:flex; justify-content:flex-start;}
 /* Component: Buttons */
 .btn {
   background: var(--pfse-accent-primary);

@@ -32,10 +32,17 @@ pub struct ActivationCardProps {
 
 #[function_component(ActivationCard)]
 pub fn activation_card(props: &ActivationCardProps) -> Html {
+    // Four-row layout:
+    // Row 1: index (absolute) + prime (raw) side-by-side (no prefixes)
+    // Row 2: coefficient (user editable input)
+    // Row 3: increment / decrement large buttons
+    // Row 4: mute / clear buttons
+    let index_display = format!("{}", props.header_index);
+    let prime_display = format!("{}", props.prime);
     html! {
         <div id={props.id.clone()}
              role={props.role.clone()}
-             class={props.class.clone()}
+             class={classes!("activation-card", props.class.clone(), "activation-card--grid")}
              tabindex={props.tabindex.clone()}
              aria-label={props.aria_label.clone()}
              aria-rowindex={props.aria_rowindex.clone()}
@@ -47,30 +54,39 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
              aria-valuenow={props.aria_valuenow.clone()}
              aria-valuetext={props.aria_valuetext.clone()}
              onclick={props.on_click.clone()}>
-            <div class="row-between text-muted text-sm">
-                <span>{format!("#{}", props.header_index)}</span>
-                <span>{format!("prime={} ", props.prime)}</span>
-            </div>
-            <div class="row gap-2 mt-2 align-stretch">
-                <input aria-label={format!("Activation value {}", props.header_index)}
-                       type="text"
-                       value={props.value_display.clone()}
-                       disabled={props.input_disabled}
-                       onkeydown={props.on_keydown.clone()}
-                       oninput={props.on_input.clone()}
-                       onblur={props.on_blur.clone()}
-                       class="flex-1 minw-0" />
-                <div class="column gap-1">
-                    <button aria-label={format!("Increase {}", props.header_index)} onclick={props.on_inc.clone()}>{"+"}</button>
-                    <button aria-label={format!("Decrease {}", props.header_index)} onclick={props.on_dec.clone()}>{"-"}</button>
+            <div class="activation-grid-rows">
+                <div class="row-top" data-testid={format!("activation-row-top-{}", props.header_index)}>
+                    <div class="cell-index" data-testid={format!("activation-index-{}", props.header_index)}>{index_display}</div>
+                    <div class="cell-prime" data-testid={format!("activation-prime-{}", props.header_index)}>{prime_display}</div>
                 </div>
-                <div class="column gap-1">
-                    <button aria-pressed={if props.is_muted { "true" } else { "false" }}
-                            aria-label={format!("Mute {}", props.header_index)}
-                            onclick={props.on_mute.clone()}>
-                        { if props.is_muted { "Unmute" } else { "Mute" } }
+                <div class="row-coeff" data-testid={format!("activation-coeff-{}", props.header_index)}>
+                    <input aria-label={format!("Coefficient {}", props.header_index)}
+                           type="text"
+                           value={props.value_display.clone()}
+                           disabled={props.input_disabled}
+                           onkeydown={props.on_keydown.clone()}
+                           oninput={props.on_input.clone()}
+                           onblur={props.on_blur.clone()}
+                           class="coeff-input" />
+                </div>
+                <div class="row-incdec" data-testid={format!("activation-incdec-{}", props.header_index)}>
+                    <button class="btn btn-lg btn-activ" aria-label={format!("Increase coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_inc.clone()} data-testid={format!("cell-inc-{}", props.prime)}>
+                        <span aria-hidden="true">{"➕"}</span>
                     </button>
-                    <button aria-label={format!("Clear {}", props.header_index)} onclick={props.on_clear.clone()}>{"Clear"}</button>
+                    <button class="btn btn-lg btn-activ" aria-label={format!("Decrease coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_dec.clone()} data-testid={format!("cell-dec-{}", props.prime)}>
+                        <span aria-hidden="true">{"➖"}</span>
+                    </button>
+                </div>
+                <div class="row-mute-clear" data-testid={format!("activation-muteclear-{}", props.header_index)}>
+                    <button class="btn btn-lg btn-activ" aria-pressed={if props.is_muted { "true" } else { "false" }}
+                            aria-label={if props.is_muted { format!("Unmute coefficient {}", props.header_index) } else { format!("Mute coefficient {}", props.header_index) }}
+                            onclick={props.on_mute.clone()}
+                            data-testid={format!("cell-mute-{}", props.prime)}>
+                        <span aria-hidden="true">{ if props.is_muted { "🔇" } else { "🔊" } }</span>
+                    </button>
+                    <button class="btn btn-lg btn-activ btn-clear-grey" aria-label={format!("Clear coefficient {} (reset to 0)", props.header_index)} onclick={props.on_clear.clone()} data-testid={format!("cell-clear-{}", props.prime)}>
+                        <span aria-hidden="true">{"❌"}</span>
+                    </button>
                 </div>
             </div>
         </div>

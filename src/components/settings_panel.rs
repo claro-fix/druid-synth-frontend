@@ -356,8 +356,29 @@ pub fn settings_panel() -> Html {
         })
     };
 
+    // Orchestrator (manual render trigger) acquired before html! macro to avoid parser confusion
+    let orchestrator = crate::render_orchestrator::use_render_orchestrator();
+    let toast_api_manual = toast_api.clone();
+    let on_manual_render = {
+        let orchestrator_local = orchestrator.clone();
+        Callback::from(move |_: web_sys::MouseEvent| {
+            if let Some(svc) = orchestrator_local.as_ref() {
+                svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+                if let Some(api) = toast_api_manual.clone() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Render requested".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: Some(1800),
+                    });
+                }
+            }
+        })
+    };
+
     // layout
-    html! {
+    return html! {
         <div class="panel" aria-label="Settings">
             <h3 class="row-between mt-0">{"Settings"}<span class="label-sm dim">{"App Config"}</span></h3>
 
@@ -379,6 +400,16 @@ pub fn settings_panel() -> Html {
                     <button class="btn btn--ghost" onclick={on_reset_rendering} aria-label="Reset Rendering">{"Reset section"}</button>
                 </div>
                 <crate::components::settings::RenderPolicySection />
+                <div class="mt-3 render-now-wrap">
+                    <span id="render-now-hint" class="sr-only">{"Immediately triggers a render regardless of debounce or automatic policy."}</span>
+                    <button
+                        class="btn btn-render-now"
+                        data-testid="render-now-btn"
+                        onclick={on_manual_render.clone()}
+                        aria-label="Render Now"
+                        aria-describedby="render-now-hint"
+                    >{"Render Now"}</button>
+                </div>
             </section>
 
             <section aria-labelledby="settings-canvas">
@@ -422,7 +453,7 @@ pub fn settings_panel() -> Html {
                 <crate::components::settings::AudioCuesSection />
             </section>
         </div>
-    }
+    };
 }
 
 #[cfg(test)]

@@ -39,7 +39,7 @@ pub fn derive_selection_on_page(selection: &[usize], slice: &[usize]) -> usize {
 }
 
 /// Build the CSS class string for a cell given its base visual-state class and flags.
-/// `base_state_class` should be one of: "cell--active", "cell--inactive", "cell--muted".
+/// `base_state_class` should be one of: "cell--active" (nonzero), "cell--inactive"/"cell--zero" (zero value), "cell--muted".
 /// Returns a space-separated class string including the base "cell" class.
 pub fn build_card_classes(base_state_class: &str, selected: bool, focused: bool) -> String {
     let mut classes = Vec::with_capacity(4);

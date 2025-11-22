@@ -46,11 +46,12 @@ mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer
+pub mod activation_layout; // activation grid pure helpers (state classification, formatting)
 
 pub use crate::history_helpers::history_filter_visible;
 
 pub use crate::components::easel_header::sanitize_label_public;
-pub use crate::components::activations_grid::{apply_change, BatchChange};
+// Batch operations & apply_change removed (Task 56 simplification)
 pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
 pub use crate::components::export_panel::ExportPanel as PublicExportPanel;
 pub use crate::settings::AppSettings as PublicAppSettings;
@@ -196,7 +197,6 @@ fn app() -> Html {
                 <crate::components::notification_boundary::NotificationBoundary>
                     <crate::components::status_announcer::StatusAnnouncer />
                     <SplitLayout />
-                    <crate::components::test_cues_panel::TestCuesPanel />
                 </crate::components::notification_boundary::NotificationBoundary>
             </crate::components::toast::ToastHost>
         </crate::app_provider::AppProvider>

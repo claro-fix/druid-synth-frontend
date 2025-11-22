@@ -25,7 +25,7 @@ pub fn split_layout() -> Html {
     const MIN_LEFT_PX: f64 = crate::ui_constants::MIN_LEFT_PX; // 304px (A4/A5 spec band)
     const MAX_LEFT_FRACTION: f64 = crate::ui_constants::MAX_LEFT_FRACTION; // 0.5 (50%)
     const GUTTER_W: f64 = 8.0;
-    let left_px = use_state(|| 320.0_f64);
+    let left_px = use_state(|| 420.0_f64);
     let container_ref = use_node_ref();
     // Default to Easel so users immediately see parameter controls and render panel
     let page = use_state(|| PageKind::Easel);
@@ -276,6 +276,20 @@ pub fn split_layout() -> Html {
         })
     };
     crate::log("SplitLayout: before left_content match");
+    // Precompute global render button for Easel panel
+    let global_render_button_easel = {
+        let orch = crate::render_orchestrator::use_render_orchestrator();
+        let toast_api_local = toast_api.clone();
+        let on_click = Callback::from(move |_: web_sys::MouseEvent| {
+            if let Some(svc) = orch.as_ref() {
+                svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+                if let Some(api) = toast_api_local.clone() {
+                    api.add.emit(crate::components::toast::ToastRequest { message: "Render requested".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: Some(1600) });
+                }
+            }
+        });
+        html! { <div class="mb-3 render-now-wrap"><button class="btn btn-render-now" data-testid="render-now-btn" onclick={on_click} aria-label="Render Now (Easel)">{"Render Now"}</button></div> }
+    };
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
@@ -289,6 +303,7 @@ pub fn split_layout() -> Html {
         },
         PageKind::Easel => { crate::log("SplitLayout: building Easel left_content (refactored panels)"); html! {
             <div data-testid="panel-easel" class="stack-col">
+                { global_render_button_easel }
                 <crate::components::interactive_panel::InteractivePanel
                     preset={preset.clone()}
                     render_trigger={render_trigger.clone()}
@@ -367,7 +382,7 @@ pub fn split_layout() -> Html {
     // Toggle for Recent-in-Canvas variant control
     let toggle_recent = {
         let app_settings = app_settings.clone();
-        Callback::from(move |_| {
+    Callback::from(move |_: web_sys::MouseEvent| {
             if let Some(ctx) = app_settings.as_ref() {
                 ctx.set_show_recent_in_canvas.emit(!ctx.settings.show_recent_in_canvas);
             }
@@ -1047,12 +1062,7 @@ pub fn split_layout() -> Html {
                     />
                 </div>
                 { { crate::log("SplitLayout: after HistoryStrip block"); html!{} } }
-                <div class="splitlayout-variant-toggle" role="group" aria-label="Layout Variant Controls">
-                    // Avoid explicit type="button" (not needed outside forms) to mitigate r#type attribute panic in browser tests.
-                    <button onclick={toggle_recent} data-testid="toggle-recent" aria-pressed={if recent_enabled {"true"} else {"false"}} aria-label="Toggle Recent Canvas Visibility">{
-                        if recent_enabled {"Disable Recent Canvas"} else {"Enable Recent Canvas"}
-                    }</button>
-                </div>
+                /* Removed splitlayout-variant-toggle control per request */
                 { html!{} /* Dev metrics overlay disabled to avoid default gutter artifacts */ }
             </div>
             </div>
