@@ -1,5 +1,6 @@
 ## Unreleased
 - Task: persist-ui-indicators — Inline status + minimal metadata (size_px, policy, debounc_ms, snapshot) with optional persistence; accessible details disclosure; no changes to render outputs.
+ - Task 60 – Theta Domain Validation & Styling: Added `validation.rs` with `validate_theta_domain`; integrated strict min<max validation into `ThetaWindowSection` with inline error `.field-error` and invalid border `.input-invalid`; render triggers gated (no SettingsChanged fired on invalid); panel file renamed to `pf_synth_controls_panel.rs`; README updated with validation notes; wasm + unit tests added.
 
 ### Added (Task 58 – Activations Grid & Coefficient UX)
 - Zero coefficient button (`coeff-zero-btn`) replacing ambiguous clear ❌ icon; numeric 0 label with idempotent action (no duplicate history when already zero).

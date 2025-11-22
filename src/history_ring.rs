@@ -136,8 +136,6 @@ impl HistoryRing {
     }
 }
 
- 
-
 struct RingState {
     ring: HistoryRing,
     next_id: u64,
@@ -210,8 +208,14 @@ pub fn select_prev() -> Option<u64> {
     ensure_installed(8);
     GLOBAL_RING.with(|g| {
         if let Some(state) = g.borrow_mut().as_mut() {
-            if state.ring.select_prev() { state.ring.selected_id() } else { state.ring.selected_id() }
-        } else { None }
+            if state.ring.select_prev() {
+                state.ring.selected_id()
+            } else {
+                state.ring.selected_id()
+            }
+        } else {
+            None
+        }
     })
 }
 
@@ -220,8 +224,14 @@ pub fn select_next() -> Option<u64> {
     ensure_installed(8);
     GLOBAL_RING.with(|g| {
         if let Some(state) = g.borrow_mut().as_mut() {
-            if state.ring.select_next() { state.ring.selected_id() } else { state.ring.selected_id() }
-        } else { None }
+            if state.ring.select_next() {
+                state.ring.selected_id()
+            } else {
+                state.ring.selected_id()
+            }
+        } else {
+            None
+        }
     })
 }
 
@@ -234,11 +244,16 @@ pub fn select_by_id(id: u64) -> bool {
             for logical in 0..state.ring.len() {
                 let slot = state.ring.slot_for(logical);
                 if let Some(ref e) = state.ring.buf[slot] {
-                    if e.id == id { state.ring.sel = Some(logical); return true; }
+                    if e.id == id {
+                        state.ring.sel = Some(logical);
+                        return true;
+                    }
                 }
             }
             false
-        } else { false }
+        } else {
+            false
+        }
     })
 }
 
@@ -255,7 +270,9 @@ pub fn get_selected_params() -> Option<crate::RenderArgs> {
         if let Some(state) = g.borrow().as_ref() {
             if let Some(logical) = state.ring.sel {
                 let slot = state.ring.slot_for(logical);
-                if let Some(ref e) = state.ring.buf[slot] { return e.params.clone(); }
+                if let Some(ref e) = state.ring.buf[slot] {
+                    return e.params.clone();
+                }
             }
         }
         None

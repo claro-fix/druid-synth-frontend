@@ -11,13 +11,18 @@ pub struct RenderExportClusterProps {
     pub on_download: Callback<web_sys::MouseEvent>,
 }
 
-
 #[function_component(RenderExportCluster)]
 pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     let policy = crate::persistence::get_render_trigger_policy();
     let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
     let status_core = format_status_line(props.size_px, &policy, debounce_ms);
-    let prefix = if props.loading { "Rendering — " } else if props.last_object_url.is_some() { "Ready — " } else { "" };
+    let prefix = if props.loading {
+        "Rendering — "
+    } else if props.last_object_url.is_some() {
+        "Ready — "
+    } else {
+        ""
+    };
     let status_line = format!("{}{}", prefix, status_core);
     html! {
         <div class="render-export-cluster" data-testid="render-export-cluster" aria-label="Render & Export" role="group">

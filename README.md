@@ -17,10 +17,18 @@ The left sidebar is organized into discrete panels sharing a common visual chrom
 
 | Panel | Test ID | Purpose |
 |-------|---------|---------|
-| PF Synth Controls | `panel-interactive` | Parameters (evol/yarn, activations grid, size/scale, theta window), render policy controls, export cluster |
+| PF Synth Controls | `panel-pf-synth-controls` | Parameters (evol/yarn, activations grid, size/scale, theta window), render policy controls, export cluster |
 | Info | `panel-info` | Keyboard shortcuts, configuration & naming (ConfigPanel + LabelEditor) |
 
 Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render & export actions (Render button when Manual, Download, status line) are now unified inside the PF Synth Controls panel via the `RenderExportCluster` component. Theta/domain (window) controls migrated here from the Settings panel for tighter composition feedback.
+
+### Theta Domain Validation (Task 60)
+The Theta Window section validates custom bounds before committing:
+- Rule: min < max (strict). Equal or inverted entries rejected with inline error.
+- Parse: non-numeric interim text marks inputs invalid until corrected.
+- Period: normalization (swap + clamp) maps to canonical Shadow Domain [-SD, SD] where SD = 2·π³; validation focuses on ordering not magnitude.
+- Gating: SettingsChanged render triggers only fire when validation passes; invalid edits never queue renders.
+Styles: `.input-invalid` (danger border) and `.field-error` (inline message) use token colors (no raw hex). Any real theta value conceptually allowed; clamping is a UI affordance.
 
 # PF Synth Preset Editor
 

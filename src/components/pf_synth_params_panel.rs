@@ -35,7 +35,9 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_: ()| {
-            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
             let rt2 = rt.clone();
             let handle = gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
@@ -54,12 +56,18 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                 let raw = t.value();
                 if let Ok(cv) = raw.parse::<u32>() {
                     match crate::params_validation::validate_c(cv) {
-                        Ok(v) => { c_state.set(v); schedule_render.emit(()); }
+                        Ok(v) => {
+                            c_state.set(v);
+                            schedule_render.emit(());
+                        }
                         Err(msg) => {
                             if let Some(api) = toast_api.as_ref() {
                                 api.add.emit(crate::components::toast::ToastRequest {
-                                    message: msg.into(), action_label: None, on_action: None,
-                                    kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(2500)
+                                    message: msg.into(),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Error),
+                                    duration_ms: Some(2500),
                                 });
                             }
                         }

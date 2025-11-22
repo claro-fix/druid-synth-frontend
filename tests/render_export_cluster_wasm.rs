@@ -6,7 +6,9 @@ use pf_synth_preset_editor::persistence::{set_render_trigger_policy, RenderTrigg
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-fn doc() -> Document { window().unwrap().document().unwrap() }
+fn doc() -> Document {
+    window().unwrap().document().unwrap()
+}
 
 #[wasm_bindgen_test]
 fn cluster_manual_policy_shows_render_button_and_status_line() {

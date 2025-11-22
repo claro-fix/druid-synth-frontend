@@ -12,10 +12,18 @@ impl LabelState {
         let c = committed.into();
         Self { draft: c.clone(), committed: c }
     }
-    pub fn set_draft(&mut self, s: impl Into<String>) { self.draft = s.into(); }
-    pub fn commit(&mut self) { self.committed = self.draft.clone(); }
-    pub fn undo(&mut self) { self.draft = self.committed.clone(); }
-    pub fn is_dirty(&self) -> bool { self.draft != self.committed }
+    pub fn set_draft(&mut self, s: impl Into<String>) {
+        self.draft = s.into();
+    }
+    pub fn commit(&mut self) {
+        self.committed = self.draft.clone();
+    }
+    pub fn undo(&mut self) {
+        self.draft = self.committed.clone();
+    }
+    pub fn is_dirty(&self) -> bool {
+        self.draft != self.committed
+    }
 }
 
 #[derive(Properties, PartialEq, Clone)]
@@ -29,7 +37,9 @@ pub struct LabelEditorProps {
 #[function_component(LabelEditor)]
 pub fn label_editor(props: &LabelEditorProps) -> Html {
     let mut initial = "".to_string();
-    if let Some(v) = (*props.label_handle).as_ref() { initial = v.clone(); }
+    if let Some(v) = (*props.label_handle).as_ref() {
+        initial = v.clone();
+    }
     let state = use_state(|| LabelState::new(initial.clone()));
     // Update internal draft when external committed changes (if not dirty locally)
     {
@@ -65,7 +75,9 @@ pub fn label_editor(props: &LabelEditorProps) -> Html {
         let on_commit_cb = props.on_commit.clone();
         Callback::from(move |_e: FocusEvent| {
             let mut s = (*state).clone();
-            if s.is_dirty() { s.commit(); }
+            if s.is_dirty() {
+                s.commit();
+            }
             // Treat empty committed string as None
             let committed_opt = if s.committed.trim().is_empty() { None } else { Some(s.committed.clone()) };
             let committed_for_log = committed_opt.clone();
@@ -80,38 +92,42 @@ pub fn label_editor(props: &LabelEditorProps) -> Html {
         let state = state.clone();
         let label_handle = props.label_handle.clone();
         let on_commit_cb = props.on_commit.clone();
-        Callback::from(move |e: KeyboardEvent| {
-            match e.key().as_str() {
-                "Enter" => {
-                    e.prevent_default();
-                    let mut s = (*state).clone();
-                    if s.is_dirty() { s.commit(); }
-                    let committed_opt = if s.committed.trim().is_empty() { None } else { Some(s.committed.clone()) };
-                    let committed_for_log = committed_opt.clone();
-                    state.set(s);
-                    label_handle.set(committed_opt.clone());
-                    on_commit_cb.emit(committed_opt);
-                    #[cfg(target_arch = "wasm32")]
-                    web_sys::console::log_1(&format!("pfse:label:commit {:?}", committed_for_log).into());
+        Callback::from(move |e: KeyboardEvent| match e.key().as_str() {
+            "Enter" => {
+                e.prevent_default();
+                let mut s = (*state).clone();
+                if s.is_dirty() {
+                    s.commit();
                 }
-                "Escape" => {
-                    e.prevent_default();
-                    let mut s = (*state).clone();
-                    if s.is_dirty() { s.undo(); }
-                    let draft_after = s.draft.clone();
-                    state.set(s);
-                    #[cfg(target_arch = "wasm32")]
-                    web_sys::console::log_1(&format!("pfse:label:undo to '{}' via Escape", draft_after).into());
-                }
-                _ => {}
+                let committed_opt = if s.committed.trim().is_empty() { None } else { Some(s.committed.clone()) };
+                let committed_for_log = committed_opt.clone();
+                state.set(s);
+                label_handle.set(committed_opt.clone());
+                on_commit_cb.emit(committed_opt);
+                #[cfg(target_arch = "wasm32")]
+                web_sys::console::log_1(&format!("pfse:label:commit {:?}", committed_for_log).into());
             }
+            "Escape" => {
+                e.prevent_default();
+                let mut s = (*state).clone();
+                if s.is_dirty() {
+                    s.undo();
+                }
+                let draft_after = s.draft.clone();
+                state.set(s);
+                #[cfg(target_arch = "wasm32")]
+                web_sys::console::log_1(&format!("pfse:label:undo to '{}' via Escape", draft_after).into());
+            }
+            _ => {}
         })
     };
     let undo_action = {
         let state = state.clone();
         Callback::from(move |_| {
             let mut s = (*state).clone();
-            if s.is_dirty() { s.undo(); }
+            if s.is_dirty() {
+                s.undo();
+            }
             let draft_after = s.draft.clone();
             state.set(s);
             #[cfg(target_arch = "wasm32")]

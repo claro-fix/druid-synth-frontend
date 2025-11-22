@@ -35,11 +35,7 @@ pub fn format_zoom_snaps(v: &[f32]) -> String {
     for &x in v {
         let x = x.clamp(0.25, 6.0);
         // multiples of 0.5 keep one decimal place
-        let s = if ((x * 2.0).round() - x * 2.0).abs() < 1e-6 {
-            format!("{:.1}", x)
-        } else {
-            format!("{:.2}", x)
-        };
+        let s = if ((x * 2.0).round() - x * 2.0).abs() < 1e-6 { format!("{:.1}", x) } else { format!("{:.2}", x) };
         out.push(s);
     }
     out.join(", ")

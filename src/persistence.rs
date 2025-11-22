@@ -140,7 +140,6 @@ pub mod keys {
     pub const THEME: &str = "theme"; // "Dark" | "Light"
     pub const RENDER_TRIGGER_POLICY: &str = "render_trigger_policy"; // "OnDemand"|"Debounced"|"OnRelease"
     pub const RENDER_DEBOUNCE_MS: &str = "render_debounce_ms"; // number
-    pub const SHOW_RECENT_IN_CANVAS: &str = "show_recent_in_canvas"; // bool
     pub const HISTORY_K: &str = "history_k"; // number
     pub const MAX_HISTORY: &str = "max_history"; // number
     pub const DEFAULT_RENDER_PX: &str = "default_render_px"; // number (512..5600)
@@ -164,7 +163,7 @@ pub mod keys {
     pub const PRESET_EVOL_BETA: &str = "preset_evolution_beta"; // f32 in [0,1]
     pub const PRESET_YARN_ALPHA: &str = "preset_yarn_alpha"; // f32 in [0,1]
     pub const PRESET_YARN_BETA: &str = "preset_yarn_beta"; // f32 in [0,1]
-    // Consolidated parameter keys
+                                                           // Consolidated parameter keys
     pub const PARAM_C: &str = "param_c"; // u32 in [1,12]
     pub const BASELINE_SNAPSHOT: &str = "baseline_snapshot"; // JSON blob
 }
@@ -183,7 +182,6 @@ pub mod keys {
     pub const THEME: &str = "";
     pub const RENDER_TRIGGER_POLICY: &str = "";
     pub const RENDER_DEBOUNCE_MS: &str = "";
-    pub const SHOW_RECENT_IN_CANVAS: &str = "";
     pub const HISTORY_K: &str = "";
     pub const MAX_HISTORY: &str = "";
     pub const DEFAULT_RENDER_PX: &str = "";

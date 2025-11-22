@@ -3,7 +3,9 @@ use yew::prelude::*;
 const DEFAULT_HISTORY_K: u32 = 8;
 const DEFAULT_MAX_HISTORY: u32 = 64;
 
-fn clamp_ge_one(v: u32) -> u32 { v.max(1) }
+fn clamp_ge_one(v: u32) -> u32 {
+    v.max(1)
+}
 
 #[function_component(HistoryControlsSection)]
 pub fn history_controls_section() -> Html {

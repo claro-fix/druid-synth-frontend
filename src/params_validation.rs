@@ -2,12 +2,20 @@
 
 /// Validate render scale in pixels. Allowed inclusive range: [12, 5600].
 pub fn validate_scale_px(px: u32) -> Result<u32, &'static str> {
-    if (12..=5600).contains(&px) { Ok(px) } else { Err("scale_px must be in [12,5600]") }
+    if (12..=5600).contains(&px) {
+        Ok(px)
+    } else {
+        Err("scale_px must be in [12,5600]")
+    }
 }
 
 /// Validate Intensity C (copies/winding count). Allowed inclusive range: [1, 12].
 pub fn validate_c(c: u32) -> Result<u32, &'static str> {
-    if (1..=12).contains(&c) { Ok(c) } else { Err("c must be an integer in [1,12]") }
+    if (1..=12).contains(&c) {
+        Ok(c)
+    } else {
+        Err("c must be an integer in [1,12]")
+    }
 }
 
 #[cfg(test)]
@@ -29,7 +37,9 @@ mod tests {
 
     #[test]
     fn validate_c_ok_range() {
-        for c in 1..=12 { assert_eq!(validate_c(c).unwrap(), c); }
+        for c in 1..=12 {
+            assert_eq!(validate_c(c).unwrap(), c);
+        }
     }
 
     #[test]

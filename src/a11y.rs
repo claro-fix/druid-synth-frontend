@@ -11,7 +11,11 @@ pub fn label_snapshot_previous(hash8: &str, id_opt: Option<u64>, with_action: bo
         Some(id) => format!("Previous snapshot #{} {}", id, hash8),
         None => "Previous (none)".into(),
     };
-    if with_action { format!("{}  Restore to Easel", base) } else { base }
+    if with_action {
+        format!("{}  Restore to Easel", base)
+    } else {
+        base
+    }
 }
 
 /// Generic snapshot label (non-current/non-previous) used in history lists.

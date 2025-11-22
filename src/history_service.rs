@@ -45,17 +45,25 @@ impl HistoryState {
         Self { entries_oldest_to_newest, previous_id, show_recent, selected_id: None, size_index: 2 }
     }
     /// Set the selected id.
-    pub fn select(&mut self, id: u64) { self.selected_id = Some(id); }
+    pub fn select(&mut self, id: u64) {
+        self.selected_id = Some(id);
+    }
     /// Set the size index with clamping.
-    pub fn set_size_index(&mut self, idx: usize) { self.size_index = idx.min(THUMB_SIZES.len()-1); }
+    pub fn set_size_index(&mut self, idx: usize) {
+        self.size_index = idx.min(THUMB_SIZES.len() - 1);
+    }
     /// Toggle recent visibility.
-    pub fn set_show_recent(&mut self, v: bool) { self.show_recent = v; }
+    pub fn set_show_recent(&mut self, v: bool) {
+        self.show_recent = v;
+    }
     /// Set the previous id.
-    pub fn set_previous_id(&mut self, pid: Option<u64>) { self.previous_id = pid; }
+    pub fn set_previous_id(&mut self, pid: Option<u64>) {
+        self.previous_id = pid;
+    }
     /// Compute filtered entries, neighbors, and size.
     pub fn compute(&self) -> HistoryComputed {
         let refs: Vec<&Entry> = self.entries_oldest_to_newest.iter().collect();
-        let filtered_refs_raw = history_filter_visible(refs, self.previous_id, self.show_recent);
+        let filtered_refs_raw = history_filter_visible(refs, self.previous_id);
         let filtered_refs: Vec<Entry> = filtered_refs_raw.into_iter().cloned().collect();
         let (prev_nav, next_nav) = compute_nav_neighbors(&filtered_refs, self.selected_id);
         HistoryComputed { filtered_refs, prev_nav, next_nav, size_px: THUMB_SIZES[self.size_index] }
@@ -65,32 +73,34 @@ impl HistoryState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn mk(id: u64) -> Entry { Entry { id, hash8: format!("h{id}"), url: None, params: None } }
+    fn mk(id: u64) -> Entry {
+        Entry { id, hash8: format!("h{id}"), url: None, params: None }
+    }
 
     #[test]
     fn compute_preserves_all_after_third() {
         let entries = vec![mk(1), mk(2), mk(3)]; // oldest→newest
         let st = HistoryState { entries_oldest_to_newest: entries, previous_id: Some(2), show_recent: true, selected_id: None, size_index: 2 };
         let c = st.compute();
-        assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1,2,3]);
+        assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1, 2, 3]);
     }
     #[test]
     fn compute_keeps_previous_when_len_two() {
         let entries = vec![mk(1), mk(2)];
         let st = HistoryState { entries_oldest_to_newest: entries, previous_id: Some(2), show_recent: true, selected_id: None, size_index: 2 };
         let c = st.compute();
-        assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1,2]);
+        assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1, 2]);
     }
     #[test]
     fn navigation_neighbors_resolve() {
         let entries = vec![mk(1), mk(2), mk(3), mk(4)];
         let mut st = HistoryState::new(entries, Some(3), true);
-    // No filtering now; expect ids [1,2,3,4]
+        // No filtering now; expect ids [1,2,3,4]
         st.select(2);
         let c = st.compute();
-    assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1,2,3,4]);
-    assert_eq!(c.prev_nav, Some(1));
-    assert_eq!(c.next_nav, Some(3));
+        assert_eq!(c.filtered_refs.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1, 2, 3, 4]);
+        assert_eq!(c.prev_nav, Some(1));
+        assert_eq!(c.next_nav, Some(3));
     }
     #[test]
     fn size_index_clamped() {

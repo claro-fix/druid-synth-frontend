@@ -12,12 +12,20 @@ pub fn thumbnail_size_slider(props: &ThumbnailSizeSliderProps) -> Html {
     let on_smaller = {
         let on_change = props.on_change.clone();
         let idx = props.size_index;
-        Callback::from(move |_| { if idx > 0 { on_change.emit(idx - 1); } })
+        Callback::from(move |_| {
+            if idx > 0 {
+                on_change.emit(idx - 1);
+            }
+        })
     };
     let on_larger = {
         let on_change = props.on_change.clone();
         let idx = props.size_index;
-        Callback::from(move |_| { if idx + 1 < THUMB_SIZES.len() { on_change.emit(idx + 1); } })
+        Callback::from(move |_| {
+            if idx + 1 < THUMB_SIZES.len() {
+                on_change.emit(idx + 1);
+            }
+        })
     };
     let size_px = THUMB_SIZES[props.size_index];
     html! {

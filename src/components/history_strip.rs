@@ -118,30 +118,42 @@ mod tests {
     use super::*;
 
     #[derive(Clone)]
-    struct DummyEntry { id: u64 }
+    struct DummyEntry {
+        id: u64,
+    }
 
-    fn ids(v: &[&RingEntry]) -> Vec<u64> { v.iter().map(|e| e.id).collect() }
+    fn ids(v: &[&RingEntry]) -> Vec<u64> {
+        v.iter().map(|e| e.id).collect()
+    }
 
     #[test]
     fn filtering_preserves_two_entries() {
         // Simulate 2 entries with previous pointing to first; expect both kept.
-    let e1 = RingEntry { id: 1, hash8: "a".into(), url: None, params: None };
-    let e2 = RingEntry { id: 2, hash8: "b".into(), url: None, params: None };
+        let e1 = RingEntry { id: 1, hash8: "a".into(), url: None, params: None };
+        let e2 = RingEntry { id: 2, hash8: "b".into(), url: None, params: None };
         let mut display: Vec<&RingEntry> = vec![&e1, &e2];
         let previous_id = Some(1);
-        if display.len() > 2 { if let Some(pid) = previous_id { display.retain(|e| e.id != pid); } }
-        assert_eq!(ids(&display), vec![1,2]);
+        if display.len() > 2 {
+            if let Some(pid) = previous_id {
+                display.retain(|e| e.id != pid);
+            }
+        }
+        assert_eq!(ids(&display), vec![1, 2]);
     }
 
     #[test]
     fn filtering_applies_after_third_entry() {
         // With 3 entries newest last (presentation) and previous=second, expect previous filtered.
-    let e1 = RingEntry { id: 1, hash8: "a".into(), url: None, params: None }; // oldest
-    let e2 = RingEntry { id: 2, hash8: "b".into(), url: None, params: None }; // previous
-    let e3 = RingEntry { id: 3, hash8: "c".into(), url: None, params: None }; // newest
+        let e1 = RingEntry { id: 1, hash8: "a".into(), url: None, params: None }; // oldest
+        let e2 = RingEntry { id: 2, hash8: "b".into(), url: None, params: None }; // previous
+        let e3 = RingEntry { id: 3, hash8: "c".into(), url: None, params: None }; // newest
         let mut display: Vec<&RingEntry> = vec![&e1, &e2, &e3];
         let previous_id = Some(2);
-        if display.len() > 2 { if let Some(pid) = previous_id { display.retain(|e| e.id != pid); } }
-        assert_eq!(ids(&display), vec![1,3]);
+        if display.len() > 2 {
+            if let Some(pid) = previous_id {
+                display.retain(|e| e.id != pid);
+            }
+        }
+        assert_eq!(ids(&display), vec![1, 3]);
     }
 }

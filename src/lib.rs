@@ -6,23 +6,23 @@
 
 pub mod api2;
 pub use api2 as api;
-mod a11y_audio_help;
 pub mod a11y;
+mod a11y_audio_help;
 pub mod audio_cues;
 mod components;
 mod core;
 mod events;
 pub mod export;
 pub mod filters;
-pub mod history_ring;
 pub mod history_helpers;
 mod history_items;
+pub mod history_ring;
 mod history_service;
 mod pages;
+pub mod params_validation;
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
-pub mod params_validation;
 pub mod ui_constants;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
@@ -37,16 +37,17 @@ pub struct RenderArgs {
     pub include_label: bool,
     pub policy_code: String,
 }
-mod settings;
+pub mod activation_layout;
 mod app_provider;
+mod settings;
 mod shortcuts;
 #[path = "snapshots/mod.rs"]
 mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
+pub mod validation; // Task 60: theta domain validation helpers
 mod view;
-pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer
-pub mod activation_layout; // activation grid pure helpers (state classification, formatting)
+pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
 
 pub use crate::history_helpers::history_filter_visible;
 

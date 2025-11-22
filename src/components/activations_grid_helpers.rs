@@ -61,11 +61,11 @@ mod tests {
     #[test]
     fn page_slice_basic() {
         let v = (0..25).collect::<Vec<_>>();
-        assert_eq!(page_slice(&v, 0, 10), &[0,1,2,3,4,5,6,7,8,9]);
-        assert_eq!(page_slice(&v, 1, 10), &[10,11,12,13,14,15,16,17,18,19]);
-        assert_eq!(page_slice(&v, 2, 10), &[20,21,22,23,24]);
+        assert_eq!(page_slice(&v, 0, 10), &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(page_slice(&v, 1, 10), &[10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+        assert_eq!(page_slice(&v, 2, 10), &[20, 21, 22, 23, 24]);
         assert_eq!(page_slice(&v, 3, 10), &[] as &[usize]); // beyond end
-    assert_eq!(page_slice(&[], 0, 10), &[] as &[usize]);
+        assert_eq!(page_slice(&[], 0, 10), &[] as &[usize]);
         assert_eq!(page_slice(&v, 0, 0), &[] as &[usize]);
     }
 

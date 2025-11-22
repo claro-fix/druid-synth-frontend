@@ -26,15 +26,22 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         });
         let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
         let size = use_state(|| {
-            if persisted_scale <= 512 { crate::core::RenderSize::Px512 }
-            else if persisted_scale <= 700 { crate::core::RenderSize::Px700 }
-            else if persisted_scale <= 1400 { crate::core::RenderSize::Px1400 }
-            else if persisted_scale <= 2100 { crate::core::RenderSize::Px2100 }
-            else if persisted_scale <= 2800 { crate::core::RenderSize::Px2800 }
-            else { crate::core::RenderSize::Px5600 }
+            if persisted_scale <= 512 {
+                crate::core::RenderSize::Px512
+            } else if persisted_scale <= 700 {
+                crate::core::RenderSize::Px700
+            } else if persisted_scale <= 1400 {
+                crate::core::RenderSize::Px1400
+            } else if persisted_scale <= 2100 {
+                crate::core::RenderSize::Px2100
+            } else if persisted_scale <= 2800 {
+                crate::core::RenderSize::Px2800
+            } else {
+                crate::core::RenderSize::Px5600
+            }
         });
-    // Default to full domain [-SD, SD] per canonical backend examples.
-    let domain_mode_state = use_state(|| crate::core::DomainMode::FullSdFull);
+        // Default to full domain [-SD, SD] per canonical backend examples.
+        let domain_mode_state = use_state(|| crate::core::DomainMode::FullSdFull);
         let include_label = use_state(|| true);
         // Initialize radius bias from canonical constant (avoid origin degeneracy).
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
@@ -48,7 +55,10 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let activations = use_state(|| {
             let mut v = vec![0.0f32; 64];
             // Deterministic seeding (first 4 non-zero) purely for initial visibility; user may edit.
-            v[0] = 0.0; v[1] = 1.0; v[2] = 0.0; v[3] = 1.0;
+            v[0] = 0.0;
+            v[1] = 1.0;
+            v[2] = 0.0;
+            v[3] = 1.0;
             v
         });
         let muted = use_state(|| vec![false; 64]);

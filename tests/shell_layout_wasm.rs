@@ -20,9 +20,7 @@ fn webdriver_present() -> bool {
             }
         }
     }
-    std::env::var("GECKODRIVER").is_ok()
-        || std::env::var("CHROMEDRIVER").is_ok()
-        || std::env::var("NO_HEADLESS").is_ok()
+    std::env::var("GECKODRIVER").is_ok() || std::env::var("CHROMEDRIVER").is_ok() || std::env::var("NO_HEADLESS").is_ok()
 }
 
 fn inject_tokens() {
@@ -41,14 +39,22 @@ fn mount_app() -> (web_sys::Window, web_sys::Document) {
     let win = web_sys::window().unwrap();
     let doc = win.document().unwrap();
     // Ensure dark theme default applied if not present
-    if let Some(body) = doc.body() { if body.get_attribute("class").map(|c| !c.contains("theme-")).unwrap_or(true) { body.set_attribute("class", "theme-dark").ok(); }}
+    if let Some(body) = doc.body() {
+        if body.get_attribute("class").map(|c| !c.contains("theme-")).unwrap_or(true) {
+            body.set_attribute("class", "theme-dark").ok();
+        }
+    }
     pf_synth_preset_editor::run_app();
     (win, doc)
 }
 
 async fn wait_for_selector(doc: &web_sys::Document, selector: &str, attempts: u32, delay_ms: u64) -> Option<web_sys::Element> {
     for _ in 0..attempts {
-        if let Ok(el) = doc.query_selector(selector) { if el.is_some() { return el; } }
+        if let Ok(el) = doc.query_selector(selector) {
+            if el.is_some() {
+                return el;
+            }
+        }
         gloo::timers::future::sleep(std::time::Duration::from_millis(delay_ms)).await;
     }
     None
@@ -78,7 +84,7 @@ async fn shell_layout_tokens_apply() {
     assert!(outline_color.trim() != "rgba(0, 0, 0, 0)", "gutter outline should use focus ring token");
 
     let padding_panel = style_left.get_property_value("padding-top").unwrap_or_default(); // may be empty if no direct padding on container
-    // Presence of tokens (not strictly required here) but sanity check no hard-coded fallback like #111
+                                                                                          // Presence of tokens (not strictly required here) but sanity check no hard-coded fallback like #111
     assert!(!outline_color.contains("#ff9900"), "legacy hard-coded accent should be gone");
 
     // Assert no inline style hex usage in subtree for shell-critical patterns
@@ -111,7 +117,8 @@ async fn shell_grid_columns_clamp() {
     let first_track = cols.split_whitespace().next().unwrap_or("");
     if first_track.ends_with("px") {
         if let Some(px) = first_track.trim_end_matches("px").parse::<f64>().ok() {
-            assert!(px >= 280.0 && px <= 800.0, "left width {:.2} outside expected clamp range", px); // 50% of typical 1600 viewport upper bound
+            assert!(px >= 280.0 && px <= 800.0, "left width {:.2} outside expected clamp range", px);
+            // 50% of typical 1600 viewport upper bound
         }
     }
     // Default gutter track should be 8px

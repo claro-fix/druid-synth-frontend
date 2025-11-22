@@ -10,10 +10,14 @@ fn webdriver_present() -> bool {
     // Allow manual browser runs with ?manual=1 or localStorage.NO_HEADLESS="1"
     if let Some(win) = window() {
         if let Ok(href) = win.location().href() {
-            if href.contains("manual=1") { return true; }
+            if href.contains("manual=1") {
+                return true;
+            }
         }
         if let Ok(Some(storage)) = win.local_storage() {
-            if storage.get_item("NO_HEADLESS").ok().flatten().as_deref() == Some("1") { return true; }
+            if storage.get_item("NO_HEADLESS").ok().flatten().as_deref() == Some("1") {
+                return true;
+            }
         }
     }
     std::env::var("GECKODRIVER").is_ok() || std::env::var("CHROMEDRIVER").is_ok() || std::env::var("NO_HEADLESS").is_ok()

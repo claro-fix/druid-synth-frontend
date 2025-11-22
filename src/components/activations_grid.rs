@@ -35,8 +35,12 @@ impl CellVisualState {
 
 #[inline]
 fn derive_state(val: f32, muted: bool) -> CellVisualState {
-    if muted { return CellVisualState::Muted; }
-    if val != 0.0 { return CellVisualState::NonZero; }
+    if muted {
+        return CellVisualState::Muted;
+    }
+    if val != 0.0 {
+        return CellVisualState::NonZero;
+    }
     CellVisualState::Zero
 }
 
@@ -146,7 +150,7 @@ pub fn activations_grid(props: &Props) -> Html {
     let cell_histories = use_state(|| vec![CellHistory::default(); curr_res as usize]);
     // Clear undo/redo stacks and per-cell histories whenever reset_token changes
     {
-    let cell_histories = cell_histories.clone();
+        let cell_histories = cell_histories.clone();
         let res = curr_res;
         let token = props.reset_token.unwrap_or(0);
         use_effect_with(token, move |_| {
@@ -158,7 +162,7 @@ pub fn activations_grid(props: &Props) -> Html {
     // Access global toast API (if host mounted)
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let _toast_api_counts_to_binary = toast_api.clone(); // placeholder retained for future per-cell toasts
-    // Filters & mode state
+                                                         // Filters & mode state
     let filters_state = use_state(FilterState::default);
 
     // Visible indices computed from filters; recompute when activations or filters change.
@@ -206,7 +210,11 @@ pub fn activations_grid(props: &Props) -> Html {
     };
     let total_pages = {
         let vis = (*visible_indices).len();
-        if vis == 0 { 1 } else { (vis + page_size - 1) / page_size }
+        if vis == 0 {
+            1
+        } else {
+            (vis + page_size - 1) / page_size
+        }
     };
 
     // Helper to scroll a focused cell into view: no-op in paging mode.
@@ -347,15 +355,23 @@ pub fn activations_grid(props: &Props) -> Html {
                 (true, false, "z") | (true, false, "Z") => {
                     e.prevent_default();
                     let sel_vec = (*sel).clone();
-                    if sel_vec.len() == 1 { do_cell_undo(sel_vec[0]); }
+                    if sel_vec.len() == 1 {
+                        do_cell_undo(sel_vec[0]);
+                    }
                 }
-                (true, true, "z") | (true, true, "Z") | (true,false,"y") | (true,false,"Y") => {
+                (true, true, "z") | (true, true, "Z") | (true, false, "y") | (true, false, "Y") => {
                     e.prevent_default();
                     let sel_vec = (*sel).clone();
-                    if sel_vec.len()==1 { do_cell_redo(sel_vec[0]); }
+                    if sel_vec.len() == 1 {
+                        do_cell_redo(sel_vec[0]);
+                    }
                 }
-                (false, false, "+") | (false, false, "=") => { e.prevent_default(); /* inc handled at input level */ }
-                (false, false, "-") => { e.prevent_default(); /* dec handled at input level */ }
+                (false, false, "+") | (false, false, "=") => {
+                    e.prevent_default(); /* inc handled at input level */
+                }
+                (false, false, "-") => {
+                    e.prevent_default(); /* dec handled at input level */
+                }
                 (false, false, " ") => { /* space: no-op */ }
                 // Navigation keys
                 (false, false, "ArrowRight") => {
@@ -403,24 +419,34 @@ pub fn activations_grid(props: &Props) -> Html {
                     // Next page
                     let vis_len = visible_indices.len();
                     let max_page = if vis_len == 0 { 0 } else { (vis_len - 1) / page_size };
-                    if *page_handle < max_page { page_handle.set(*page_handle + 1); }
+                    if *page_handle < max_page {
+                        page_handle.set(*page_handle + 1);
+                    }
                     let start = (*page_handle).min(max_page) * page_size;
                     let new_pos = start.min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
-                    if vis_len > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (vis_len + page_size - 1) / page_size)); }
+                    if vis_len > 0 {
+                        zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (vis_len + page_size - 1) / page_size));
+                    }
                 }
                 (false, false, "PageUp") => {
                     // Previous page
-                    if *page_handle > 0 { page_handle.set(*page_handle - 1); }
+                    if *page_handle > 0 {
+                        page_handle.set(*page_handle - 1);
+                    }
                     let start = (*page_handle).saturating_mul(page_size);
                     let new_pos = start.min(visible_indices.len().saturating_sub(1));
                     focused_pos.set(new_pos);
                     let vis_len = visible_indices.len();
-                    if vis_len > 0 { zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (vis_len + page_size - 1) / page_size)); }
+                    if vis_len > 0 {
+                        zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (vis_len + page_size - 1) / page_size));
+                    }
                 }
                 (true, false, "Home") => {
                     // Jump to first page
-                    if *page_handle != 0 { page_handle.set(0); }
+                    if *page_handle != 0 {
+                        page_handle.set(0);
+                    }
                     focused_pos.set(0);
                     zoom_live.set("First page".to_string());
                 }
@@ -428,7 +454,9 @@ pub fn activations_grid(props: &Props) -> Html {
                     // Jump to last page
                     let vis_len = visible_indices.len();
                     let max_page = if vis_len == 0 { 0 } else { (vis_len - 1) / page_size };
-                    if *page_handle != max_page { page_handle.set(max_page); }
+                    if *page_handle != max_page {
+                        page_handle.set(max_page);
+                    }
                     if !visible_indices.is_empty() {
                         let last = visible_indices.len() - 1;
                         focused_pos.set(last);
@@ -452,7 +480,7 @@ pub fn activations_grid(props: &Props) -> Html {
     let render_indices: Vec<usize> = (*window_subset).clone();
     let virtualization_active = false; // paging disables scroll virtualization
     let columns = 2usize; // Task 56: 2 columns per row (3 rows => 6 cells/page)
-    // total_rows_all computed above
+                          // total_rows_all computed above
 
     // Compute dynamic min/max for counts-mode aria values
     let (global_min, global_max) = {
@@ -505,7 +533,9 @@ pub fn activations_grid(props: &Props) -> Html {
 
         // Event closures (unchanged behavior)
         let onclick_cell = {
-            let sel = sel.clone(); let anchor = anchor.clone(); let cell_index = i;
+            let sel = sel.clone();
+            let anchor = anchor.clone();
+            let cell_index = i;
             Callback::from(move |e: MouseEvent| {
                 let ctrl = e.ctrl_key() || e.meta_key();
                 let shift = e.shift_key();
@@ -524,15 +554,28 @@ pub fn activations_grid(props: &Props) -> Html {
             })
         };
         let on_keydown_input = {
-            let cell_index = i; let edit_state = edit_state.clone(); let a_state = a_state.clone(); let histories = cell_histories.clone(); let last_change = last_change.clone(); let refresh = refresh.clone();
+            let cell_index = i;
+            let edit_state = edit_state.clone();
+            let a_state = a_state.clone();
+            let histories = cell_histories.clone();
+            let last_change = last_change.clone();
+            let refresh = refresh.clone();
             Callback::from(move |ke: KeyboardEvent| {
                 if ke.key() == "Enter" {
                     if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
                         if v.is_finite() {
-                            let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
+                            let mut a = (*a_state).clone();
+                            let prev = a[cell_index];
+                            a[cell_index] = v;
+                            a_state.set(a.clone());
                             crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                            let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                            last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
+                            let mut h = (*histories).clone();
+                            if cell_index < h.len() {
+                                h[cell_index].push(prev);
+                                histories.set(h);
+                            }
+                            last_change.set(Some(ChangeKind::PerCell(cell_index)));
+                            refresh.emit(());
                             ke.prevent_default();
                         }
                     }
@@ -540,62 +583,113 @@ pub fn activations_grid(props: &Props) -> Html {
             })
         };
         let on_input_change = {
-            let edit_state = edit_state.clone(); let cell_index = i; let refresh = refresh.clone();
+            let edit_state = edit_state.clone();
+            let cell_index = i;
+            let refresh = refresh.clone();
             Callback::from(move |e: InputEvent| {
                 let input = e.target().unwrap().dyn_into::<web_sys::HtmlInputElement>().unwrap();
-                let mut s = (*edit_state).clone(); s[cell_index] = input.value(); edit_state.set(s);
+                let mut s = (*edit_state).clone();
+                s[cell_index] = input.value();
+                edit_state.set(s);
                 // Inform host that input changed (can debounce downstream)
                 refresh.emit(());
             })
         };
         let on_input_blur = {
-            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            let a_state = a_state.clone();
+            let edit_state = edit_state.clone();
+            let refresh = refresh.clone();
+            let cell_index = i;
+            let histories = cell_histories.clone();
+            let last_change = last_change.clone();
             Callback::from(move |_| {
                 if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
                     if v.is_finite() && v >= 0.0 {
-                        let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = v; a_state.set(a.clone());
+                        let mut a = (*a_state).clone();
+                        let prev = a[cell_index];
+                        a[cell_index] = v;
+                        a_state.set(a.clone());
                         crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                        let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
-                        last_change.set(Some(ChangeKind::PerCell(cell_index))); refresh.emit(());
+                        let mut h = (*histories).clone();
+                        if cell_index < h.len() {
+                            h[cell_index].push(prev);
+                            histories.set(h);
+                        }
+                        last_change.set(Some(ChangeKind::PerCell(cell_index)));
+                        refresh.emit(());
                     }
                 }
             })
         };
         let on_inc = {
-            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            let a_state = a_state.clone();
+            let edit_state = edit_state.clone();
+            let refresh = refresh.clone();
+            let cell_index = i;
+            let histories = cell_histories.clone();
+            let last_change = last_change.clone();
             Callback::from(move |_e: MouseEvent| {
                 let mut a = (*a_state).clone();
                 let prev = a[cell_index];
                 a[cell_index] = (a[cell_index] + 1.0).max(0.0);
                 a_state.set(a.clone());
-                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
+                let mut s = (*edit_state).clone();
+                s[cell_index] = format!("{:.3}", a[cell_index]);
+                edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                let mut h = (*histories).clone();
+                if cell_index < h.len() {
+                    h[cell_index].push(prev);
+                    histories.set(h);
+                }
                 last_change.set(Some(ChangeKind::PerCell(cell_index)));
                 refresh.emit(());
             })
         };
         let on_dec = {
-            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            let a_state = a_state.clone();
+            let edit_state = edit_state.clone();
+            let refresh = refresh.clone();
+            let cell_index = i;
+            let histories = cell_histories.clone();
+            let last_change = last_change.clone();
             Callback::from(move |_e: MouseEvent| {
-                let mut a = (*a_state).clone(); let prev = a[cell_index]; a[cell_index] = (a[cell_index] - 1.0).clamp(-12.0, 12.0); a_state.set(a.clone());
-                let mut s = (*edit_state).clone(); s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s);
+                let mut a = (*a_state).clone();
+                let prev = a[cell_index];
+                a[cell_index] = (a[cell_index] - 1.0).clamp(-12.0, 12.0);
+                a_state.set(a.clone());
+                let mut s = (*edit_state).clone();
+                s[cell_index] = format!("{:.3}", a[cell_index]);
+                edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                let mut h = (*histories).clone();
+                if cell_index < h.len() {
+                    h[cell_index].push(prev);
+                    histories.set(h);
+                }
                 last_change.set(Some(ChangeKind::PerCell(cell_index)));
                 refresh.emit(());
             })
         };
         let on_mute = {
-            let m_state = m_state.clone(); let refresh = refresh.clone(); let cell_index=i;
+            let m_state = m_state.clone();
+            let refresh = refresh.clone();
+            let cell_index = i;
             Callback::from(move |_| {
-                let mut m = (*m_state).clone(); m[cell_index] = !m[cell_index]; m_state.set(m.clone());
+                let mut m = (*m_state).clone();
+                m[cell_index] = !m[cell_index];
+                m_state.set(m.clone());
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
                 refresh.emit(());
             })
         };
         let on_clear = {
-            let a_state = a_state.clone(); let edit_state = edit_state.clone(); let refresh = refresh.clone(); let cell_index=i; let histories = cell_histories.clone(); let last_change = last_change.clone();
+            let a_state = a_state.clone();
+            let edit_state = edit_state.clone();
+            let refresh = refresh.clone();
+            let cell_index = i;
+            let histories = cell_histories.clone();
+            let last_change = last_change.clone();
             Callback::from(move |_| {
                 let mut a = (*a_state).clone();
                 let prev = a[cell_index];
@@ -604,16 +698,25 @@ pub fn activations_grid(props: &Props) -> Html {
                     refresh.emit(());
                     return;
                 }
-                a[cell_index] = 0.0; a_state.set(a.clone());
-                let mut s = (*edit_state).clone(); if cell_index < s.len() { s[cell_index] = format!("{:.3}", a[cell_index]); edit_state.set(s); }
+                a[cell_index] = 0.0;
+                a_state.set(a.clone());
+                let mut s = (*edit_state).clone();
+                if cell_index < s.len() {
+                    s[cell_index] = format!("{:.3}", a[cell_index]);
+                    edit_state.set(s);
+                }
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                let mut h = (*histories).clone(); if cell_index < h.len() { h[cell_index].push(prev); histories.set(h); }
+                let mut h = (*histories).clone();
+                if cell_index < h.len() {
+                    h[cell_index].push(prev);
+                    histories.set(h);
+                }
                 last_change.set(Some(ChangeKind::PerCell(cell_index)));
                 refresh.emit(());
             })
         };
 
-        cells.push(html!{
+        cells.push(html! {
             <ActivationCard
                 id={AttrValue::from(format!("cell-{}", i))}
                 role={AttrValue::from("spinbutton")}
@@ -655,7 +758,9 @@ pub fn activations_grid(props: &Props) -> Html {
             let raw = input.value();
             let txt = raw.trim();
             if let Ok(mut p) = txt.parse::<usize>() {
-                if p == 0 { p = 1; }
+                if p == 0 {
+                    p = 1;
+                }
                 let zero_based = p.saturating_sub(1).min(total_pages.saturating_sub(1));
                 page.set(zero_based);
             }

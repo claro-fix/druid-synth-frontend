@@ -105,3 +105,7 @@ body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,
 .activations-page{margin-top:8px}
 .activations-pager{display:flex; justify-content:space-between; align-items:center; margin-top:8px}
 
+/* Validation states */
+.field-error{margin-top:4px; font-size:12px; color:var(--danger);}
+.input-invalid{border-color:var(--danger) !important;}
+

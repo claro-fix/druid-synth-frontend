@@ -4,7 +4,9 @@ const DEFAULT_RENDER_POLICY: &str = "debounced"; // persistence code for AutoDeb
 const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 300;
 const DEFAULT_RENDER_PX: u32 = 1400;
 
-fn clamp_debounce_ms(v: u32) -> u32 { v.clamp(30, 2000) }
+fn clamp_debounce_ms(v: u32) -> u32 {
+    v.clamp(30, 2000)
+}
 
 #[function_component(RenderPolicySection)]
 pub fn render_policy_section() -> Html {
@@ -47,7 +49,9 @@ pub fn render_policy_section() -> Html {
                 }
             }
             crate::persistence::set_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, v);
-            if let Some(s) = svc.as_ref() { s.set_debounce(v); }
+            if let Some(s) = svc.as_ref() {
+                s.set_debounce(v);
+            }
             debounce_state.set(v);
         })
     };

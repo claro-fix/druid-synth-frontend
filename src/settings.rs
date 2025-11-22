@@ -6,7 +6,6 @@ use crate::persistence;
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize, Debug)]
 pub struct AppSettings {
-    pub show_recent_in_canvas: bool,
     pub history_k: usize,
     pub max_history: usize,
     pub version: u8,
@@ -18,16 +17,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self {
-            show_recent_in_canvas: true,
-            history_k: 8,
-            max_history: 32,
-            version: 1,
-            audio_cues_enabled: true,
-            notify_duration_decay: 5.0,
-            notify_f0_norm: 0.5,
-            notify_dyn_range: 0.6,
-        }
+        Self { history_k: 8, max_history: 32, version: 1, audio_cues_enabled: true, notify_duration_decay: 5.0, notify_f0_norm: 0.5, notify_dyn_range: 0.6 }
     }
 }
 
@@ -35,7 +25,6 @@ fn load_settings() -> AppSettings {
     // Prefer flat-key persistence when enabled; otherwise return defaults (no storage access).
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
-        let value = persistence::get_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, AppSettings::default().show_recent_in_canvas);
         let hk = persistence::get_u32(persistence::keys::HISTORY_K, AppSettings::default().history_k as u32) as usize;
         let hk = hk.clamp(2, 64);
         let mh = persistence::get_u32(persistence::keys::MAX_HISTORY, AppSettings::default().max_history as u32) as usize;
@@ -45,7 +34,6 @@ fn load_settings() -> AppSettings {
         let f0 = persistence::get_f32(persistence::keys::NOTIFY_F0_NORM, AppSettings::default().notify_f0_norm).clamp(0.0, 1.0);
         let dynr = persistence::get_f32(persistence::keys::NOTIFY_DYN_RANGE, AppSettings::default().notify_dyn_range).clamp(0.0, 1.0);
         return AppSettings {
-            show_recent_in_canvas: value,
             history_k: hk,
             max_history: mh,
             version: 1,
@@ -68,7 +56,6 @@ fn save_settings(_s: &AppSettings) {
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
         let s = _s; // use cfg-local binding to satisfy lints when feature enabled
-        persistence::set_bool(persistence::keys::SHOW_RECENT_IN_CANVAS, s.show_recent_in_canvas);
         persistence::set_u32(persistence::keys::HISTORY_K, s.history_k as u32);
         persistence::set_u32(persistence::keys::MAX_HISTORY, s.max_history as u32);
         persistence::set_bool(persistence::keys::AUDIO_CUES_ENABLED, s.audio_cues_enabled);
@@ -81,7 +68,6 @@ fn save_settings(_s: &AppSettings) {
 #[derive(Clone, PartialEq)]
 pub struct AppSettingsContext {
     pub settings: AppSettings,
-    pub set_show_recent_in_canvas: Callback<bool>,
     pub set_history_k: Callback<usize>,
     pub set_max_history: Callback<usize>,
     pub set_audio_cues_enabled: Callback<bool>,
@@ -107,14 +93,6 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
             || {}
         });
     }
-    let set_recent = {
-        let state = state.clone();
-        Callback::from(move |v: bool| {
-            let mut next = (*state).clone();
-            next.show_recent_in_canvas = v;
-            state.set(next);
-        })
-    };
     let set_history_k = {
         let state = state.clone();
         Callback::from(move |k: usize| {
@@ -170,7 +148,6 @@ pub fn settings_provider(props: &SettingsProviderProps) -> Html {
     };
     let ctx = AppSettingsContext {
         settings: (*state).clone(),
-        set_show_recent_in_canvas: set_recent,
         set_history_k,
         set_max_history,
         set_audio_cues_enabled: set_audio,

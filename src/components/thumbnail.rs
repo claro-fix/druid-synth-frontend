@@ -29,12 +29,8 @@ pub struct ThumbnailProps {
 
 #[function_component(Thumbnail)]
 pub fn thumbnail(props: &ThumbnailProps) -> Html {
-    let class = classes!("history-thumb", if props.selected {"thumb-active"} else {""});
-    let aria_label = if props.is_previous {
-        format!("Previous snapshot {} (restore)", props.label)
-    } else {
-        format!("Snapshot {}", props.label)
-    };
+    let class = classes!("history-thumb", if props.selected { "thumb-active" } else { "" });
+    let aria_label = if props.is_previous { format!("Previous snapshot {} (restore)", props.label) } else { format!("Snapshot {}", props.label) };
     let title = if props.is_previous { "Previous snapshot (click to select; Shift/Ctrl/Alt-click to restore)".to_string() } else { aria_label.clone() };
     let src = match props.url.as_ref() {
         Some(u) if !u.is_empty() && u != "about:blank" => u.clone(),
@@ -50,7 +46,10 @@ pub fn thumbnail(props: &ThumbnailProps) -> Html {
                 // Only invoke restore when a modifier key is pressed; otherwise select normally
                 let wants_restore = evt.shift_key() || evt.alt_key() || evt.ctrl_key() || evt.meta_key();
                 if wants_restore {
-                    if let Some(cb) = restore_cb.as_ref() { cb.emit(evt); return; }
+                    if let Some(cb) = restore_cb.as_ref() {
+                        cb.emit(evt);
+                        return;
+                    }
                 }
             }
             on_select.emit(id);

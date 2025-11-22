@@ -17,13 +17,7 @@ pub struct BaselineSnapshot {
 }
 
 impl BaselineSnapshot {
-    pub fn capture(
-        preset: &pf_synth_shared::PfSynthPreset,
-        scale_px: u32,
-        c: u32,
-        activations: &[f32],
-        muted: &[bool],
-    ) -> Self {
+    pub fn capture(preset: &pf_synth_shared::PfSynthPreset, scale_px: u32, c: u32, activations: &[f32], muted: &[bool]) -> Self {
         Self {
             resolution: preset.resolution.get(),
             scale_px,
@@ -49,18 +43,28 @@ impl BaselineSnapshot {
     ) -> usize {
         let mut applied = 0usize;
         let mut p = (**preset).clone();
-        p.evolution.alpha = self.evol_alpha; applied += 1;
-        p.evolution.beta = self.evol_beta; applied += 1;
-        p.yarn.alpha = self.yarn_alpha; applied += 1;
-        p.yarn.beta = self.yarn_beta; applied += 1;
-        if let Some(nz) = std::num::NonZeroU32::new(self.resolution.max(1)) { // clamp to >=1
-            p.resolution = nz; applied += 1;
+        p.evolution.alpha = self.evol_alpha;
+        applied += 1;
+        p.evolution.beta = self.evol_beta;
+        applied += 1;
+        p.yarn.alpha = self.yarn_alpha;
+        applied += 1;
+        p.yarn.beta = self.yarn_beta;
+        applied += 1;
+        if let Some(nz) = std::num::NonZeroU32::new(self.resolution.max(1)) {
+            // clamp to >=1
+            p.resolution = nz;
+            applied += 1;
         }
         preset.set(p);
-        scale_px_state.set(self.scale_px); applied += 1;
-        c_state.set(self.c.max(1)); applied += 1; // Intensity C clamped to >=1; validation elsewhere
-        activations_state.set(self.activations.clone()); applied += 1;
-        muted_state.set(self.muted.clone()); applied += 1;
+        scale_px_state.set(self.scale_px);
+        applied += 1;
+        c_state.set(self.c.max(1));
+        applied += 1; // Intensity C clamped to >=1; validation elsewhere
+        activations_state.set(self.activations.clone());
+        applied += 1;
+        muted_state.set(self.muted.clone());
+        applied += 1;
         applied
     }
 }

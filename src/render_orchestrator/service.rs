@@ -5,8 +5,17 @@ use yew::hook;
 
 /// Immutable read model for UI consumption.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Snapshot { pub object_url: Option<String>, pub loading: bool, pub error_message: Option<String>, pub metrics: OrchestratorMetrics }
-impl Snapshot { pub fn avg_latency(&self) -> Option<f32> { average_latency(&self.metrics) } }
+pub struct Snapshot {
+    pub object_url: Option<String>,
+    pub loading: bool,
+    pub error_message: Option<String>,
+    pub metrics: OrchestratorMetrics,
+}
+impl Snapshot {
+    pub fn avg_latency(&self) -> Option<f32> {
+        average_latency(&self.metrics)
+    }
+}
 
 /// Minimal service API exposed to UI via context.
 pub trait OrchestratorService {
@@ -23,20 +32,55 @@ pub trait OrchestratorService {
 
 #[derive(Clone)]
 pub struct OrchestratorContext(std::rc::Rc<dyn OrchestratorService>);
-impl OrchestratorContext { pub fn new(svc: std::rc::Rc<dyn OrchestratorService>) -> Self { Self(svc) } pub fn service(&self) -> std::rc::Rc<dyn OrchestratorService> { self.0.clone() } }
-impl std::fmt::Debug for OrchestratorContext { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.debug_tuple("OrchestratorContext").finish() } }
-impl PartialEq for OrchestratorContext { fn eq(&self, other: &Self) -> bool { std::rc::Rc::ptr_eq(&self.0, &other.0) } }
+impl OrchestratorContext {
+    pub fn new(svc: std::rc::Rc<dyn OrchestratorService>) -> Self {
+        Self(svc)
+    }
+    pub fn service(&self) -> std::rc::Rc<dyn OrchestratorService> {
+        self.0.clone()
+    }
+}
+impl std::fmt::Debug for OrchestratorContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("OrchestratorContext").finish()
+    }
+}
+impl PartialEq for OrchestratorContext {
+    fn eq(&self, other: &Self) -> bool {
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 #[hook]
-pub fn use_render_orchestrator() -> Option<std::rc::Rc<dyn OrchestratorService>> { let ctx = yew::prelude::use_context::<OrchestratorContext>(); ctx.map(|c| c.service()) }
+pub fn use_render_orchestrator() -> Option<std::rc::Rc<dyn OrchestratorService>> {
+    let ctx = yew::prelude::use_context::<OrchestratorContext>();
+    ctx.map(|c| c.service())
+}
 #[hook]
-pub fn use_orchestrator_snapshot() -> Option<Snapshot> { let svc = use_render_orchestrator()?; Some(svc.snapshot()) }
+pub fn use_orchestrator_snapshot() -> Option<Snapshot> {
+    let svc = use_render_orchestrator()?;
+    Some(svc.snapshot())
+}
 
-pub struct OrchestratorServiceRc<C: super::clock::Clock> { pub(crate) inner: std::rc::Rc<std::cell::RefCell<super::orchestrator::RenderOrchestrator<C>>> }
-impl<C: super::clock::Clock> OrchestratorServiceRc<C> { pub fn new(inner: std::rc::Rc<std::cell::RefCell<super::orchestrator::RenderOrchestrator<C>>>) -> Self { Self { inner } } }
+pub struct OrchestratorServiceRc<C: super::clock::Clock> {
+    pub(crate) inner: std::rc::Rc<std::cell::RefCell<super::orchestrator::RenderOrchestrator<C>>>,
+}
+impl<C: super::clock::Clock> OrchestratorServiceRc<C> {
+    pub fn new(inner: std::rc::Rc<std::cell::RefCell<super::orchestrator::RenderOrchestrator<C>>>) -> Self {
+        Self { inner }
+    }
+}
 impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
-    fn request(&self, trigger: super::core::RenderTrigger) { if let Some(mut borrow) = self.inner.try_borrow_mut().ok() { borrow.request(trigger); } }
-    fn set_debounce(&self, ms: u32) { if let Some(mut borrow) = self.inner.try_borrow_mut().ok() { borrow.set_debounce_ms(ms); } }
+    fn request(&self, trigger: super::core::RenderTrigger) {
+        if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
+            borrow.request(trigger);
+        }
+    }
+    fn set_debounce(&self, ms: u32) {
+        if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
+            borrow.set_debounce_ms(ms);
+        }
+    }
     fn snapshot(&self) -> Snapshot {
         let metrics = self.inner.borrow().metrics_snapshot();
         let object_url = super::globals::global_last_object_url();
@@ -44,13 +88,19 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
     }
     fn set_size(&self, size: RenderSize) {
         if let Some(borrow) = self.inner.try_borrow().ok() {
-            if *borrow.size != size { borrow.size.set(size); }
+            if *borrow.size != size {
+                borrow.size.set(size);
+            }
         }
     }
     fn set_radius_params(&self, r_bias_px: f64, r_scale_px: f64) {
         if let Some(borrow) = self.inner.try_borrow().ok() {
-            if *borrow.r_bias_px != r_bias_px { borrow.r_bias_px.set(r_bias_px); }
-            if *borrow.r_scale_px != r_scale_px { borrow.r_scale_px.set(r_scale_px); }
+            if *borrow.r_bias_px != r_bias_px {
+                borrow.r_bias_px.set(r_bias_px);
+            }
+            if *borrow.r_scale_px != r_scale_px {
+                borrow.r_scale_px.set(r_scale_px);
+            }
         }
     }
     fn activations_handle(&self) -> Option<yew::UseStateHandle<Vec<f32>>> {

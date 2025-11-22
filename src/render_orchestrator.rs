@@ -1,12 +1,12 @@
 //! Deterministic render orchestration: facade module re-exporting split submodules.
 //! This preserves the public API while organizing internals under `render_orchestrator/`.
 
-mod core;
-mod metrics;
 mod clock;
+mod core;
 mod globals;
-mod service;
+mod metrics;
 mod orchestrator;
+mod service;
 
 // Public surface (unchanged paths for existing callers)
 pub use core::{OrchestratorCore, OrchestratorMetrics, RenderTrigger, should_trigger};

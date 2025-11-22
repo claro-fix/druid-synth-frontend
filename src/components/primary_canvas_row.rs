@@ -19,14 +19,22 @@ pub struct PrimaryCanvasRowProps {
 
 #[function_component(PrimaryCanvasRow)]
 pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
-    let current_label = props.current.as_ref().map(|e| {
-        let short = &e.hash[..e.hash.len().min(8)];
-        crate::a11y::label_snapshot_current(short, Some(e.id as u64))
-    }).unwrap_or_else(|| crate::a11y::label_snapshot_current("", None));
-    let previous_label = props.previous.as_ref().map(|e| {
-        let short = &e.hash[..e.hash.len().min(8)];
-        crate::a11y::label_snapshot_previous(short, Some(e.id as u64), false)
-    }).unwrap_or_else(|| crate::a11y::label_snapshot_previous("", None, false));
+    let current_label = props
+        .current
+        .as_ref()
+        .map(|e| {
+            let short = &e.hash[..e.hash.len().min(8)];
+            crate::a11y::label_snapshot_current(short, Some(e.id as u64))
+        })
+        .unwrap_or_else(|| crate::a11y::label_snapshot_current("", None));
+    let previous_label = props
+        .previous
+        .as_ref()
+        .map(|e| {
+            let short = &e.hash[..e.hash.len().min(8)];
+            crate::a11y::label_snapshot_previous(short, Some(e.id as u64), false)
+        })
+        .unwrap_or_else(|| crate::a11y::label_snapshot_previous("", None, false));
 
     // Shared viewport state for the interactive canvas (current slot)
     let canvas_ref = use_node_ref();
@@ -277,11 +285,12 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     // When no current snapshot, show a gentle CTA overlay in the right pane to guide first render
     let overlay_cta = if props.current.is_none() {
         html! { <div class="empty-state-cta" role="note" aria-live="off">{"Tip: choose a Render Size on the left and click Render Now to see your first image."}</div> }
-    } else { html!{} };
+    } else {
+        html! {}
+    };
     // Always single view (previous duplicate canvas removed per Task 50 update).
-    let chip = if props.show_recent {
-        html! {<span class="recent-chip" aria-hidden="true">{"Recent"}</span>}
-    } else { html! {} };
+    // Recent chip removed (feature deprecated).
+    let chip = html! {};
     html! {
         <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
             { chip }

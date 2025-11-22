@@ -41,7 +41,10 @@ pub fn render_metrics_overlay(props: &RenderMetricsOverlayProps) -> Html {
         let svc = svc.clone();
         use_effect_with((), move |_| {
             let interval = gloo::timers::callback::Interval::new(300, move || {
-                if let Some(s) = svc.as_ref() { let snap = s.snapshot(); metrics.set(snap.metrics); }
+                if let Some(s) = svc.as_ref() {
+                    let snap = s.snapshot();
+                    metrics.set(snap.metrics);
+                }
             });
             move || drop(interval)
         });

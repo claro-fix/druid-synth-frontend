@@ -10,11 +10,17 @@ fn test_app() -> Html {
     use pf_synth_preset_editor::{PublicSettingsProvider, PublicToastHost, PublicToastApi, PublicToastRequest, PublicToastKind};
     #[function_component(Child)]
     fn child() -> Html {
-    let api = use_context::<PublicToastApi>().expect("toast api context");
+        let api = use_context::<PublicToastApi>().expect("toast api context");
         let fire = {
             let api = api.clone();
             Callback::from(move |_| {
-                api.add.emit(PublicToastRequest { message: "Hello".into(), action_label: None, on_action: None, kind: Some(PublicToastKind::Info), duration_ms: Some(2000) })
+                api.add.emit(PublicToastRequest {
+                    message: "Hello".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(PublicToastKind::Info),
+                    duration_ms: Some(2000),
+                })
             })
         };
         html! { <button id="fire" onclick={fire}>{"Fire"}</button> }
@@ -25,9 +31,10 @@ fn test_app() -> Html {
 #[wasm_bindgen_test(async)]
 async fn toasts_render_and_dedupe() {
     // Allow manual run via NO_HEADLESS or ?manual=1
-    let manual = std::env::var("NO_HEADLESS").is_ok()
-        || window().unwrap().location().href().ok().map(|h| h.contains("manual=1")).unwrap_or(false);
-    if !manual { return; }
+    let manual = std::env::var("NO_HEADLESS").is_ok() || window().unwrap().location().href().ok().map(|h| h.contains("manual=1")).unwrap_or(false);
+    if !manual {
+        return;
+    }
     yew::Renderer::<TestApp>::new().render();
     let doc = window().unwrap().document().unwrap();
     let fire_btn = doc.get_element_by_id("fire").unwrap();

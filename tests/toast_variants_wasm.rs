@@ -18,7 +18,7 @@ fn test_app() -> Html {
     use pf_synth_preset_editor::{PublicSettingsProvider, PublicToastHost, PublicToastApi, PublicToastRequest, PublicToastKind};
     #[function_component(Child)]
     fn child() -> Html {
-    let api = use_context::<PublicToastApi>().expect("toast api context");
+        let api = use_context::<PublicToastApi>().expect("toast api context");
         let fire_info = {
             let api = api.clone();
             Callback::from(move |_| {
@@ -81,9 +81,10 @@ fn test_app() -> Html {
 
 #[wasm_bindgen_test(async)]
 async fn toast_variants_have_classes() {
-    let manual = std::env::var("NO_HEADLESS").is_ok()
-        || window().unwrap().location().href().ok().map(|h| h.contains("manual=1")).unwrap_or(false);
-    if !manual { return; }
+    let manual = std::env::var("NO_HEADLESS").is_ok() || window().unwrap().location().href().ok().map(|h| h.contains("manual=1")).unwrap_or(false);
+    if !manual {
+        return;
+    }
     yew::Renderer::<TestApp>::new().render();
     let d = doc();
     let info = d.get_element_by_id("info").unwrap();
@@ -102,9 +103,11 @@ async fn toast_variants_have_classes() {
         for i in 0..list.length() {
             if let Some(node) = list.item(i) {
                 let el = node.dyn_into::<Element>().ok();
-                if let Some(el) = el { if el.class_list().contains(cls) {
-                    return true;
-                }}
+                if let Some(el) = el {
+                    if el.class_list().contains(cls) {
+                        return true;
+                    }
+                }
             }
         }
         false

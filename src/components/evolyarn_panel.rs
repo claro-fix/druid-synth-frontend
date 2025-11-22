@@ -19,7 +19,9 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_: ()| {
-            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(120, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);

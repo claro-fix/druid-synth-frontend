@@ -48,7 +48,8 @@ pub fn split_layout() -> Html {
     // Hooks must be top-level; declare fallback then replace if service provides handles.
     let fallback_activations = use_state(|| vec![0.0_f32; 8]);
     let fallback_muted = use_state(|| vec![false; 8]);
-    let activations = if let Some(svc) = orchestrator_service.as_ref() { svc.activations_handle().unwrap_or(fallback_activations) } else { fallback_activations };
+    let activations =
+        if let Some(svc) = orchestrator_service.as_ref() { svc.activations_handle().unwrap_or(fallback_activations) } else { fallback_activations };
     let muted = if let Some(svc) = orchestrator_service.as_ref() { svc.muted_handle().unwrap_or(fallback_muted) } else { fallback_muted };
     let activations_edit = {
         let acts = (*activations).clone();
@@ -228,10 +229,15 @@ pub fn split_layout() -> Html {
                         "DPI hint requested; not embedded in this build."
                     };
                     api.add.emit(crate::components::toast::ToastRequest {
-                        message: note.into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                        message: note.into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
                     });
                 }
-                let _ = pairs; let _ = phys;
+                let _ = pairs;
+                let _ = phys;
             }
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Ok(el) = doc.create_element("a") {
@@ -252,7 +258,11 @@ pub fn split_layout() -> Html {
             let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
                 if let Some(api) = toast_api.as_ref() {
                     api.add.emit(crate::components::toast::ToastRequest {
-                        message: "No image to download yet".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: None
+                        message: "No image to download yet".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Info),
+                        duration_ms: None,
                     });
                 }
                 return;
@@ -287,7 +297,7 @@ pub fn split_layout() -> Html {
                 </div>
             </div>
         },
-        PageKind::Easel => { 
+        PageKind::Easel => {
             crate::log("SplitLayout: building Easel left_content (refactored panels)");
             // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
             let snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
@@ -296,7 +306,10 @@ pub fn split_layout() -> Html {
             let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
             let on_render_now = {
                 let render_trigger = render_trigger.clone();
-                Callback::from(move |e: web_sys::MouseEvent| { let _ = &e; render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest); })
+                Callback::from(move |e: web_sys::MouseEvent| {
+                    let _ = &e;
+                    render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+                })
             };
             let on_download_btn = on_download_mouse.clone();
             html! {
@@ -309,7 +322,7 @@ pub fn split_layout() -> Html {
                         on_render_now={on_render_now}
                         on_download={on_download_btn}
                     />
-                    <crate::components::interactive_panel::PfSynthControlsPanel
+                    <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                     preset={preset.clone()}
                     render_trigger={render_trigger.clone()}
                     scale_px_state={scale_px_state.clone()}
@@ -334,8 +347,9 @@ pub fn split_layout() -> Html {
                     // ConfigPanel relocated to Info page (Task 54 Phase 3).
                 </div>
             }
-        },
-        PageKind::Info => { crate::log("SplitLayout: building Info left_content");
+        }
+        PageKind::Info => {
+            crate::log("SplitLayout: building Info left_content");
             html! {
                 <div class="pfse-panel stack-16" data-testid="panel-info" role="region" aria-label="Information Panel">
                     <section>
@@ -375,18 +389,8 @@ pub fn split_layout() -> Html {
     };
     crate::log("SplitLayout: after left_content match");
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
-    let variant_class =
-        if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) { "right-pane--with-recent" } else { "right-pane--current-only" };
-    // Toggle for Recent-in-Canvas variant control
-    let toggle_recent = {
-        let app_settings = app_settings.clone();
-    Callback::from(move |_: web_sys::MouseEvent| {
-            if let Some(ctx) = app_settings.as_ref() {
-                ctx.set_show_recent_in_canvas.emit(!ctx.settings.show_recent_in_canvas);
-            }
-        })
-    };
-    let recent_enabled = app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false);
+    // Recent-in-canvas feature removed; always treat layout as current-only.
+    let recent_enabled = false;
     let history_k = app_settings.as_ref().map(|c| c.settings.history_k).unwrap_or(8).clamp(2, 64);
     let _max_history = app_settings.as_ref().map(|c| c.settings.max_history).unwrap_or(32).clamp(history_k, 256);
 
@@ -399,35 +403,43 @@ pub fn split_layout() -> Html {
         let history_k_local = history_k;
         use_effect(move || {
             if let Some(win) = web_sys::window() {
-            let key_closure = wasm_bindgen::closure::Closure::wrap(Box::new(move |evt: web_sys::KeyboardEvent| {
-                if !evt.alt_key() { return; }
-                let key = evt.key();
-                if key != "[" && key != "]" { return; }
-                // Ignore when focused in input/textarea/contenteditable
-                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                    if let Some(active) = doc.active_element() {
-                        let tn = active.tag_name().to_lowercase();
-                        let is_editable = tn == "input" || tn == "textarea" || active.get_attribute("contenteditable").is_some();
-                        if is_editable { return; }
+                let key_closure = wasm_bindgen::closure::Closure::wrap(Box::new(move |evt: web_sys::KeyboardEvent| {
+                    if !evt.alt_key() {
+                        return;
                     }
-                }
-                // Compute visible ordered items (oldest→newest) similar to items_vec logic
-                let mut vis = crate::history_ring::get_visible_owned(history_k_local);
-                vis.reverse(); // oldest→newest
-                if vis.is_empty() { return; }
-                // Active index: if none, treat newest (last) as active for navigation
-                let current_id_opt = *selected_id;
-                let mut idx = if let Some(cid) = current_id_opt { vis.iter().position(|e| e.id == cid).unwrap_or(vis.len()-1) } else { vis.len()-1 };
-                let dir = if key == "[" { -1 } else { 1 };
-                let new_idx = crate::history_helpers::next_index(idx, dir, vis.len());
-                if new_idx != idx {
-                    selected_id.set(Some(vis[new_idx].id));
-                    evt.prevent_default();
-                }
-            }) as Box<dyn FnMut(web_sys::KeyboardEvent)>);
-            win.add_event_listener_with_callback("keydown", key_closure.as_ref().unchecked_ref()).ok();
-            // NOTE: We intentionally leak the closure (forget) so we cannot remove the listener; acceptable for session lifetime.
-            key_closure.forget();
+                    let key = evt.key();
+                    if key != "[" && key != "]" {
+                        return;
+                    }
+                    // Ignore when focused in input/textarea/contenteditable
+                    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                        if let Some(active) = doc.active_element() {
+                            let tn = active.tag_name().to_lowercase();
+                            let is_editable = tn == "input" || tn == "textarea" || active.get_attribute("contenteditable").is_some();
+                            if is_editable {
+                                return;
+                            }
+                        }
+                    }
+                    // Compute visible ordered items (oldest→newest) similar to items_vec logic
+                    let mut vis = crate::history_ring::get_visible_owned(history_k_local);
+                    vis.reverse(); // oldest→newest
+                    if vis.is_empty() {
+                        return;
+                    }
+                    // Active index: if none, treat newest (last) as active for navigation
+                    let current_id_opt = *selected_id;
+                    let mut idx = if let Some(cid) = current_id_opt { vis.iter().position(|e| e.id == cid).unwrap_or(vis.len() - 1) } else { vis.len() - 1 };
+                    let dir = if key == "[" { -1 } else { 1 };
+                    let new_idx = crate::history_helpers::next_index(idx, dir, vis.len());
+                    if new_idx != idx {
+                        selected_id.set(Some(vis[new_idx].id));
+                        evt.prevent_default();
+                    }
+                }) as Box<dyn FnMut(web_sys::KeyboardEvent)>);
+                win.add_event_listener_with_callback("keydown", key_closure.as_ref().unchecked_ref()).ok();
+                // NOTE: We intentionally leak the closure (forget) so we cannot remove the listener; acceptable for session lifetime.
+                key_closure.forget();
             }
             || ()
         });
@@ -491,7 +503,7 @@ pub fn split_layout() -> Html {
     // and show its immediate older neighbor as previous (if any).
     // Visible window uses K, enforcing K-1 when recent is shown. We slice from the newest end.
     // Build items_vec (oldest→newest) from ring-visible via pure helper for determinism & test coverage.
-    let items_res = crate::history_items::build_items_vec(ring_visible.clone(), history_k, recent_enabled);
+    let items_res = crate::history_items::build_items_vec(ring_visible.clone(), history_k);
     let mut items_vec = items_res.items_vec.clone();
     let selected_entry: Option<crate::history_ring::Entry> = (*selected_id).and_then(|sid| items_vec.iter().find(|e| e.id == sid).cloned());
     let selected_prev: Option<crate::history_ring::Entry> = if let Some(sel) = selected_entry.as_ref() {
@@ -518,7 +530,6 @@ pub fn split_layout() -> Html {
             // TODO: Integrate explicit Save to push a tagged entry into the ring (requires params integration into ring entries).
         })
     };
-
 
     // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
     // Restore previous: for ring-only entries we lack params; keep existing behavior when previous comes from SnapshotBuffer path (future integration can enrich ring entries with params).
@@ -744,23 +755,14 @@ pub fn split_layout() -> Html {
                             }
                         }
                         match sc {
-                            crate::shortcuts::Shortcut::ToggleShowRecent => {
-                                if let Some(ctx) = app_settings.as_ref() {
-                                    ke.prevent_default();
-                                    ctx.set_show_recent_in_canvas.emit(!ctx.settings.show_recent_in_canvas);
-                                }
-                            }
+                            crate::shortcuts::Shortcut::ToggleShowRecent => { /* deprecated: no-op */ }
                             crate::shortcuts::Shortcut::HistoryPrev => {
                                 ke.prevent_default();
                                 // Recompute the current display window (oldest→newest)
                                 let mut vis = crate::history_ring::get_visible_owned(history_k);
                                 let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
-                                if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
-                                    if let Some(pid) = prev {
-                                        vis.retain(|e| e.id != pid);
-                                    }
-                                }
+                                // recent-in-canvas removed; no filtering
                                 if vis.len() > history_k {
                                     let start = vis.len() - history_k;
                                     vis = vis[start..].to_vec();
@@ -779,11 +781,7 @@ pub fn split_layout() -> Html {
                                 let mut vis = crate::history_ring::get_visible_owned(history_k);
                                 let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
-                                if app_settings.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(false) {
-                                    if let Some(pid) = prev {
-                                        vis.retain(|e| e.id != pid);
-                                    }
-                                }
+                                // recent-in-canvas removed; no filtering
                                 if vis.len() > history_k {
                                     let start = vis.len() - history_k;
                                     vis = vis[start..].to_vec();
@@ -963,7 +961,7 @@ pub fn split_layout() -> Html {
                     onkeydown={on_gutter_keydown}
                     data-testid="splitlayout-gutter"
                 />
-                <div class={classes!("splitlayout-right", variant_class, "position-relative")} role="main" aria-label="Workspace Area">
+                <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
                 { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                     { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader

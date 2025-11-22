@@ -5,18 +5,32 @@ thread_local! {
     static LAST_OBJECT_URL: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
 }
 
-pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) { CORE_PTR.with(|c| { *c.borrow_mut() = Some(core); }); }
+pub fn install_core_for_metrics(core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>) {
+    CORE_PTR.with(|c| {
+        *c.borrow_mut() = Some(core);
+    });
+}
 pub fn set_global_debounce_ms(ms: u32) {
     CORE_PTR.with(|c| {
         if let Some(rc) = c.borrow().as_ref() {
             let mut core = rc.borrow_mut();
             core.debounce_ms = ms;
-            #[cfg(target_arch = "wasm32")] let now = js_sys::Date::now() as u64;
-            #[cfg(not(target_arch = "wasm32"))] let now = 0_u64;
+            #[cfg(target_arch = "wasm32")]
+            let now = js_sys::Date::now() as u64;
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = 0_u64;
             core.recompute_max_wait(now);
         }
     });
 }
-pub fn global_metrics_snapshot() -> Option<super::core::OrchestratorMetrics> { CORE_PTR.with(|c| c.borrow().as_ref().map(|rc| rc.borrow().metrics.clone())) }
-pub fn set_global_last_object_url(url: Option<String>) { LAST_OBJECT_URL.with(|c| { *c.borrow_mut() = url; }); }
-pub fn global_last_object_url() -> Option<String> { LAST_OBJECT_URL.with(|c| c.borrow().clone()) }
+pub fn global_metrics_snapshot() -> Option<super::core::OrchestratorMetrics> {
+    CORE_PTR.with(|c| c.borrow().as_ref().map(|rc| rc.borrow().metrics.clone()))
+}
+pub fn set_global_last_object_url(url: Option<String>) {
+    LAST_OBJECT_URL.with(|c| {
+        *c.borrow_mut() = url;
+    });
+}
+pub fn global_last_object_url() -> Option<String> {
+    LAST_OBJECT_URL.with(|c| c.borrow().clone())
+}

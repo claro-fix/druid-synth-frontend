@@ -2,18 +2,30 @@ use yew::prelude::*;
 
 /// Errors when parsing a size string.
 #[derive(Debug, PartialEq)]
-pub enum SizeErr { Empty, NonNumeric, TooLarge }
+pub enum SizeErr {
+    Empty,
+    NonNumeric,
+    TooLarge,
+}
 
 /// Normalize a user-entered size string.
 /// Returns (size_px, clamped) or error.
 pub fn normalize_size(input: &str) -> Result<(u32, bool), SizeErr> {
     let trimmed = input.trim();
-    if trimmed.is_empty() { return Err(SizeErr::Empty); }
+    if trimmed.is_empty() {
+        return Err(SizeErr::Empty);
+    }
     let raw = trimmed.parse::<u64>().map_err(|_| SizeErr::NonNumeric)?;
-    if raw == 0 { return Err(SizeErr::NonNumeric); }
+    if raw == 0 {
+        return Err(SizeErr::NonNumeric);
+    }
     let max_allowed = 12000_u64;
-    if raw > max_allowed { return Ok((max_allowed as u32, true)); }
-    if raw > u32::MAX as u64 { return Err(SizeErr::TooLarge); }
+    if raw > max_allowed {
+        return Ok((max_allowed as u32, true));
+    }
+    if raw > u32::MAX as u64 {
+        return Err(SizeErr::TooLarge);
+    }
     Ok((raw as u32, false))
 }
 
@@ -63,9 +75,13 @@ pub fn size_selector(props: &SizeSelectorProps) -> Html {
                             web_sys::console::log_1(&format!("pfse:size:clamped {}", raw).into());
                         }
                     }
-                    if *size_state != val { emit_needed = true; }
+                    if *size_state != val {
+                        emit_needed = true;
+                    }
                     size_state.set(val);
-                    if emit_needed { on_change.emit(val); }
+                    if emit_needed {
+                        on_change.emit(val);
+                    }
                     input_text.set(val.to_string());
                 }
                 Err(SizeErr::Empty) => {

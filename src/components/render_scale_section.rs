@@ -57,13 +57,25 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
             match txt.parse::<u32>() {
                 Ok(mut v) => {
                     let mut clamped = false;
-                    if v < MIN_SCALE { v = MIN_SCALE; clamped = true; }
-                    if v > MAX_SCALE { v = MAX_SCALE; clamped = true; }
+                    if v < MIN_SCALE {
+                        v = MIN_SCALE;
+                        clamped = true;
+                    }
+                    if v > MAX_SCALE {
+                        v = MAX_SCALE;
+                        clamped = true;
+                    }
                     if clamped {
                         if (*last_clamped.borrow()) != Some(v) {
                             *last_clamped.borrow_mut() = Some(v);
                             if let Some(api) = toast_api.as_ref() {
-                                api.add.emit(crate::components::toast::ToastRequest { message: format!("Size clamped to {} px", v), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: Some(1800) });
+                                api.add.emit(crate::components::toast::ToastRequest {
+                                    message: format!("Size clamped to {} px", v),
+                                    action_label: None,
+                                    on_action: None,
+                                    kind: Some(crate::components::toast::ToastKind::Info),
+                                    duration_ms: Some(1800),
+                                });
                             }
                         }
                     }
@@ -75,7 +87,13 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                 }
                 Err(_) => {
                     if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest { message: "Invalid size".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(1800) });
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: "Invalid size".into(),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: Some(1800),
+                        });
                     }
                     raw_input.set(scale_px.to_string());
                 }

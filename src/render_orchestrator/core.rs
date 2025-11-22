@@ -55,8 +55,12 @@ impl OrchestratorCore {
     }
     pub fn recompute_max_wait(&mut self, now: u64) {
         let mut new_mw = self.debounce_ms.saturating_mul(2);
-        if new_mw < 400 { new_mw = 400; }
-        if new_mw > 3000 { new_mw = 3000; }
+        if new_mw < 400 {
+            new_mw = 400;
+        }
+        if new_mw > 3000 {
+            new_mw = 3000;
+        }
         self.max_wait_ms = new_mw;
         if self.pending_hash.is_some() && self.max_wait_deadline.is_none() {
             self.max_wait_deadline = Some(now + self.max_wait_ms as u64);
@@ -78,7 +82,9 @@ impl OrchestratorCore {
         }
     }
     pub fn should_execute(&self, now: u64) -> bool {
-        if self.pending_hash.is_none() { return false; }
+        if self.pending_hash.is_none() {
+            return false;
+        }
         let ready_debounce = self.debounce_deadline.map(|d| now >= d).unwrap_or(false);
         let force_max = self.max_wait_deadline.map(|d| now >= d).unwrap_or(false);
         ready_debounce || force_max

@@ -7,20 +7,18 @@ use crate::components::settings::helpers::DEFAULT_ZOOM_SNAPS;
 const DEFAULT_THEME: &str = "Dark"; // Dark|Light
 const DEFAULT_RENDER_POLICY: &str = "debounced"; // persistence code for AutoDebounced
 const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 300;
-const DEFAULT_SHOW_RECENT_IN_CANVAS: bool = true;
 const DEFAULT_HISTORY_K: u32 = 8;
 const DEFAULT_MAX_HISTORY: u32 = 64;
 const DEFAULT_RENDER_PX: u32 = 1400;
 const DEFAULT_THETA_MODE: &str = "FullSdFull";
 const DEFAULT_THETA_MIN: f32 = 0.0;
 const DEFAULT_THETA_MAX: f32 = 0.0;
-// moved to settings::helpers as DEFAULT_ZOOM_SNAPS
 const DEFAULT_SHORTCUT_HINTS: bool = true;
 const DEFAULT_EXPORT_INCLUDE_LABEL: bool = true;
 const DEFAULT_EXPORT_FORMAT: &str = "PNG";
+// Export section defaults (duplicated here for reset logic; original private constants live in export_section.rs)
 const DEFAULT_EXPORT_FILENAME_PATTERN: &str = "{label}--{hash8}.png";
 const DEFAULT_EXPORT_EMBED_METADATA: bool = false;
-const DEFAULT_EXPORT_DPI: u32 = 96; // Common default; 0 means disabled
 const DEFAULT_AUDIO_CUES_ENABLED: bool = true;
 
 fn clamp_debounce_ms(v: u32) -> u32 {
@@ -64,34 +62,7 @@ pub fn settings_panel() -> Html {
 
     // Export moved to ExportSection
 
-    // Audio cues moved to AudioCuesSection
-
-    // Reset helpers per section
-    let section_reset = |section: &'static str, apply_defaults: Callback<()>, prev_snapshot: String| {
-        if let Some(api) = toast_api.clone() {
-            let undo_cb = {
-                let prev = prev_snapshot.clone();
-                Callback::from(move |_: ()| {
-                    // naive JSON snapshot per section encoded as string; section-specific code parses
-                    match section {
-                        "general" => {
-                            crate::persistence::set_string(crate::persistence::keys::THEME, DEFAULT_THEME);
-                            crate::persistence::set_bool(crate::persistence::keys::ENABLE_SHORTCUT_HINTS, DEFAULT_SHORTCUT_HINTS);
-                        }
-                        _ => {}
-                    }
-                })
-            };
-            api.add.emit(ToastRequest {
-                message: format!("{} reset.", section),
-                action_label: Some("Undo"),
-                on_action: Some(undo_cb),
-                kind: Some(crate::components::toast::ToastKind::Info),
-                duration_ms: None,
-            });
-        }
-        apply_defaults.emit(());
-    };
+    // (Legacy section_reset helper removed during feature cleanup.)
 
     let on_reset_general = {
         let app_ctx = app_ctx.clone();
@@ -99,13 +70,9 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_| {
             let prev_theme = crate::persistence::get_string(crate::persistence::keys::THEME, DEFAULT_THEME);
             let prev_hints = crate::persistence::get_bool(crate::persistence::keys::ENABLE_SHORTCUT_HINTS, DEFAULT_SHORTCUT_HINTS);
-            let prev_recent = app_ctx.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(DEFAULT_SHOW_RECENT_IN_CANVAS);
             // Apply defaults
             crate::persistence::set_string(crate::persistence::keys::THEME, DEFAULT_THEME);
             crate::persistence::set_bool(crate::persistence::keys::ENABLE_SHORTCUT_HINTS, DEFAULT_SHORTCUT_HINTS);
-            if let Some(ctx) = app_ctx.as_ref() {
-                ctx.set_show_recent_in_canvas.emit(DEFAULT_SHOW_RECENT_IN_CANVAS);
-            }
             #[cfg(target_arch = "wasm32")]
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Some(body) = doc.body() {
@@ -120,9 +87,6 @@ pub fn settings_panel() -> Html {
                     Callback::from(move |_: ()| {
                         crate::persistence::set_string(crate::persistence::keys::THEME, &prev_theme);
                         crate::persistence::set_bool(crate::persistence::keys::ENABLE_SHORTCUT_HINTS, prev_hints);
-                        if let Some(ctx) = app_ctx.as_ref() {
-                            ctx.set_show_recent_in_canvas.emit(prev_recent);
-                        }
                         #[cfg(target_arch = "wasm32")]
                         if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                             if let Some(body) = doc.body() {
@@ -184,20 +148,13 @@ pub fn settings_panel() -> Html {
         let app_ctx = app_ctx.clone();
         let toast_api = toast_api.clone();
         Callback::from(move |_| {
-            let prev_recent = app_ctx.as_ref().map(|c| c.settings.show_recent_in_canvas).unwrap_or(DEFAULT_SHOW_RECENT_IN_CANVAS);
             let prev_snaps = crate::persistence::get_f32_array(crate::persistence::keys::ZOOM_SNAPS, DEFAULT_ZOOM_SNAPS);
-            if let Some(ctx) = app_ctx.as_ref() {
-                ctx.set_show_recent_in_canvas.emit(DEFAULT_SHOW_RECENT_IN_CANVAS);
-            }
             crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, DEFAULT_ZOOM_SNAPS);
             if let Some(api) = toast_api.clone() {
                 let undo = {
                     let app_ctx = app_ctx.clone();
                     Callback::from(move |_: ()| {
                         crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, &prev_snaps);
-                        if let Some(ctx) = app_ctx.as_ref() {
-                            ctx.set_show_recent_in_canvas.emit(prev_recent);
-                        }
                     })
                 };
                 api.add.emit(ToastRequest {
@@ -317,12 +274,7 @@ pub fn settings_panel() -> Html {
         Callback::from(move |_| {
             // Capture previous context values at click time
             let (prev_enabled, prev_decay, prev_f0, prev_dyn) = if let Some(ctx) = app_ctx.as_ref() {
-                (
-                    ctx.settings.audio_cues_enabled,
-                    ctx.settings.notify_duration_decay,
-                    ctx.settings.notify_f0_norm,
-                    ctx.settings.notify_dyn_range,
-                )
+                (ctx.settings.audio_cues_enabled, ctx.settings.notify_duration_decay, ctx.settings.notify_f0_norm, ctx.settings.notify_dyn_range)
             } else {
                 (DEFAULT_AUDIO_CUES_ENABLED, 5.0, 0.5, 0.6)
             };
@@ -417,7 +369,6 @@ pub fn settings_panel() -> Html {
                     <h4 id="settings-canvas" class="my-2">{"Canvas & Navigation"}</h4>
                     <button class="btn btn--ghost" onclick={on_reset_canvas} aria-label="Reset Canvas & Navigation">{"Reset section"}</button>
                 </div>
-                <crate::components::settings::RecentToggleSection />
                 <crate::components::settings::ZoomSnapsSection />
             </section>
 

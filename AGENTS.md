@@ -55,8 +55,8 @@ Render orchestration contract
 - Latest wins: Monotonic request id; stale responses ignored.
 - Image decode: Must attempt decode before swapping object URL to UI state.
 
-Viewport interaction contract (editor canvas)
---------------------------------------------
+- Viewport interaction contract (editor canvas)
+---------------------------------------------
 - Zoom bounds: [0.25, 6.0].
 - Ctrl + mouse wheel: Smooth zoom using factor = exp(sign*0.18*min(|delta_y|, 4.0)); negative delta zooms in (>1), positive zooms out (<1).
 - Snaps: Default [0.5, 1.0, 2.0, 3.0]; keyboard '+'/'=' jumps to next, '-' to previous.
@@ -64,8 +64,8 @@ Viewport interaction contract (editor canvas)
 - Idle rounding: After 250 ms of no input and when not in fit mode, if zoom is within 3% of a snap, round to that snap.
 - Test hooks: The canvas exposes data-center-x, data-center-y, data-zoom attributes for wasm tests.
 
-Pan/zoom contract
------------------
+- Pan/zoom contract
+-------------------
 - Zoom bounds: [0.25, 6.0].
 - Fit logic: Auto-fit when size > 1400 unless user toggles out.
 - Double-click: Toggle fit (reset to 100% zoom when leaving fit mode).
