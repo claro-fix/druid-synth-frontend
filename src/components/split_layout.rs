@@ -276,20 +276,6 @@ pub fn split_layout() -> Html {
         })
     };
     crate::log("SplitLayout: before left_content match");
-    // Precompute global render button for Easel panel
-    let global_render_button_easel = {
-        let orch = crate::render_orchestrator::use_render_orchestrator();
-        let toast_api_local = toast_api.clone();
-        let on_click = Callback::from(move |_: web_sys::MouseEvent| {
-            if let Some(svc) = orch.as_ref() {
-                svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
-                if let Some(api) = toast_api_local.clone() {
-                    api.add.emit(crate::components::toast::ToastRequest { message: "Render requested".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Info), duration_ms: Some(1600) });
-                }
-            }
-        });
-        html! { <div class="mb-3 render-now-wrap"><button class="btn btn-render-now" data-testid="render-now-btn" onclick={on_click} aria-label="Render Now (Easel)">{"Render Now"}</button></div> }
-    };
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
@@ -301,10 +287,29 @@ pub fn split_layout() -> Html {
                 </div>
             </div>
         },
-        PageKind::Easel => { crate::log("SplitLayout: building Easel left_content (refactored panels)"); html! {
-            <div data-testid="panel-easel" class="stack-col">
-                { global_render_button_easel }
-                <crate::components::interactive_panel::InteractivePanel
+        PageKind::Easel => { 
+            crate::log("SplitLayout: building Easel left_content (refactored panels)");
+            // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
+            let snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
+            let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
+            let last_url = snapshot.and_then(|s| s.object_url.clone());
+            let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
+            let on_render_now = {
+                let render_trigger = render_trigger.clone();
+                Callback::from(move |e: web_sys::MouseEvent| { let _ = &e; render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest); })
+            };
+            let on_download_btn = on_download_mouse.clone();
+            html! {
+                <div data-testid="panel-easel" class="stack-col">
+                    <crate::components::render_export_cluster::RenderExportCluster
+                        loading={loading}
+                        last_object_url={last_url}
+                        size_px={*scale_px_state}
+                        can_manual_render={can_manual}
+                        on_render_now={on_render_now}
+                        on_download={on_download_btn}
+                    />
+                    <crate::components::interactive_panel::PfSynthControlsPanel
                     preset={preset.clone()}
                     render_trigger={render_trigger.clone()}
                     scale_px_state={scale_px_state.clone()}
@@ -326,17 +331,10 @@ pub fn split_layout() -> Html {
                         }
                     })}
                 />
-                // ConfigPanel relocated to Info page (Task 54 Phase 3).
-                <crate::components::export_panel::ExportPanel
-                    loading={orchestrator_service.as_ref().map(|s| s.snapshot().loading).unwrap_or(false)}
-                    can_manual_render={matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual)}
-                    on_render_now={Callback::from({ let render_trigger = render_trigger.clone(); move |e: web_sys::MouseEvent| { let _ = &e; render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest) } })}
-                    on_download={on_download_mouse.clone()}
-                    has_object_url={orchestrator_service.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_some()}
-                    size_px={Some(*scale_px_state)}
-                />
-            </div>
-        }},
+                    // ConfigPanel relocated to Info page (Task 54 Phase 3).
+                </div>
+            }
+        },
         PageKind::Info => { crate::log("SplitLayout: building Info left_content");
             html! {
                 <div class="pfse-panel stack-16" data-testid="panel-info" role="region" aria-label="Information Panel">

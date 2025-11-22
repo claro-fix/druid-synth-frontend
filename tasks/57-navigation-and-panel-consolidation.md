@@ -4,10 +4,16 @@ Owner: UI/Frontend
 Branch: 57-navigation-and-panel-consolidation
 Depends on: Prior sidebar restructuring (baseline removals complete), Task 53 (CSS token governance) for style consistency.
 Next:
-- Implement pip nav affordances
-- Rename Interactive panel -> PF Synth Controls
-- Consolidate render/download/status cluster at top
-- Migrate theta/domain controls into Easel
+- [Done] Branch created
+- [Done] Pip nav hover/focus + aria-selected improvements
+- [Done] Panel rename to PF Synth Controls
+- [Done] Consolidated render/download/status cluster component
+- [Done] Legacy render_controls.rs & export_panel.rs removed
+- [Done] Cluster visibility + status line tests
+- [Done] ThetaWindowSection migration (legacy theta_section deprecated, not yet deleted)
+- [Pending] Delete deprecated theta_section after confirmation
+- [Pending] Documentation updates (README, CHANGELOG, AGENTS invariants)
+- [Pending] Outcome file summarizing changes
 
 ## Purpose
 Improve clarity and interaction affordances of primary navigation (pip tabs) and consolidate scattered render/download/status controls while relocating theta/domain adjustments into the main composition flow (Easel). Reduces cognitive fragmentation and aligns panel semantics with actual editing tasks.

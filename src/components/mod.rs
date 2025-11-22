@@ -21,10 +21,12 @@ pub mod pip_nav;
 pub mod presets_panel;
 pub mod primary_canvas_row;
 pub mod region_anchor;
-pub mod render_controls;
 pub mod render_metrics_overlay;
 pub mod render_policy_control;
 pub mod render_scale_section;
+pub mod render_export_cluster;
+pub mod render_status_util;
+pub mod theta_window_section;
 pub mod settings_panel;
 pub mod settings; // new: settings helpers and future sections
 pub mod split_layout;
@@ -34,6 +36,5 @@ pub mod thumbnail;
 pub mod toast;
 pub mod label_editor;
 pub mod size_selector;
-pub mod interactive_panel;
+pub mod interactive_panel; // renamed component internally to PfSynthControlsPanel
 pub mod config_panel;
-pub mod export_panel;

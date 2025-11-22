@@ -17,11 +17,10 @@ The left sidebar is organized into discrete panels sharing a common visual chrom
 
 | Panel | Test ID | Purpose |
 |-------|---------|---------|
-| Interactive | `panel-interactive` | Parameters, activations grid, size control (label edit moved) |
-| Export | `panel-export` | Manual render (Manual mode only) + download + status line |
-| Info | `panel-info` | Keyboard shortcuts + Configuration & Naming (ConfigPanel + LabelEditor) |
+| PF Synth Controls | `panel-interactive` | Parameters (evol/yarn, activations grid, size/scale, theta window), render policy controls, export cluster |
+| Info | `panel-info` | Keyboard shortcuts, configuration & naming (ConfigPanel + LabelEditor) |
 
-Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. See `docs/panels.md` for details and guidance on adding new panels.
+Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render & export actions (Render button when Manual, Download, status line) are now unified inside the PF Synth Controls panel via the `RenderExportCluster` component. Theta/domain (window) controls migrated here from the Settings panel for tighter composition feedback.
 
 # PF Synth Preset Editor
 
@@ -57,7 +56,7 @@ Key modules (frontend):
 - Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
 - Toast notifications for size limit violations (non-blocking) and destructive operations. Global toast system (`ToastHost` + `ToastApi`) provides accessible (aria-live="polite") messages with optional action buttons (e.g., Undo for Counts→Binary).
 - Optional persistence (`--features persist`) for view state & activation edits.
-- Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max; export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
+- Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max (interactive editing now lives in PF Synth Controls); export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
  - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
@@ -74,12 +73,12 @@ Key guarantees:
 - Live status announcements are polite and deduped.
 See the norm and checklist (`docs/a11y/checklist.md`) before adding new interactive regions.
 
-- Panel includes a Render Now button (id="render-now"), a loading spinner, an image preview, and a "Render Args" postbox.
-	- Debounced auto renders (250 ms) on parameter edits when policy permits (Auto/Debounced/Hybrid).
-	- Manual policy disables auto renders; Render Now still triggers an immediate render.
-	- Spinner shows during in-flight requests and hides on completion; image placeholder is shown until first render.
-	- Postbox lists up to 20 recent render argument summaries (newest first) with request id, hash8, size px, scale px, Eα/Eβ, Yα/Yβ, policy, and label flag.
-	- Accessibility: role="group" and aria-labels for controls; postbox has role="log"; live hints use aria-live="polite".
+The PF Synth Controls panel embeds the unified `RenderExportCluster`:
+	- Render button only visible under Manual policy; always disabled while in-flight.
+	- Download button enabled when latest object URL available and not rendering.
+	- Status line deterministic: "<size_px> px • <policy> • <debounce_ms> ms" with optional prefix "Rendering —" or "Ready —".
+	- Debounced auto renders (250 ms) on parameter edits when policy permits.
+	- Accessibility: cluster has role="group" and a polite `role="status"` span; activations grid and theta controls reuse existing ARIA contracts.
 
 	Intensity C
 	- The consolidated parameters panel includes an "Intensity C" input with strict range validation and 250 ms debounce. When persistence is enabled, the value is stored at a flat key.

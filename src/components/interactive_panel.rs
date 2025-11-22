@@ -1,7 +1,7 @@
 use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
-pub struct InteractivePanelProps {
+pub struct PfSynthControlsPanelProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
     pub scale_px_state: UseStateHandle<u32>,
@@ -15,11 +15,11 @@ pub struct InteractivePanelProps {
     pub on_label_commit: Callback<Option<String>>,
 }
 
-#[function_component(InteractivePanel)]
-pub fn interactive_panel(props: &InteractivePanelProps) -> Html {
+#[function_component(PfSynthControlsPanel)]
+pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
     html! {
-        <div class="pfse-panel stack-12" data-testid="panel-interactive" aria-label="Interactive Panel" role="region">
-            <h3 class="h6 m-0">{"Interactive"}</h3>
+        <div class="pfse-panel stack-12" data-testid="panel-pf-synth-controls" aria-label="PF Synth Controls Panel" role="region">
+            <h3 class="h6 m-0">{"PF Synth Controls"}</h3>
             <div>
                 <crate::components::pf_synth_params_panel::PfSynthParamsPanel
                     preset={props.preset.clone()}
@@ -37,11 +37,12 @@ pub fn interactive_panel(props: &InteractivePanelProps) -> Html {
                     on_change={props.on_grid_change.clone()}
                 />
             </div>
-            <div class="mt-2">
-                // Label editor relocated to Info page (Task 54 Phase 3). Placeholder hint.
-                <p class="text-subtle" aria-label="Label edit hint">{"Label editing moved to Info tab."}</p>
+            <div class="mt-3" aria-label="Theta window section">
+                <crate::components::theta_window_section::ThetaWindowSection
+                    render_trigger={props.render_trigger.clone()}
+                    on_change={Callback::from(|(_mode, _min, _max)| { /* Future: parameters affecting render args if needed */ })}
+                />
             </div>
-            <div class="mt-2"></div>
         </div>
     }
 }

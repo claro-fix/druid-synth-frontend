@@ -1,3 +1,7 @@
+/* Render & Export Cluster */
+.render-export-cluster .status-line { font-size: 0.75rem; color: var(--pfse-text-muted); }
+.render-export-cluster button.btn { display: inline-flex; align-items: center; }
+.render-export-cluster .status-line { white-space: nowrap; }
 /* Component: Render controls */
 .spinner { width: 16px; height: 16px; border: 2px solid var(--pfse-border-secondary); border-top-color: var(--pfse-text-high); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

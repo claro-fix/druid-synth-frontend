@@ -431,10 +431,10 @@ pub fn settings_panel() -> Html {
 
             <section aria-labelledby="settings-theta">
                 <div class="row-between">
-                    <h4 id="settings-theta" class="my-2">{"Theta & Domain"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_theta} aria-label="Reset Theta & Domain">{"Reset section"}</button>
+                    <h4 id="settings-theta" class="my-2">{"Theta Defaults"}</h4>
+                    <button class="btn btn--ghost" onclick={on_reset_theta} aria-label="Reset Theta Defaults">{"Reset defaults"}</button>
                 </div>
-                <crate::components::settings::ThetaSection />
+                <p class="dim text-sm" data-testid="theta-migrated-hint">{"Theta window editing has moved to the PF Synth Controls panel. Use Reset to restore persisted defaults."}</p>
             </section>
 
             <section aria-labelledby="settings-export">

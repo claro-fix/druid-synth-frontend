@@ -1,6 +1,20 @@
 ## Unreleased
 - Task: persist-ui-indicators — Inline status + minimal metadata (size_px, policy, debounc_ms, snapshot) with optional persistence; accessible details disclosure; no changes to render outputs.
 
+### Added (Task 57 – Navigation & Panel Consolidation)
+- Unified `RenderExportCluster` component consolidating Render (Manual policy only), Download, and deterministic status line (size/policy/debounce with Ready/Rendering prefix).
+- Modular `ThetaWindowSection` migrated into PF Synth Controls panel (formerly Interactive), deprecating legacy `theta_section.rs`.
+- Public re-export `PublicRenderExportCluster` for external consumers/tests.
+- WASM tests for cluster visibility (Manual vs Auto policy) and status line content; unit tests for status line formatting.
+
+### Changed (Task 57)
+- Panel rename: "Interactive" panel now displayed as "PF Synth Controls"; README panel table updated.
+- Removed legacy `render_controls.rs` and `export_panel.rs` components; their functionality replaced by cluster.
+- Pip navigation hover/focus affordances improved (pointer cursor, token-based hover background, focus ring) with `aria-selected` semantics clarified.
+
+### Removed (Task 57)
+- Legacy `settings/theta_section.rs` fully removed; theta window editing lives exclusively in `ThetaWindowSection` inside PF Synth Controls panel.
+
 ### Changed
 - Snapshots module consolidated to a directory module. Removed legacy `src/snapshots.rs` to prevent drift and keep `snapshots::baseline` available via `snapshots/mod.rs`.
 - SplitLayout tokens normalized; small stylistic cleanup (no behavior change).

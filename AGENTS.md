@@ -42,7 +42,7 @@ Workflow
 --------
 1. Branch naming: One branch per active task. Name MUST match a file in `tasks/` minus the `.md` extension (e.g., branch `23-keyboard-shortcuts-and-region-nav` ↔ `tasks/23-keyboard-shortcuts-and-region-nav.md`).
 2. Task file: A Markdown file under `tasks/` is required and must list “Next” steps. If missing, create it from `tasks/TASK_TEMPLATE.md` before coding.
-3. Implementation: Keep changes small and testable. Extract pure helpers early. Maintain a single size control (RenderScaleSection) and single export surface (ExportPanel) — avoid duplicating render or size inputs.
+3. Implementation: Keep changes small and testable. Extract pure helpers early. Maintain a single size control (RenderScaleSection) and a single consolidated render/export/status surface (`RenderExportCluster`) — avoid duplicating render or size inputs.
 4. Docs: Update README if feature/user-facing behaviour changes. Update AGENTS.md if workflow rules evolve.
 5. Completion: Add summary under `task-outcomes/` describing what changed and rationale (filename must match branch name).
 6. SplitLayout shell: The SplitLayout shell is now the default UI (historical gating removed). Do not reintroduce the old runtime flag. There is no legacy runtime; any "legacy" mentions in older docs are historical notes only.

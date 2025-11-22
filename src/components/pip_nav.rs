@@ -30,9 +30,15 @@ pub fn pip_nav(props: &PipNavProps) -> Html {
     };
     html! {
         <div class="pip-nav" role="tablist" aria-label="Primary pages">
-            <button data-testid="pip-gallery" class={mk_class(PageKind::Gallery)} role="tab" aria-selected={(props.current==PageKind::Gallery).to_string()} onclick={on_gallery}>{"🗂️ Gallery"}</button>
-            <button data-testid="pip-easel" class={mk_class(PageKind::Easel)} role="tab" aria-selected={(props.current==PageKind::Easel).to_string()} onclick={on_easel}>{"🎛️ Easel"}</button>
-            <button data-testid="pip-info" class={mk_class(PageKind::Info)} role="tab" aria-selected={(props.current==PageKind::Info).to_string()} onclick={on_info}>{"❓ Info"}</button>
+            <button data-testid="pip-gallery" class={mk_class(PageKind::Gallery)} role="tab" aria-selected={(props.current==PageKind::Gallery).to_string()} onclick={on_gallery}>
+                {"� Gallery"}
+            </button>
+            <button data-testid="pip-easel" class={mk_class(PageKind::Easel)} role="tab" aria-selected={(props.current==PageKind::Easel).to_string()} onclick={on_easel}>
+                {"🎛️ Easel"}
+            </button>
+            <button data-testid="pip-info" class={mk_class(PageKind::Info)} role="tab" aria-selected={(props.current==PageKind::Info).to_string()} onclick={on_info}>
+                {"❓ Info"}
+            </button>
         </div>
     }
 }
