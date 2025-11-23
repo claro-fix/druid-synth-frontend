@@ -46,6 +46,8 @@ mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
 pub mod validation; // Task 60: theta domain validation helpers
+pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
+pub mod granularity; // Task 61: slider granularity & snapping helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
 

@@ -108,4 +108,14 @@ body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,
 /* Validation states */
 .field-error{margin-top:4px; font-size:12px; color:var(--danger);}
 .input-invalid{border-color:var(--danger) !important;}
+.field-error:not(.visible){display:none}
+.helper-text{margin-top:4px; font-size:12px; color:var(--muted)}
+
+/* Panel section generic */
+.panel-section{display:flex; flex-direction:column; gap:12px}
+.panel-section-heading{font-size:15px; font-weight:600; letter-spacing:.5px; color:var(--muted); margin:0}
+.panel-section--theta .theta-mode-select{width:100%;}
+.theta-bounds-row{align-items:flex-end}
+.theta-bounds-input{width:100%;}
+.bounds-col{display:flex; flex-direction:column; gap:4px; flex:1}
 

@@ -8,3 +8,9 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.param-row {
+  display:flex; 
+  width: 100%;
+  justify-content: space-between;
+  margin: 0.5rem 0;
+}

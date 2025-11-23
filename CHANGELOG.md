@@ -1,6 +1,9 @@
 ## Unreleased
 - Task: persist-ui-indicators — Inline status + minimal metadata (size_px, policy, debounc_ms, snapshot) with optional persistence; accessible details disclosure; no changes to render outputs.
  - Task 60 – Theta Domain Validation & Styling: Added `validation.rs` with `validate_theta_domain`; integrated strict min<max validation into `ThetaWindowSection` with inline error `.field-error` and invalid border `.input-invalid`; render triggers gated (no SettingsChanged fired on invalid); panel file renamed to `pf_synth_controls_panel.rs`; README updated with validation notes; wasm + unit tests added.
+ - Unified numeric formatting: Introduced `formatting.rs` with `DISPLAY_PRECISION_MAX=4` and `format_compact_f32` (trims trailing zeros & decimal point, normalizes -0). Applied to Theta Window bounds and Activations Grid displays/ARIA values for consistent precision (previously fixed 3 decimals).
+ - Task 61 – Evol/Yarn Slider Granularity & Manual Override: Added `granularity.rs` with `GranularityUnits`, `compute_breakpoints`, and `snap`; integrated presets + Custom granularity dropdown (`granularity-select`), custom N input (`granularity-custom-input`), snapping on pointerup/blur, manual inline override editors for Eα/Eβ/Yα/Yβ (Enter commit / Esc cancel) with `aria-invalid` and numeric validation; persisted selection under flat key `pfse:granularity_units`; README updated.
+	- Task 61 Extension – Added 10000 preset (four decimal places), raised clamp to 10000, immediate snapping during drag (oninput), dynamic slider step (1/N), and binary search optimization for large breakpoint sets (>256).
 
 ### Added (Task 58 – Activations Grid & Coefficient UX)
 - Zero coefficient button (`coeff-zero-btn`) replacing ambiguous clear ❌ icon; numeric 0 label with idempotent action (no duplicate history when already zero).

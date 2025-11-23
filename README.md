@@ -138,6 +138,36 @@ Rules
 - Validation: values must be in [0, 1]. No clamping; out-of-range edits are rejected with an error toast and state is unchanged.
 - Rendering: edits are debounced (250 ms); moving across multiple sliders coalesces into a single SettingsChanged render trigger.
 
+### Slider Granularity & Manual Override (Task 61)
+Granularity presets allow precise snapping of Eα/Eβ/Yα/Yβ after interaction end (pointerup or blur) without restricting continuous drag movement.
+
+Controls:
+- Dropdown `granularity-select` lists preset division counts: 2,3,5,6,7,11,15,35,77,10000 plus `Custom`.
+- Breakpoints: for N divisions the snap set is { i/N | i = 0..N } (length N+1). Ties (exact midpoint) round upward deterministically.
+- Custom: choosing `Custom` reveals an integer input (`granularity-custom-input`). Positive N accepted and persisted; large N soft-clamped to 10000 (supports four decimal places).
+
+Snapping:
+- Values are snapped immediately on slider input (continuous drag) and again on pointer release/blur to ensure stable breakpoint alignment; ties go to the higher breakpoint.
+- For large breakpoint sets (>256) a binary search accelerates snapping.
+
+Persistence:
+- Stored under flat key `pfse:granularity_units` (feature `persist`). Preset values are serialized as their numeric division count; `Custom` entries persist the entered N.
+
+Manual Override:
+- Clicking a value cell opens an inline text box (one per parameter) pre-filled with the formatted value.
+- Enter commits if the parsed value is a valid f32 in [0,1]; Esc cancels (reverts) with no change.
+- Invalid interim text sets `aria-invalid="true"` and `data-invalid="true"` on the textbox; committing invalid values emits an error toast and ignores the change.
+- Formatting uses the global `format_compact_f32` (max 4 decimals; trims trailing zeros, normalizes -0).
+
+Accessibility:
+- Dropdown has `aria-label="Slider granularity"`.
+- Override inputs have distinct `aria-label` ("Edit Eα", etc.) and reflect validity via `aria-invalid`.
+
+Tests:
+- Unit tests cover breakpoint generation, tie-up snapping, just-above/below midpoint behavior, and large custom clamp.
+- Large-N tests verify binary-search path correctness at 10000 divisions.
+- WASM tests (planned) will assert dropdown default selection, Custom input visibility, immediate snapping during drag, and manual override commit semantics.
+
 ### Accessibility (Task 19/21)
 The activation grid and related UI now expose richer ARIA semantics:
 - Grid container: `role="grid"`, `aria-rowcount` of visible cells, `aria-busy` reflects in-flight render state.

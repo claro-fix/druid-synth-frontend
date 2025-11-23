@@ -7,6 +7,7 @@ use crate::filters::{FilterState, compute_visible_indices, shrink_selection};
 use super::activations_grid_helpers::build_card_classes;
 use super::activation_card::ActivationCard;
 use crate::activation_layout::{format_weight, classify_state, ActivationState};
+use crate::formatting::format_compact_f32;
 
 #[inline]
 fn inclusive_range(anchor: usize, to: usize) -> Vec<usize> {
@@ -634,7 +635,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 a[cell_index] = (a[cell_index] + 1.0).max(0.0);
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                s[cell_index] = format!("{:.3}", a[cell_index]);
+                s[cell_index] = format_compact_f32(a[cell_index]);
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone();
@@ -659,7 +660,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 a[cell_index] = (a[cell_index] - 1.0).clamp(-12.0, 12.0);
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                s[cell_index] = format!("{:.3}", a[cell_index]);
+                s[cell_index] = format_compact_f32(a[cell_index]);
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone();
@@ -702,7 +703,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
                 if cell_index < s.len() {
-                    s[cell_index] = format!("{:.3}", a[cell_index]);
+                    s[cell_index] = format_compact_f32(a[cell_index]);
                     edit_state.set(s);
                 }
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
@@ -730,8 +731,8 @@ pub fn activations_grid(props: &Props) -> Html {
                 aria_checked={AttrValue::from("false")}
                 aria_valuemin={AttrValue::from("-12")}
                 aria_valuemax={AttrValue::from("12")}
-                aria_valuenow={AttrValue::from(format!("{:.3}", (*a_state)[i]))}
-                aria_valuetext={AttrValue::from(format!("{:.3}", (*a_state)[i]))}
+                aria_valuenow={AttrValue::from(format_compact_f32((*a_state)[i]))}
+                aria_valuetext={AttrValue::from(format_compact_f32((*a_state)[i]))}
                 header_index={idx1}
                 prime={prime}
                 value_display={AttrValue::from(val_display.clone())}
@@ -745,7 +746,6 @@ pub fn activations_grid(props: &Props) -> Html {
                 on_dec={on_dec}
                 on_mute={on_mute}
                 on_clear={on_clear}
-                can_mute={(*a_state)[i] != 0.0}
             />
         });
     }
@@ -811,12 +811,7 @@ pub fn activations_grid(props: &Props) -> Html {
             <crate::components::activation_grid_viewport::ActivationGridViewport aria_rowcount={visible_indices.len().to_string()} style={grid_css}>
                 {cells_fragment}
             </crate::components::activation_grid_viewport::ActivationGridViewport>
-            <div class="mt-1 text-sm text-muted">{format!("Visible cells: {} / {}{}", visible_indices.len(), curr_res, if virtualization_active { " (virtualized)" } else { "" })}</div>
-            { html!{
-                <div class="mt-1 text-xs text-muted">
-                    {format!("Page {} / {} | focus_row={}", current_page_1based, total_pages, (*focused_pos)/columns)}
-                </div>
-            } }
+            
         </div>
     };
     crate::log("ActivationsGrid: render complete");

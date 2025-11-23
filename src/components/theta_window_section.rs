@@ -1,4 +1,9 @@
 //! ThetaWindowSection — modular theta/domain controls for PF Synth Controls panel.
+//! Style Norm (Task 60 refinement):
+//! - Matches other parameter subsections: `<section class="column">` + `<h5>` heading.
+//! - Block-above labels for inputs; 8px horizontal gap between Min/Max.
+//! - Error feedback single line below bounds group; linked via `aria-describedby`.
+//! - Uses tokenized form styles loaded via `utilities/forms.css`.
 //!
 //! Responsibilities:
 //! - Presents theta window mode select and custom min/max inputs.
@@ -12,6 +17,7 @@
 //! Determinism: No timers; debounced behavior left to parent if desired.
 use yew::prelude::*;
 use crate::validation::{validate_theta_domain, ValidationError};
+use crate::formatting::format_compact_f32;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct ThetaWindowSectionProps {
@@ -30,8 +36,8 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     let tmin_state = use_state(|| crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN));
     let tmax_state = use_state(|| crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX));
     // Raw input text states (allow temporary invalid text before blur commit)
-    let tmin_input = use_state(|| format!("{:.3}", *tmin_state));
-    let tmax_input = use_state(|| format!("{:.3}", *tmax_state));
+    let tmin_input = use_state(|| format_compact_f32(*tmin_state));
+    let tmax_input = use_state(|| format_compact_f32(*tmax_state));
     let error_state: UseStateHandle<Option<String>> = use_state(|| None);
 
     // Commit helper: normalize custom bounds & persist; emit callbacks/render.
@@ -94,17 +100,29 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
         let mode_state = mode_state.clone();
         let on_change = props.on_change.clone();
         let render_trigger = props.render_trigger.clone();
+        let tmin_state = tmin_state.clone();
+        let tmax_state = tmax_state.clone();
+        let tmin_input = tmin_input.clone();
+        let tmax_input = tmax_input.clone();
         Callback::from(move |e: Event| {
             if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                 let val = sel.value();
                 mode_state.set(val.clone());
                 crate::persistence::set_string(crate::persistence::keys::DEFAULT_THETA_MODE, &val);
-                // On mode change we emit on_change even if not custom; custom min/max unchanged.
-                on_change.emit((
-                    val.clone(),
-                    crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN),
-                    crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX),
-                ));
+                // Derive display range for non-Custom modes using preset_range; for Custom keep persisted bounds.
+                let custom_min = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN);
+                let custom_max = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX);
+                let mode = crate::theta::ThetaWindow::from_code(&val);
+                let (disp_min, disp_max) = crate::theta::preset_range(mode, custom_min, custom_max);
+                // Update local input states to reflect effective range (autofill) even for non-Custom.
+                tmin_input.set(format_compact_f32(disp_min));
+                tmax_input.set(format_compact_f32(disp_max));
+                // If user switches away from Custom we do NOT overwrite persisted custom bounds; we only show effective.
+                if mode != crate::theta::ThetaWindow::Custom {
+                    tmin_state.set(custom_min); // keep underlying custom values unchanged
+                    tmax_state.set(custom_max);
+                }
+                on_change.emit((val.clone(), disp_min, disp_max));
                 render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
             }
         })
@@ -159,23 +177,35 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     let on_bounds_blur = commit_range.clone();
 
     let is_custom = (*mode_state) == "Custom";
+    let error_id = "theta-error";
+    // Always keep describedby pointing to error container so screen readers announce changes.
+    let describedby = Some(error_id);
     html! {
-        <section aria-label="Theta Window" class="column gap-2" data-testid="theta-window-section">
-            <h5 class="my-0">{"Theta Window"}</h5>
-            <div class="field-group" role="group" aria-label="Theta window mode">
-                <label for="theta-mode" class="label-xs">{"Mode"}</label>
-                <select id="theta-mode" onchange={on_mode_change} class="input-sm" aria-label="Theta window mode" data-testid="theta-mode-select">
+        <section aria-label="Theta Window" class="column theta-window-section" data-testid="theta-window-section">
+            <h5 class="my-0" id="theta-window-heading">{"Theta Window"}</h5>
+            <div class="tw-mode-group" role="group" aria-labelledby="theta-window-heading">
+                <label for="theta-mode" class="tw-label">{"Mode"}</label>
+                <select id="theta-mode" onchange={on_mode_change} class="tw-select" aria-label="Theta window mode" data-testid="theta-mode-select" aria-describedby={describedby.clone()}>
                     { for ["HalfSdLeft","HalfSdFull","HalfSdRight","FullSdLeft","FullSdFull","FullSdRight","Custom"].into_iter().map(|m| html!{ <option value={m} selected={(*mode_state)==m}>{ m }</option> }) }
                 </select>
             </div>
-            <div class="field-group" role="group" aria-label="Custom theta bounds" data-testid="theta-custom-bounds">
-                <label for="theta-min" class="label-xs">{"Min"}</label>
-                <input id="theta-min" type="number" step="0.001" value={(*tmin_input).clone()} oninput={if is_custom { on_tmin_input.clone() } else { Callback::from(|_e: InputEvent| ()) }} onblur={on_bounds_blur.clone()} disabled={!is_custom} class={classes!("input-sm", if error_state.is_some() {"input-invalid"} else {""})} />
-                <label for="theta-max" class="label-xs ml-2">{"Max"}</label>
-                <input id="theta-max" type="number" step="0.001" value={(*tmax_input).clone()} oninput={if is_custom { on_tmax_input.clone() } else { Callback::from(|_e: InputEvent| ()) }} onblur={on_bounds_blur} disabled={!is_custom} class={classes!("input-sm", if error_state.is_some() {"input-invalid"} else {""})} />
+            <div class="tw-bounds-group" role="group" aria-label="Custom theta bounds" data-testid="theta-custom-bounds">
+                <label class="tw-label" for="theta-min">{"Bounds"}</label>
+                <div class="tw-bounds-row">
+                    <div class="tw-bounds-col">
+                        <label for="theta-min" class="tw-sublabel">{"Min"}</label>
+                        <input id="theta-min" type="number" step="0.001" value={(*tmin_input).clone()} oninput={if is_custom { on_tmin_input.clone() } else { Callback::from(|_e: InputEvent| ()) }} onblur={on_bounds_blur.clone()} disabled={!is_custom} class={classes!("tw-input", if error_state.is_some() {"tw-input-invalid"} else {""})} aria-describedby={describedby.clone()} />
+                    </div>
+                    <div class="tw-bounds-col">
+                        <label for="theta-max" class="tw-sublabel">{"Max"}</label>
+                        <input id="theta-max" type="number" step="0.001" value={(*tmax_input).clone()} oninput={if is_custom { on_tmax_input.clone() } else { Callback::from(|_e: InputEvent| ()) }} onblur={on_bounds_blur} disabled={!is_custom} class={classes!("tw-input", if error_state.is_some() {"tw-input-invalid"} else {""})} aria-describedby={describedby.clone()} />
+                    </div>
+                </div>
             </div>
-            { if let Some(err) = &*error_state { html!{ <div class="field-error" role="alert" aria-live="assertive">{ err }</div> } } else { html!{} } }
-            <p class="hint" aria-live="polite">{"Shadow Domain span SD = 2·π³. Custom bounds normalized on blur."}</p>
+            <div id={error_id} class={classes!("tw-error", if error_state.is_some() {"visible"} else {""})} role="alert" aria-live="polite">
+                { if let Some(err) = &*error_state { err.clone() } else { String::new() } }
+            </div>
+            <div class="tw-hint" aria-live="polite">{"Shadow Domain span SD = 2·π³. Custom bounds normalized on blur."}</div>
         </section>
     }
 }

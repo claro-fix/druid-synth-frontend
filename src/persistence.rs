@@ -147,6 +147,7 @@ pub mod keys {
     pub const CUSTOM_THETA_MIN: &str = "custom_theta_min"; // float
     pub const CUSTOM_THETA_MAX: &str = "custom_theta_max"; // float
     pub const ZOOM_SNAPS: &str = "zoom_snaps"; // array<float>
+    pub const GRANULARITY_UNITS: &str = "granularity_units"; // number (N) or encoded custom json
     pub const ENABLE_SHORTCUT_HINTS: &str = "enable_shortcut_hints"; // bool
     pub const EXPORT_INCLUDE_LABEL: &str = "export_include_label"; // bool
     pub const EXPORT_FORMAT: &str = "export_format"; // "PNG"
@@ -189,6 +190,7 @@ pub mod keys {
     pub const CUSTOM_THETA_MIN: &str = "";
     pub const CUSTOM_THETA_MAX: &str = "";
     pub const ZOOM_SNAPS: &str = "";
+    pub const GRANULARITY_UNITS: &str = "";
     pub const ENABLE_SHORTCUT_HINTS: &str = "";
     pub const EXPORT_INCLUDE_LABEL: &str = "";
     pub const EXPORT_FORMAT: &str = "";

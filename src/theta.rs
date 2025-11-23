@@ -56,8 +56,10 @@ pub fn preset_range(mode: ThetaWindow, custom_min: f32, custom_max: f32) -> (f32
         ThetaWindow::FullSdLeft => (-sd, 0.0),
         ThetaWindow::FullSdRight => (0.0, sd),
         ThetaWindow::HalfSdFull => (-sd * 0.5, sd * 0.5),
-        ThetaWindow::HalfSdLeft => (-sd, -sd * 0.5),
-        ThetaWindow::HalfSdRight => (sd * 0.5, sd),
+        // Corrected semantics: HalfSdLeft covers left half centered at zero => [-SD/2, 0]
+        ThetaWindow::HalfSdLeft => (-sd * 0.5, 0.0),
+        // HalfSdRight covers right half centered at zero => [0, SD/2]
+        ThetaWindow::HalfSdRight => (0.0, sd * 0.5),
         ThetaWindow::Custom => normalize_custom_bounds(custom_min, custom_max).0,
     }
 }
@@ -111,9 +113,9 @@ mod tests {
         let (a, b) = preset_range(ThetaWindow::HalfSdFull, 0.0, 0.0);
         assert!((a + sd * 0.5).abs() < 1e-3 && (b - sd * 0.5).abs() < 1e-3);
         let (a, b) = preset_range(ThetaWindow::HalfSdLeft, 0.0, 0.0);
-        assert!((a + sd).abs() < 1e-3 && (b + sd * 0.5).abs() < 1e-3);
+        assert!((a + sd * 0.5).abs() < 1e-3 && (b - 0.0).abs() < 1e-3);
         let (a, b) = preset_range(ThetaWindow::HalfSdRight, 0.0, 0.0);
-        assert!((a - sd * 0.5).abs() < 1e-3 && (b - sd).abs() < 1e-3);
+        assert!((a - 0.0).abs() < 1e-3 && (b - sd * 0.5).abs() < 1e-3);
     }
 
     #[test]
