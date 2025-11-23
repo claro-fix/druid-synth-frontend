@@ -10,3 +10,13 @@
 .postbox { display: flex; flex-direction: column; gap: var(--pfse-spacing-1); max-height: 240px; overflow: auto; font-size: 11px; }
 .args-entry { padding: 4px; border: 1px solid var(--pfse-border-secondary); background: var(--pfse-surface-primary); }
 .args-empty { padding: 4px; color: var(--pfse-text-muted); }
+
+/* Scale Section (Task 63) */
+.scale-section { display: flex; flex-direction: column; gap: var(--pfse-spacing-3); }
+.scale-section .controls-group { display: flex; align-items: center; gap: var(--pfse-spacing-2); flex-wrap: wrap; }
+.scale-section .section-heading { font-size: var(--pfse-font-size-h3); font-weight: 600; color: var(--pfse-text-high); }
+.scale-section label.label { font-size: var(--pfse-font-size-body); color: var(--pfse-text-high); }
+.scale-section .hint { font-size: 12px; color: var(--pfse-text-muted); }
+.scale-section select.input--select, .scale-section input.input--numeric { height: var(--pfse-control-height-sm); padding: 0 var(--pfse-spacing-2); border: 1px solid var(--pfse-border-secondary); background: var(--pfse-surface-secondary); color: var(--pfse-text-high); border-radius: var(--pfse-radius-sm); }
+.scale-section select.input--select:focus, .scale-section input.input--numeric:focus { outline: none; border-color: var(--pfse-accent-primary); box-shadow: 0 0 0 var(--pfse-focus-ring-width) var(--pfse-focus-ring-color); }
+.scale-section input.input--invalid { border-color: var(--pfse-danger); }

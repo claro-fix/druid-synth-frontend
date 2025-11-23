@@ -82,15 +82,15 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                            class="coeff-input coeff-input--editable coeff-input--heading" />
                 </div>
                 <div class="row-incdec" data-testid={format!("activation-incdec-{}", props.header_index)}>
-                    <button class="btn btn-lg btn-activ" aria-label={format!("Increase coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_inc.clone()} data-testid={format!("cell-inc-{}", props.prime)}>
+                    <button class="btn btn-lg btn-activ cursor-pointer" aria-label={format!("Increase coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_inc.clone()} data-testid={format!("cell-inc-{}", props.prime)}>
                         <span aria-hidden="true">{"➕"}</span>
                     </button>
-                    <button class="btn btn-lg btn-activ" aria-label={format!("Decrease coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_dec.clone()} data-testid={format!("cell-dec-{}", props.prime)}>
+                    <button class="btn btn-lg btn-activ cursor-pointer" aria-label={format!("Decrease coefficient {}", props.header_index)} aria-hidden="false" onclick={props.on_dec.clone()} data-testid={format!("cell-dec-{}", props.prime)}>
                         <span aria-hidden="true">{"➖"}</span>
                     </button>
                 </div>
                 <div class="row-mute-clear" data-testid={format!("activation-muteclear-{}", props.header_index)}>
-            <button class={classes!("btn", "btn-lg", "btn-activ", if is_zero { "btn-disabled" } else { "" })}
+            <button class={classes!("btn", "btn-lg", "btn-activ", if is_zero { "btn-disabled" } else { "" }, "cursor-pointer")}
                 aria-pressed={if props.is_muted { "true" } else { "false" }}
                 aria-label={if is_zero { format!("Mute disabled (value is zero) for coefficient {}", props.header_index) } else if props.is_muted { format!("Unmute coefficient {}", props.header_index) } else { format!("Mute coefficient {}", props.header_index) }}
                 disabled={is_zero}
@@ -99,7 +99,7 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                 data-testid={format!("cell-mute-{}", props.prime)}>
                         <span aria-hidden="true">{ if props.is_muted { "🔇" } else { "🔊" } }</span>
                     </button>
-                    <button class="btn btn-lg btn-activ coeff-zero-btn" aria-label={format!("Set coefficient {} to zero (no activation)", props.header_index)} onclick={props.on_clear.clone()} data-testid={format!("coeff-zero-{}", props.prime)}>
+                    <button class="btn btn-lg btn-activ coeff-zero-btn cursor-pointer" aria-label={format!("Set coefficient {} to zero (no activation)", props.header_index)} onclick={props.on_clear.clone()} data-testid={format!("coeff-zero-{}", props.prime)}>
                         <span aria-hidden="true">{"0"}</span>
                     </button>
                 </div>

@@ -14,7 +14,7 @@ pub fn activation_pager(props: &ActivationPagerProps) -> Html {
     html! {
         <div class="pager-shell">
             <div class="row gap-3 align-center pager-row-main">
-                <button data-testid="pager-prev" class="btn btn--ghost pager-btn" onclick={props.on_prev.clone()}>{"⬅️"}</button>
+                <button data-testid="pager-prev" class="btn btn--ghost pager-btn cursor-pointer" onclick={props.on_prev.clone()}>{"⬅️"}</button>
                 <div class="pager-input-wrap">
                     <input data-testid="pager-input"
                            type="text"
@@ -23,7 +23,7 @@ pub fn activation_pager(props: &ActivationPagerProps) -> Html {
                            class="pager-input text-center" />
                     <div class="pager-caption" data-testid="pager-label">{props.current_page_label.clone()}</div>
                 </div>
-                <button data-testid="pager-next" class="btn btn--ghost pager-btn" onclick={props.on_next.clone()}>{"➡️"}</button>
+                <button data-testid="pager-next" class="btn btn--ghost pager-btn cursor-pointer" onclick={props.on_next.clone()}>{"➡️"}</button>
             </div>
         </div>
     }

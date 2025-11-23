@@ -8,145 +8,120 @@ pub struct RenderScaleSectionProps {
 
 const MIN_SCALE: u32 = 12;
 const MAX_SCALE: u32 = 5600;
-const PRESETS: &[u32] = &[128, 256, 512, 768, 1024, 1400, 1920, 2560, 3840, 4096, 5120, 5600];
+const PRESETS: &[u32] = &[128,256,512,768,1024,1400,1920,2560,3840,4096,5120,5600];
 
 #[function_component(RenderScaleSection)]
 pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
+    // Context
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let input_ref = use_node_ref();
-    let pending = use_state(|| None::<u32>);
+    // Debounce for render scheduling
     let debounce = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
     let schedule_render = {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_| {
-            if let Some(t) = debounce.borrow_mut().take() {
-                t.cancel();
-            }
+            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
             }));
         })
     };
-    // Track raw input text for custom size entry
+    // State
     let raw_input = use_state(|| format!("{}", *props.scale_px));
-    let last_clamped = use_mut_ref(|| None::<u32>);
+    let error_msg = use_state(|| None::<String>);
+    let custom_mode = use_state(|| false);
+    // Handlers
     let on_input = {
         let input_ref = input_ref.clone();
         let raw_input = raw_input.clone();
         Callback::from(move |_e: InputEvent| {
-            if let Some(el) = input_ref.cast::<web_sys::HtmlInputElement>() {
-                raw_input.set(el.value());
+            if let Some(el) = input_ref.cast::<web_sys::HtmlInputElement>() { raw_input.set(el.value()); }
+        })
+    };
+    let on_preset = {
+        let scale_px = props.scale_px.clone();
+        let schedule_render = schedule_render.clone();
+        let raw_input = raw_input.clone();
+        let error_msg = error_msg.clone();
+        let custom_mode = custom_mode.clone();
+        Callback::from(move |e: Event| {
+            if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                let value = sel.value();
+                if value == "custom" {
+                    custom_mode.set(true);
+                    error_msg.set(None);
+                    raw_input.set(scale_px.to_string());
+                } else if let Ok(px) = value.parse::<u32>() {
+                    custom_mode.set(false);
+                    error_msg.set(None);
+                    if *scale_px != px { scale_px.set(px); schedule_render.emit(()); }
+                    raw_input.set(px.to_string());
+                }
             }
         })
     };
-    // Parse + clamp logic on blur similar to removed SizeSelector.
-    let on_blur = {
+    let on_blur_custom = {
         let raw_input = raw_input.clone();
         let scale_px = props.scale_px.clone();
         let schedule_render = schedule_render.clone();
-        let last_clamped = last_clamped.clone();
         let toast_api = toast_api.clone();
+        let error_msg = error_msg.clone();
+        let custom_mode = custom_mode.clone();
         Callback::from(move |_e: FocusEvent| {
+            if !*custom_mode { return; }
             let txt = (*raw_input).trim().to_string();
             if txt.is_empty() {
+                error_msg.set(Some("Enter a size".into()));
                 raw_input.set(scale_px.to_string());
                 return;
             }
-            match txt.parse::<u32>() {
-                Ok(mut v) => {
-                    let mut clamped = false;
-                    if v < MIN_SCALE {
-                        v = MIN_SCALE;
-                        clamped = true;
-                    }
-                    if v > MAX_SCALE {
-                        v = MAX_SCALE;
-                        clamped = true;
-                    }
-                    if clamped {
-                        if (*last_clamped.borrow()) != Some(v) {
-                            *last_clamped.borrow_mut() = Some(v);
-                            if let Some(api) = toast_api.as_ref() {
-                                api.add.emit(crate::components::toast::ToastRequest {
-                                    message: format!("Size clamped to {} px", v),
-                                    action_label: None,
-                                    on_action: None,
-                                    kind: Some(crate::components::toast::ToastKind::Info),
-                                    duration_ms: Some(1800),
-                                });
-                            }
-                        }
-                    }
-                    if *scale_px != v {
-                        scale_px.set(v);
-                        schedule_render.emit(());
-                    }
+            match crate::scale_validation::validate_scale(&txt, MIN_SCALE, MAX_SCALE) {
+                Ok(v) => {
+                    error_msg.set(None);
+                    if v != *scale_px { scale_px.set(v); schedule_render.emit(()); }
                     raw_input.set(v.to_string());
                 }
-                Err(_) => {
+                Err(err) => {
+                    let msg = match err {
+                        crate::scale_validation::ScaleValidationError::Empty => "Enter a size".to_string(),
+                        crate::scale_validation::ScaleValidationError::NonNumeric => "Invalid number".to_string(),
+                        crate::scale_validation::ScaleValidationError::OutOfRange(_, _) => format!("Range {}..{} px", MIN_SCALE, MAX_SCALE),
+                    };
+                    error_msg.set(Some(msg));
                     if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: "Invalid size".into(),
-                            action_label: None,
-                            on_action: None,
-                            kind: Some(crate::components::toast::ToastKind::Error),
-                            duration_ms: Some(1800),
-                        });
+                        api.add.emit(crate::components::toast::ToastRequest { message: "Invalid size".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(1400) });
                     }
                     raw_input.set(scale_px.to_string());
                 }
             }
         })
     };
-    let on_commit = {
-        let pending = pending.clone();
-        let scale_px = props.scale_px.clone();
-        let schedule_render = schedule_render.clone();
-        Callback::from(move |_e: FocusEvent| {
-            if let Some(px) = *pending {
-                scale_px.set(px);
-                schedule_render.emit(());
-            }
-        })
-    };
-    let on_preset = {
-        let scale_px = props.scale_px.clone();
-        let schedule_render = schedule_render.clone();
-        Callback::from(move |e: Event| {
-            if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                if let Ok(px) = sel.value().parse::<u32>() {
-                    scale_px.set(px);
-                    schedule_render.emit(());
-                }
-            }
-        })
-    };
     html! {
-        <div class="column gap-4" role="group" aria-label="Scale">
-            <div class="row items-center gap-8">
-                <label for="scale-input" aria-describedby="scale-help" class="label">{"Size"}</label>
-                <select aria-label="Scale preset" onchange={on_preset} class="input scale-input">
-                    <option value="">{"Preset"}</option>
+        <section class="panel-section scale-section" data-testid="scale-section" aria-labelledby="scale-section-label">
+            <header id="scale-section-label" class="section-heading">{"Render Size"}</header>
+            <div class="controls-group" role="group" aria-label="Render size">
+                <label for="scale-select" class="label">{"Size"}</label>
+                <select id="scale-select" data-testid="scale-select" aria-label="Render size preset or custom" onchange={on_preset.clone()} class="input input--select">
                     { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px==*props.scale_px}>{ format!("{} px", px) }</option> }) }
+                    <option value="custom" selected={*custom_mode}>{"Custom…"}</option>
                 </select>
-                <span id="scale-help" class="text-subtle">{ format!("{}..{} px", MIN_SCALE, MAX_SCALE) }</span>
+                { if let Some(el) = error_msg.as_ref() { html!{<span id="scale-error" data-testid="scale-error" class={classes!("field-error","visible")} role="status" aria-live="polite">{ el.clone() }</span>} } else { html!{<span id="scale-error" data-testid="scale-error" class={classes!("field-error","hidden")} role="status" aria-live="polite"></span>} } }
             </div>
-            <div class="row items-center gap-4" role="group" aria-label="Custom size">
-                <input
-                    id="custom-size"
-                    data-testid="custom-size"
-                    ref={input_ref}
-                    type="text"
-                    class="input"
-                    value={(*raw_input).clone()}
-                    oninput={on_input}
-                    onblur={on_blur}
-                    aria-label="Custom size (px)"
-                    placeholder={format!("{}..{}", MIN_SCALE, MAX_SCALE)} />
-            </div>
-        </div>
+            { if *custom_mode {
+                html! {
+                    <div class="controls-group" role="group" aria-label="Custom size">
+                        <label for="scale-custom" class="label">{"Custom"}</label>
+                        <input id="scale-custom" data-testid="scale-custom-input" ref={input_ref.clone()} type="text"
+                            class={classes!("input","input--numeric", if error_msg.is_some(){"input--invalid"} else {""})}
+                            value={(*raw_input).clone()} oninput={on_input.clone()} onblur={on_blur_custom.clone()}
+                            aria-label="Custom size (px)" aria-describedby="scale-error" aria-invalid={error_msg.is_some().to_string()}
+                            placeholder={format!("{}..{}", MIN_SCALE, MAX_SCALE)} />
+                    </div>
+                }
+            } else { html!{} } }
+        </section>
     }
 }
 

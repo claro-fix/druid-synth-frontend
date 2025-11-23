@@ -1,4 +1,4 @@
-# Task 62 — Pointer & Interaction Consistency (Macro Group F)
+ # Task 62 — Pointer & Interaction Consistency (Macro Group F)
 Status: open
 Owner: UI/Frontend
 Branch: 62-pointer-and-interaction-consistency
@@ -6,6 +6,21 @@ Depends on: Tasks 57–61 (so new elements exist to audit)
 Next:
 - Cursor normalization across interactive elements
 - Governance script for pointer affordances
+
+Implementation line refs (planned edits):
+- `style/components/buttons.css` (append utility classes near end of file): add `.cursor-pointer` & `.cursor-text`.
+- `style/components/tabs-pips.css`: ensure pip selectors include `.cursor-pointer` (e.g., lines with `.pip-btn` or add a new rule `.pip-btn { cursor: pointer; }`).
+- `style/components/activations.css`: add cursor to activation action buttons (mute/clear/zero) without affecting text inputs (keep `.coeff-input` cursor default/text).
+- `style/components/history_strip.css`: add pointer to nav arrows / thumbnails (rules containing `.history-nav-btn`, `.thumb-btn`).
+- `style/components/render-controls.css`: verify render/export buttons already have pointer via `.btn`; if not, add `.render-export-cluster .btn { cursor: pointer; }`.
+- `src/components/pip_nav.rs`: confirm pip elements have `class="pip-btn cursor-pointer"`; add if missing around their `onclick`.
+- `src/components/activation_card.rs`: coefficient input remains text; zero/mute/clear button containers get `cursor-pointer` appended to existing classes.
+- `src/components/activation_pager.rs`: next/prev buttons get `cursor-pointer` if not native `<button>` with existing pointer.
+- `src/components/history_nav_buttons.rs`: add `cursor-pointer` to thumbnail/button wrappers with click handlers.
+- `src/components/render_export_cluster.rs`: Render & Download buttons are native `<button>` (pointer implicit); no change unless script flags.
+- Governance script file: `scripts/check_pointer_affordances.sh` lines ~1-80 (new) scanning `.rs` for clickable tags lacking pointer class or whitelist comment.
+- WASM test: `tests_wasm/cursor_affordance_wasm.rs` new file verifying computed style: use `window.get_computed_style(elem)?.get_property_value("cursor")` equals `pointer` for pip + activation zero button.
+
 
 ## Purpose
 Ensure consistent cursor and hover affordances for all interactive UI elements (buttons, pips, activation actions, pagination controls), reducing ambiguity and improving perceived responsiveness. Introduce a guardrail script to prevent regression.

@@ -28,8 +28,8 @@ pub fn history_nav_buttons(props: &HistoryNavButtonsProps) -> Html {
     };
     html! {
         <div class="history-strip-controls" data-testid="history-strip-controls">
-            <button class="btn" id="thumb-prev-btn" data-testid="thumb-prev-btn" aria-label="Previous snapshot" onclick={on_prev} disabled={props.prev_id.is_none()}>{"Prev"}</button>
-            <button class="btn" id="thumb-next-btn" data-testid="thumb-next-btn" aria-label="Next snapshot" onclick={on_next} disabled={props.next_id.is_none()}>{"Next"}</button>
+            <button class="btn cursor-pointer" id="thumb-prev-btn" data-testid="thumb-prev-btn" aria-label="Previous snapshot" onclick={on_prev} disabled={props.prev_id.is_none()}>{"Prev"}</button>
+            <button class="btn cursor-pointer" id="thumb-next-btn" data-testid="thumb-next-btn" aria-label="Next snapshot" onclick={on_next} disabled={props.next_id.is_none()}>{"Next"}</button>
         </div>
     }
 }
