@@ -13,6 +13,9 @@ pub struct RenderExportClusterProps {
 
 #[function_component(RenderExportCluster)]
 pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
+    // Toast API for request/success feedback
+    let toast_api = use_context::<crate::components::toast::ToastApi>();
+    let request_toast_id = use_state(|| None::<u64>);
     let policy = crate::persistence::get_render_trigger_policy();
     let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
     let status_core = format_status_line(props.size_px, &policy, debounce_ms);
@@ -24,10 +27,61 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
         ""
     };
     let status_line = format!("{}{}", prefix, status_core);
+    // Wire success toast when loading transitions to ready with a URL
+    {
+        let toast_api = toast_api.clone();
+        let request_toast_id = request_toast_id.clone();
+        let loading = props.loading;
+        let url_opt = props.last_object_url.clone();
+        use_effect_with((loading, url_opt), move |(loading, url_opt)| {
+            if !*loading {
+                if url_opt.is_some() {
+                    if let Some(api) = toast_api.as_ref() {
+                        if let Some(id) = *request_toast_id {
+                            api.dismiss.emit(id);
+                            request_toast_id.set(None);
+                        }
+                        // Also ensure any "Render requested" toast is removed by message, as a guard
+                        api.dismiss_message.emit("Render requested".to_string());
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: "Render complete".into(),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Success),
+                            duration_ms: Some(1400),
+                        });
+                    }
+                }
+            }
+            || ()
+        });
+    }
+
+    // Render button handler to post a request toast
+    let on_render_click = {
+        let toast_api = toast_api.clone();
+        let request_toast_id = request_toast_id.clone();
+        let on_render_now = props.on_render_now.clone();
+        Callback::from(move |e: web_sys::MouseEvent| {
+            if let Some(api) = toast_api.as_ref() {
+                if let Some(id) = *request_toast_id { api.dismiss.emit(id); }
+                let id = (api.add_with_id)(crate::components::toast::ToastRequest {
+                    message: "Render requested".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Info),
+                    duration_ms: None,
+                });
+                if id != 0 { request_toast_id.set(Some(id)); }
+            }
+            on_render_now.emit(e);
+        })
+    };
+
     html! {
         <div class="render-export-cluster" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
             <div class="row gap-2 items-center">
-                { if props.can_manual_render { html!{<button class="btn" data-testid="render-now" aria-label="Render Now" onclick={props.on_render_now.clone()} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button>} } else { html!{} } }
+                <button class="btn" data-testid="render-now" aria-label="Render Now" onclick={on_render_click} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button>
                 <button class="btn" data-testid="download-btn" aria-label="Download" onclick={props.on_download.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download"} </button>
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
             </div>

@@ -1,4 +1,5 @@
 use yew::prelude::*;
+use wasm_bindgen::JsCast;
 use std::collections::HashSet;
 
 const DEDUPE_WINDOW_MS: u32 = 1000; // identical message cooldown
@@ -39,11 +40,25 @@ struct ToastShown {
     duration_ms: Option<u32>,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub struct ToastApi {
     pub add: Callback<ToastRequest>,
     pub dismiss: Callback<u64>,
     pub clear: Callback<()>,
+    // Dismiss the last toast matching the provided message (no-op if none found)
+    pub dismiss_message: Callback<String>,
+    // New: add toast and return its id for later dismissal.
+    pub add_with_id: std::rc::Rc<dyn Fn(ToastRequest) -> u64>,
+}
+
+impl PartialEq for ToastApi {
+    fn eq(&self, other: &Self) -> bool {
+        self.add == other.add
+            && self.dismiss == other.dismiss
+            && self.clear == other.clear
+            && self.dismiss_message == other.dismiss_message
+            && std::rc::Rc::ptr_eq(&self.add_with_id, &other.add_with_id)
+    }
 }
 
 #[derive(Properties, PartialEq)]
@@ -106,6 +121,51 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
             timers_ref.borrow_mut().push(handle);
         })
     };
+    // add_with_id mirrors add, but returns the generated id for external tracking
+    let add_with_id = {
+        let toasts = toasts.clone();
+        let next_id = next_id.clone();
+        let cooldown_ref = cooldown.clone();
+        let timers_ref = timers.clone();
+        std::rc::Rc::new(move |req: ToastRequest| -> u64 {
+            if cooldown_ref.borrow().contains(&req.message) {
+                // When deduped, return 0 to indicate no toast was added.
+                return 0;
+            }
+            {
+                cooldown_ref.borrow_mut().insert(req.message.clone());
+                let msg_key = req.message.clone();
+                let cooldown_ref2 = cooldown_ref.clone();
+                let handle = gloo::timers::callback::Timeout::new(DEDUPE_WINDOW_MS, move || {
+                    cooldown_ref2.borrow_mut().remove(&msg_key);
+                });
+                timers_ref.borrow_mut().push(handle);
+            }
+            let id = *next_id;
+            next_id.set(id + 1);
+            let mut v = (*toasts).clone();
+            let kind = req.kind.unwrap_or(ToastKind::Info);
+            v.push(ToastShown { id, message: req.message, action_label: req.action_label, on_action: req.on_action, kind, duration_ms: req.duration_ms });
+            toasts.set(v);
+            let dismiss_after = req.duration_ms.unwrap_or_else(|| if req.action_label.is_some() { AUTO_HIDE_MS_WITH_ACTION } else { AUTO_HIDE_MS_NO_ACTION });
+            let dismiss_cb = {
+                let toasts = toasts.clone();
+                Callback::from(move |id: u64| {
+                    let mut v = (*toasts).clone();
+                    if let Some(pos) = v.iter().position(|t| t.id == id) {
+                        v.remove(pos);
+                    }
+                    toasts.set(v);
+                })
+            };
+            let handle = {
+                let dismiss_cb2 = dismiss_cb.clone();
+                gloo::timers::callback::Timeout::new(dismiss_after, move || dismiss_cb2.emit(id))
+            };
+            timers_ref.borrow_mut().push(handle);
+            id
+        })
+    };
     let dismiss = {
         let toasts = toasts.clone();
         Callback::from(move |id: u64| {
@@ -120,8 +180,51 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
         let toasts = toasts.clone();
         Callback::from(move |_: ()| toasts.set(Vec::new()))
     };
+    let dismiss_message = {
+        let toasts = toasts.clone();
+        Callback::from(move |msg: String| {
+            let mut v = (*toasts).clone();
+            if let Some(pos) = v.iter().rposition(|t| t.message == msg) {
+                v.remove(pos);
+                toasts.set(v);
+            }
+        })
+    };
 
-    let api = ToastApi { add, dismiss: dismiss.clone(), clear };
+    let api = ToastApi { add, dismiss: dismiss.clone(), clear, dismiss_message: dismiss_message.clone(), add_with_id };
+
+    // Escape key dismisses the latest toast unless focus is in an editable field
+    {
+        let toasts = toasts.clone();
+        let dismiss_cb = dismiss.clone();
+        use_effect_with((), move |_| {
+            let window = web_sys::window().unwrap();
+            let closure = wasm_bindgen::closure::Closure::wrap(Box::new(move |e: web_sys::KeyboardEvent| {
+                if e.key() != "Escape" { return; }
+                // Ignore if focused element is input/select/textarea or contentEditable
+                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                    if let Some(active) = doc.active_element() {
+                        let tag = active.tag_name().to_uppercase();
+                        let is_form = tag == "INPUT" || tag == "SELECT" || tag == "TEXTAREA";
+                        let editable = js_sys::Reflect::get(&active, &wasm_bindgen::JsValue::from_str("isContentEditable")).ok().and_then(|v| v.as_bool()).unwrap_or(false);
+                        if is_form || editable { return; }
+                    }
+                }
+                let list = (*toasts).clone();
+                if let Some(last) = list.last() {
+                    dismiss_cb.emit(last.id);
+                }
+            }) as Box<dyn FnMut(_)>);
+            window.add_event_listener_with_callback("keydown", closure.as_ref().unchecked_ref()).ok();
+            // Keep the closure alive by moving it into the teardown closure
+            let closure_ref = closure.into_js_value();
+            move || {
+                if let Some(win) = web_sys::window() {
+                    let _ = win.remove_event_listener_with_callback("keydown", closure_ref.as_ref().unchecked_ref());
+                }
+            }
+        });
+    }
 
     let render_list = (*toasts).clone();
     // Map variant to a CSS class suffix; styles live in style/toast.css
@@ -154,7 +257,7 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
                                     html!{ <button class="btn btn--ghost" onclick={Callback::from(move |_| { if let Some(cb) = on_action.clone() { cb.emit(()); } dismiss2.emit(id); })}>{ label }</button> }
                                 } else { html!{} }
                             }
-                            <button class="btn btn--ghost" aria-label="Dismiss" onclick={Callback::from(move |_| dismiss_cb.emit(id))}>{"×"}</button>
+                                <button class="btn btn--ghost toast-close" aria-label="Dismiss" onclick={Callback::from(move |_| dismiss_cb.emit(id))}>{"×"}</button>
                         </div>
                     }
                 })}

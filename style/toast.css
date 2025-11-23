@@ -47,3 +47,7 @@
   z-index: var(--pfse-z-toast);
 }
 .toast-msg { flex: 0 1 auto; }
+
+/* Align close button to the right */
+.toast .spacer { flex: 1 1 auto; }
+.toast .toast-close { margin-left: auto; }

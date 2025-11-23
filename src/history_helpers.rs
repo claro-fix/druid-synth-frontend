@@ -78,7 +78,6 @@ mod filter_tests {
 
     #[test]
     // Recent-in-canvas legacy behavior removed: filtering now always returns all entries.
-    #[test]
     fn nav_neighbors_middle() {
         let e1 = Entry { id: 1, hash8: "a".into(), url: None, params: None };
         let e2 = Entry { id: 2, hash8: "b".into(), url: None, params: None };
