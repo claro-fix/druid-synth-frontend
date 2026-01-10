@@ -2,6 +2,7 @@ use pf_synth_shared::{CanvasDocument, DEFAULT_THETA_SAMPLES, PfSynthPreset};
 use sha2::{Digest, Sha256};
 use south_north::canvas::ThetaSpec;
 use south_north::pf_synth::core::PfSynthArgs;
+use crate::model::layer_meta::LayerMeta;
 
 use crate::core::{apply_mute, domain_to_window, RenderSize, Params, SD};
 
@@ -55,6 +56,20 @@ pub fn params_from_document(doc: &CanvasDocument) -> Option<Params> {
         r_scale_px: args.r_scale_px,
         theta_domain: SD,
     })
+}
+
+/// Filter entries by visibility metadata, preserving canvas size and version.
+pub fn filter_visible_entries(doc: &CanvasDocument, metas: &[LayerMeta]) -> CanvasDocument {
+    let entries: Vec<_> = doc
+        .entries
+        .iter()
+        .zip(metas.iter())
+        .filter_map(|(e, m)| if m.visible { Some(e.clone()) } else { None })
+        .collect();
+    if entries.is_empty() {
+        return doc.clone();
+    }
+    CanvasDocument { version: doc.version.clone(), canvas_size: doc.canvas_size, entries }
 }
 
 /// Deterministic hash for caching and deduplication.

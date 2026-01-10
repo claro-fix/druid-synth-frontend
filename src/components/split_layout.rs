@@ -314,6 +314,9 @@ pub fn split_layout() -> Html {
             let on_download_btn = on_download_mouse.clone();
             html! {
                 <div data-testid="panel-easel" class="stack-col">
+                    <div class="pfse-panel" role="region" aria-label="Layers">
+                        <crate::components::layer_list::LayerList />
+                    </div>
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}

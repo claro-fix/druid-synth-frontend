@@ -6,13 +6,15 @@ use pf_synth_shared::{CanvasDocument, PfSynthPreset};
 use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
-use super::payload::{RenderPayload, build_canvas_document, hash_render_payload, params_from_document};
+use super::payload::{RenderPayload, filter_visible_entries, hash_render_payload, params_from_document};
+use crate::model::layer_meta::LayerMeta;
 
 pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) clock: C,
     pub(crate) core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>,
     pub(crate) self_weak: Option<std::rc::Weak<std::cell::RefCell<RenderOrchestrator<C>>>>,
     pub(crate) doc: UseStateHandle<CanvasDocument>,
+    pub(crate) metas: UseStateHandle<Vec<LayerMeta>>,
     pub(crate) preset: UseStateHandle<PfSynthPreset>,
     pub(crate) size: UseStateHandle<RenderSize>,
     pub(crate) domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -36,6 +38,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         debounce_ms: u32,
         max_wait_ms: u32,
         doc: UseStateHandle<CanvasDocument>,
+        metas: UseStateHandle<Vec<LayerMeta>>,
         preset: UseStateHandle<PfSynthPreset>,
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -57,6 +60,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             debounce_ms,
             max_wait_ms,
             doc,
+            metas,
             preset,
             size,
             domain_mode_state,
@@ -83,6 +87,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         debounce_ms: u32,
         max_wait_ms: u32,
         doc: UseStateHandle<CanvasDocument>,
+        metas: UseStateHandle<Vec<LayerMeta>>,
         preset: UseStateHandle<PfSynthPreset>,
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -109,6 +114,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             core,
             self_weak: None,
             doc,
+            metas,
             preset,
             size,
             domain_mode_state,
@@ -128,7 +134,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     }
 
     fn snapshot_payload(&self) -> Result<(RenderPayload, Vec<f32>, (f64, f64), f64, f64), String> {
-        let preset_val = (*self.preset).clone();
         let size_val = (*self.size).clone();
         let include_label_val = *self.include_label;
         let domain_mode_val = (*self.domain_mode_state).clone();
@@ -137,9 +142,13 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let acts = (*self.activations).clone();
         let muted = (*self.muted).clone();
         let effective_acts = crate::core::apply_mute(&acts, &muted);
-        let doc = build_canvas_document(&preset_val, &acts, &muted, &domain_mode_val, r_bias_val, r_scale_val, size_val);
-        self.doc.set(doc.clone());
-        let payload = RenderPayload { doc, size: size_val, include_label: include_label_val };
+        let mut doc_val = (*self.doc).clone();
+        let metas_val = (*self.metas).clone();
+        if let Some(entry) = doc_val.entries.first_mut() {
+            entry.args.v = effective_acts.iter().map(|&x| x as f64).collect();
+        }
+        let filtered_doc = filter_visible_entries(&doc_val, &metas_val);
+        let payload = RenderPayload { doc: filtered_doc, size: size_val, include_label: include_label_val };
         let theta_window = crate::core::domain_to_window(&domain_mode_val);
         Ok((payload, effective_acts, theta_window, r_bias_val, r_scale_val))
     }

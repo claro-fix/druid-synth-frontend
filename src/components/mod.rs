@@ -9,6 +9,7 @@ pub mod activations_grid_helpers;
 pub mod config_panel;
 pub mod easel_header;
 pub mod easel_runtime_header;
+pub mod canvas_store;
 pub mod evolyarn_panel;
 pub mod gallery_grid;
 pub mod halves_debug_box;
@@ -19,6 +20,7 @@ pub mod notification_boundary;
 pub mod pf_synth_controls_panel; // PF Synth Controls Panel (renamed from interactive_panel)
 pub mod pf_synth_params_panel;
 pub mod pip_nav;
+pub mod layer_list;
 pub mod presets_panel;
 pub mod primary_canvas_row;
 pub mod region_anchor;
