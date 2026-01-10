@@ -25,6 +25,7 @@ mod primes;
 pub mod render_orchestrator;
 pub mod ui_constants;
 pub mod scale_validation; // Task 63: render size validation helpers
+pub mod model;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,

@@ -2,15 +2,17 @@ use yew::{UseStateHandle, Callback};
 use web_sys::{Blob, Url, HtmlImageElement, BlobPropertyBag};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
-use pf_synth_shared::PfSynthPreset;
-use crate::core::{next_delay_ms, RenderSize, build_params_from_v, request_params_hash_hex, render_request_params_payload};
+use pf_synth_shared::{CanvasDocument, PfSynthPreset};
+use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
+use super::payload::{RenderPayload, build_canvas_document, hash_render_payload, params_from_document};
 
 pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) clock: C,
     pub(crate) core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>,
     pub(crate) self_weak: Option<std::rc::Weak<std::cell::RefCell<RenderOrchestrator<C>>>>,
+    pub(crate) doc: UseStateHandle<CanvasDocument>,
     pub(crate) preset: UseStateHandle<PfSynthPreset>,
     pub(crate) size: UseStateHandle<RenderSize>,
     pub(crate) domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -33,6 +35,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         clock: C,
         debounce_ms: u32,
         max_wait_ms: u32,
+        doc: UseStateHandle<CanvasDocument>,
         preset: UseStateHandle<PfSynthPreset>,
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -53,6 +56,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             clock,
             debounce_ms,
             max_wait_ms,
+            doc,
             preset,
             size,
             domain_mode_state,
@@ -78,6 +82,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         clock: C,
         debounce_ms: u32,
         max_wait_ms: u32,
+        doc: UseStateHandle<CanvasDocument>,
         preset: UseStateHandle<PfSynthPreset>,
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
@@ -103,6 +108,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             clock,
             core,
             self_weak: None,
+            doc,
             preset,
             size,
             domain_mode_state,
@@ -120,6 +126,23 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             on_execute,
         }
     }
+
+    fn snapshot_payload(&self) -> Result<(RenderPayload, Vec<f32>, (f64, f64), f64, f64), String> {
+        let preset_val = (*self.preset).clone();
+        let size_val = (*self.size).clone();
+        let include_label_val = *self.include_label;
+        let domain_mode_val = (*self.domain_mode_state).clone();
+        let r_bias_val = *self.r_bias_px;
+        let r_scale_val = *self.r_scale_px;
+        let acts = (*self.activations).clone();
+        let muted = (*self.muted).clone();
+        let effective_acts = crate::core::apply_mute(&acts, &muted);
+        let doc = build_canvas_document(&preset_val, &acts, &muted, &domain_mode_val, r_bias_val, r_scale_val, size_val);
+        self.doc.set(doc.clone());
+        let payload = RenderPayload { doc, size: size_val, include_label: include_label_val };
+        let theta_window = crate::core::domain_to_window(&domain_mode_val);
+        Ok((payload, effective_acts, theta_window, r_bias_val, r_scale_val))
+    }
     pub fn set_debounce_ms(&mut self, debounce_ms: u32) {
         let mut core = self.core.borrow_mut();
         core.debounce_ms = debounce_ms;
@@ -131,18 +154,14 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         if !should_trigger(&policy, &trigger) {
             return;
         }
-        let preset_val = (*self.preset).clone();
-        let size_val = (*self.size).clone();
-        let include_label_val = *self.include_label;
-        let domain_mode_val = (*self.domain_mode_state).clone();
-        // Use canonical fixed bias from state (initialized via constant R_BIAS_PX).
-        let r_bias_val = *self.r_bias_px;
-        let r_scale_val = *self.r_scale_px;
-        let acts = (*self.activations).clone();
-        let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
-        let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
-        let hash = match request_params_hash_hex(&preset_val, size_val, include_label_val, &effective_acts, theta_min, theta_max, r_bias_val, r_scale_val) {
+        let (payload, effective_acts, (theta_min, theta_max), _r_bias_val, _r_scale_val) = match self.snapshot_payload() {
+            Ok(v) => v,
+            Err(e) => {
+                self.error.set(Some(format!("payload error: {}", e)));
+                return;
+            }
+        };
+        let hash = match hash_render_payload(&payload) {
             Ok(h) => h,
             Err(e) => {
                 self.error.set(Some(format!("hash error: {}", e)));
@@ -194,29 +213,33 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-        let preset_val = (*self.preset).clone();
-        let size_val = (*self.size).clone();
-        let include_label_val = *self.include_label;
-        let domain_mode_val = (*self.domain_mode_state).clone();
-        let acts = (*self.activations).clone();
-        let muted = (*self.muted).clone();
-        let effective_acts: Vec<f32> = acts.into_iter().zip(muted.into_iter()).map(|(x, m)| if m { 0.0 } else { x }).collect();
-        // Canonical fixed bias from state.
-        let r_bias_val = *self.r_bias_px;
-        let r_scale_val = *self.r_scale_px;
-        let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
-        let params = build_params_from_v(&effective_acts, r_bias_val, r_scale_val);
+        let (payload, effective_acts, (theta_min, theta_max), r_bias_val, r_scale_val) = match self.snapshot_payload() {
+            Ok(v) => v,
+            Err(e) => {
+                self.error.set(Some(format!("payload error: {}", e)));
+                self.loading.set(false);
+                return;
+            }
+        };
+        let params = match params_from_document(&payload.doc) {
+            Some(p) => p,
+            None => {
+                self.error.set(Some("empty document".into()));
+                self.loading.set(false);
+                return;
+            }
+        };
         if let Some(cb) = self.on_execute.as_ref() {
             let args = crate::RenderArgs {
                 req_id,
                 hash: hash.clone(),
-                size_px: size_val.pixels(),
-                scale_px: r_scale_val as u32,
-                evol_alpha: preset_val.evolution.alpha,
-                evol_beta: preset_val.evolution.beta,
-                yarn_alpha: preset_val.yarn.alpha,
-                yarn_beta: preset_val.yarn.beta,
-                include_label: include_label_val,
+                size_px: payload.size.pixels(),
+                scale_px: params.r_scale_px as u32,
+                evol_alpha: params.e_alpha as f32,
+                evol_beta: params.e_beta as f32,
+                yarn_alpha: params.y_alpha as f32,
+                yarn_beta: params.y_beta as f32,
+                include_label: payload.include_label,
                 policy_code: crate::persistence::get_render_trigger_policy().code().to_string(),
             };
             cb.emit(args);
@@ -225,7 +248,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let nz_count = effective_acts.iter().filter(|&&x| x != 0.0).count();
         crate::log(&format!(
             "orchestrator: execute request size_px={} r_scale_px={:.2} theta=[{:.6},{:.6}] nz={}",
-            size_val.pixels(),
+            payload.size.pixels(),
             r_scale_val,
             theta_min,
             theta_max,
@@ -248,7 +271,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let started_ms = self.clock.now_ms();
         wasm_bindgen_futures::spawn_local(async move {
             let req_hash = hash.clone();
-            let key = (req_hash.clone(), size_val.pixels(), include_label_val);
+            let key = (req_hash.clone(), payload.size.pixels(), payload.include_label);
             if let Some(url) = cache.borrow_mut().get(&key).cloned() {
                 log("orchestrator: cache hit (execute)");
                 let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
@@ -264,7 +287,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             }
             let mut attempt = 0u32;
             let bytes = loop {
-                let mut payload = render_request_params_payload(&params, size_val.pixels());
+                let mut payload = render_request_params_payload(&params, payload.size.pixels());
                 if let Some(obj) = payload.as_object_mut() {
                     obj.insert("theta_min".into(), serde_json::json!(theta_min));
                     obj.insert("theta_max".into(), serde_json::json!(theta_max));
