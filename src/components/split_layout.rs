@@ -317,6 +317,7 @@ pub fn split_layout() -> Html {
                     <div class="pfse-panel" role="region" aria-label="Layers">
                         <crate::components::layer_list::LayerList />
                     </div>
+                    <crate::components::layer_inspector::LayerInspectorPanel />
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}

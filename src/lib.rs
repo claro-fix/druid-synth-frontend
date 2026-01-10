@@ -52,6 +52,7 @@ pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MA
 pub mod granularity; // Task 61: slider granularity & snapping helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
+pub mod layer_validation;
 
 pub use crate::history_helpers::history_filter_visible;
 

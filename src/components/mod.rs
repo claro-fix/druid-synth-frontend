@@ -21,6 +21,7 @@ pub mod pf_synth_controls_panel; // PF Synth Controls Panel (renamed from intera
 pub mod pf_synth_params_panel;
 pub mod pip_nav;
 pub mod layer_list;
+pub mod layer_inspector;
 pub mod presets_panel;
 pub mod primary_canvas_row;
 pub mod region_anchor;
