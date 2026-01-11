@@ -15,6 +15,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
         use crate::model::layer_meta::LayerMeta;
+        use crate::model::echo::{EchoSpec, generate_echo_copies};
         use std::cell::RefCell;
         use std::rc::Rc;
         let initial_preset = pf_synth_shared::PfSynthPreset {
@@ -122,6 +123,46 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 }
             })
         };
+        let echo_layers = {
+            let doc = canvas_doc.clone();
+            let metas = metas.clone();
+            let selected_layer_id = selected_layer_id.clone();
+            let next_layer_id = next_layer_id.clone();
+            Callback::from(move |spec: EchoSpec| {
+                let selected = (*selected_layer_id).clone();
+                let Some(selected_id) = selected else {
+                    return;
+                };
+                let mut doc_v = (*doc).clone();
+                let mut metas_v = (*metas).clone();
+                let Some(idx) = metas_v.iter().position(|m| m.id == selected_id) else {
+                    return;
+                };
+                if idx >= doc_v.entries.len() {
+                    return;
+                }
+                let base_entry = doc_v.entries[idx].clone();
+                let base_meta = metas_v[idx].clone();
+                let (entries, new_metas, next_id_seed) = generate_echo_copies(&base_entry, &base_meta, &spec, *next_layer_id);
+                if entries.is_empty() {
+                    return;
+                }
+                let insert_at = idx + 1;
+                let last_new_id = new_metas.last().map(|m| m.id.clone());
+                for (offset, entry) in entries.into_iter().enumerate() {
+                    doc_v.entries.insert(insert_at + offset, entry);
+                }
+                for (offset, meta) in new_metas.into_iter().enumerate() {
+                    metas_v.insert(insert_at + offset, meta);
+                }
+                next_layer_id.set(next_id_seed);
+                if let Some(id) = last_new_id {
+                    selected_layer_id.set(Some(id));
+                }
+                doc.set(doc_v);
+                metas.set(metas_v);
+            })
+        };
         let delete_layer = {
             let doc = canvas_doc.clone();
             let metas = metas.clone();
@@ -173,6 +214,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             selected_id: selected_layer_id.clone(),
             add_layer,
             duplicate_layer,
+            echo_layers,
             delete_layer,
             reorder_layers,
             toggle_visibility,

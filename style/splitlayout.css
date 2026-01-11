@@ -10,8 +10,8 @@
 
 /* Left pane */
 .splitlayout-left { display: flex; flex-direction: column; min-width: 420px; max-width: 50vw; border-right: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-secondary); min-height: 0; }
-.splitlayout-left-header { padding: var(--pfse-spacing-2); border-bottom: 1px solid var(--pfse-border-primary); }
-.splitlayout-left-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pfse-spacing-2); box-sizing: border-box; }
+.splitlayout-left-header { padding: var(--pfse-spacing-3); border-bottom: 1px solid var(--pfse-border-primary); }
+.splitlayout-left-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pfse-spacing-3); box-sizing: border-box; }
 
 /* Gutter */
 .splitlayout-gutter { width: var(--pfse-gutter-width, 8px); cursor: col-resize; background: var(--pfse-border-secondary); }

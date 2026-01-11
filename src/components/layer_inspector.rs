@@ -1,9 +1,11 @@
 use yew::prelude::*;
 
 use crate::components::canvas_store::use_canvas_store;
+use crate::components::color_panel::ColorPanel;
 use crate::components::toast::{ToastApi, ToastKind, ToastRequest};
 use crate::layer_validation::{validate_non_negative, validate_r_scale_px, validate_stroke_width, validate_theta_range};
 use south_north::canvas::{CanvasEntry, RenderMode};
+use south_north::canvas::CanvasFill;
 use south_north::style::{BlendMode, Color, Stroke};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -147,32 +149,32 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
 
     html! {
         <div class="stack-8" data-testid="layer-args-section">
-            <div class="row gap-8">
-                <label class="column grow" aria-label="Yarn alpha">
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Yarn alpha">
                     <span class="caption text-dim">{"Yarn α"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_alpha)} oninput={on_yarn_alpha} class="input" />
                 </label>
-                <label class="column grow" aria-label="Yarn beta">
+                <label class="column" aria-label="Yarn beta">
                     <span class="caption text-dim">{"Yarn β"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_beta)} oninput={on_yarn_beta} class="input" />
                 </label>
             </div>
-            <div class="row gap-8">
-                <label class="column grow" aria-label="Evolution alpha">
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Evolution alpha">
                     <span class="caption text-dim">{"Evolution α"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_alpha)} oninput={on_evol_alpha} class="input" />
                 </label>
-                <label class="column grow" aria-label="Evolution beta">
+                <label class="column" aria-label="Evolution beta">
                     <span class="caption text-dim">{"Evolution β"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_beta)} oninput={on_evol_beta} class="input" />
                 </label>
             </div>
-            <div class="row gap-8">
-                <label class="column grow" aria-label="Radial scale px">
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Radial scale px">
                     <span class="caption text-dim">{"Radial scale (px)"}</span>
                     <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
                 </label>
-                <label class="column grow" aria-label="Radial bias px">
+                <label class="column" aria-label="Radial bias px">
                     <span class="caption text-dim">{"Radial bias (px)"}</span>
                     <input type="number" step="0.1" value={format!("{:.2}", props.entry.args.r_bias_px)} oninput={on_r_bias} class="input" />
                 </label>
@@ -257,17 +259,17 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
     };
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
-            <div class="row gap-8">
-                <label class="column grow" aria-label="Theta start">
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Theta start">
                     <span class="caption text-dim">{"Theta start"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.theta.start)} oninput={on_start} class="input" />
                 </label>
-                <label class="column grow" aria-label="Theta end">
+                <label class="column" aria-label="Theta end">
                     <span class="caption text-dim">{"Theta end"}</span>
                     <input type="number" step="0.01" value={format!("{:.4}", props.entry.theta.end)} oninput={on_end} class="input" />
                 </label>
             </div>
-            <div class="row gap-8">
+            <div class="grid grid-cols-2 gap-8">
                 <label class="column" aria-label="Theta samples">
                     <span class="caption text-dim">{"Samples"}</span>
                     <input type="number" min="1" step="1" value={props.entry.theta.samples.to_string()} oninput={on_samples} class="input" />
@@ -288,8 +290,14 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
 pub fn layer_style_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
     let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(0.0);
+    let stroke_color = props.entry.style.stroke.map(|s| s.color).unwrap_or(Color::WHITE);
     let blend_mode = props.entry.style.blend_mode;
     let stroke_enabled = props.entry.style.stroke.is_some();
+    let fill_enabled = !matches!(props.entry.style.fill, CanvasFill::Stroke);
+    let (fill_color, _fill_alpha) = match props.entry.style.fill {
+        CanvasFill::Flat { color, alpha } => (Color::new(color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)), alpha),
+        _ => (Color::WHITE, 1.0),
+    };
 
     let on_toggle_stroke = {
         let entry = props.entry.clone();
@@ -301,6 +309,42 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
             } else {
                 updated.style.stroke = Some(Stroke::new(1.0, Color::WHITE));
             }
+            on_change.emit(updated);
+        })
+    };
+    let on_stroke_color = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |color: Color| {
+            let mut updated = entry.clone();
+            let width = updated.style.stroke.map(|s| s.width).unwrap_or(1.0);
+            updated.style.stroke = Some(Stroke::new(width, color));
+            on_change.emit(updated);
+        })
+    };
+    let on_toggle_fill = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |_| {
+            let mut updated = entry.clone();
+            updated.style.fill = match updated.style.fill {
+                CanvasFill::Stroke => CanvasFill::flat(Color::WHITE),
+                CanvasFill::Flat { .. } => CanvasFill::Stroke,
+                other => other,
+            };
+            on_change.emit(updated);
+        })
+    };
+    let on_fill_color = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |color: Color| {
+            let mut updated = entry.clone();
+            let alpha = match updated.style.fill {
+                CanvasFill::Flat { alpha, .. } => alpha,
+                _ => 1.0,
+            };
+            updated.style.fill = CanvasFill::Flat { color, alpha };
             on_change.emit(updated);
         })
     };
@@ -352,11 +396,16 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
         <div class="stack-8" data-testid="layer-style-section">
             <div class="row gap-8 items-center">
                 <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke.clone()} data-testid="toggle-stroke">{"Stroke"}</button>
-                <label class="column grow" aria-label="Stroke width">
-                    <span class="caption text-dim">{"Stroke width"}</span>
-                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
-                </label>
             </div>
+            <label class="column" aria-label="Stroke width">
+                <span class="caption text-dim">{"Stroke width"}</span>
+                <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
+            </label>
+            <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("stroke-color-panel".to_string())} />
+            <div class="row gap-8 items-center">
+                <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
+            </div>
+            <ColorPanel label={"Fill color".to_string()} color={fill_color} on_change={on_fill_color} data_testid={Some("fill-color-panel".to_string())} />
             <label class="column" aria-label="Blend mode">
                 <span class="caption text-dim">{"Blend"}</span>
                 <select class="select" value={match blend_mode { BlendMode::Add => "Add", BlendMode::Multiply => "Multiply", BlendMode::Screen => "Screen", BlendMode::Difference => "Difference", BlendMode::Overlay => "Overlay", _ => "Normal" }} onchange={on_blend_change}>
@@ -440,12 +489,12 @@ pub fn layer_placement_section(props: &LayerSectionProps) -> Html {
                 <span class="caption text-dim">{"Output size (px)"}</span>
                 <input type="number" min="1" step="1" value={format!("{:.1}", props.entry.placement.output_size)} oninput={on_size} class="input" />
             </label>
-            <div class="row gap-8">
-                <label class="column grow" aria-label="Offset X">
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Offset X">
                     <span class="caption text-dim">{"Offset X"}</span>
                     <input type="number" step="0.5" value={format!("{:.1}", props.entry.placement.offset_x)} oninput={on_offset_x} class="input" />
                 </label>
-                <label class="column grow" aria-label="Offset Y">
+                <label class="column" aria-label="Offset Y">
                     <span class="caption text-dim">{"Offset Y"}</span>
                     <input type="number" step="0.5" value={format!("{:.1}", props.entry.placement.offset_y)} oninput={on_offset_y} class="input" />
                 </label>

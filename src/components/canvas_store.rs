@@ -7,6 +7,7 @@ use south_north::pf_synth::core::PfSynthArgs;
 use south_north::math::SD;
 
 use crate::model::layer_meta::LayerMeta;
+use crate::model::echo::EchoSpec;
 use pf_synth_shared::DEFAULT_THETA_SAMPLES;
 
 #[derive(Clone)]
@@ -16,6 +17,7 @@ pub struct CanvasStore {
     pub selected_id: UseStateHandle<Option<String>>,
     pub add_layer: Callback<()>,
     pub duplicate_layer: Callback<String>,
+    pub echo_layers: Callback<EchoSpec>,
     pub delete_layer: Callback<String>,
     pub reorder_layers: Callback<(usize, usize)>,
     pub toggle_visibility: Callback<String>,

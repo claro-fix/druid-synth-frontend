@@ -9,6 +9,7 @@ pub use api2 as api;
 pub mod a11y;
 mod a11y_audio_help;
 pub mod audio_cues;
+pub mod color_utils;
 mod components;
 mod core;
 mod events;

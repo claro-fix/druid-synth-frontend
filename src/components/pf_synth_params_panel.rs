@@ -81,7 +81,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
     };
 
     html! {
-    <div class="panel column gap-3" role="region" aria-label="Parameters">
+        <div class="panel column gap-3" role="region" aria-label="Parameters">
             <div class="row gap-8 items-start" aria-label="Canvas settings" role="group">
                 <crate::components::canvas_settings_section::CanvasSettingsSection
                     width_px={props.width_px.clone()}

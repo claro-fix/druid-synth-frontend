@@ -86,14 +86,16 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     };
 
     html! {
-        <div class="render-export-cluster" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
+        <div class="render-export-cluster stack-8" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
             <div class="row gap-2 items-center">
                 { if props.can_manual_render {
                     html! { <button class="btn" data-testid="render-now" aria-label="Render Now" onclick={on_render_click.clone()} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button> }
                 } else { html! {} } }
-                <button class="btn" data-testid="download-png" aria-label="Download PNG" onclick={props.on_download_png.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download PNG"} </button>
-                <button class="btn" data-testid="download-json" aria-label="Download JSON" onclick={props.on_download_json.clone()} disabled={props.loading}> {"Download JSON"} </button>
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
+            </div>
+            <div class="row gap-2 items-center">
+                <button class="btn btn-primary" data-testid="download-png" aria-label="Download PNG" onclick={props.on_download_png.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download PNG"} </button>
+                <button class="btn" data-testid="download-json" aria-label="Download JSON" onclick={props.on_download_json.clone()} disabled={props.loading}> {"Download JSON"} </button>
             </div>
         </div>
     }
