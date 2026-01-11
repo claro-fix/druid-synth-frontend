@@ -17,13 +17,14 @@ pub struct PfSynthControlsPanelProps {
     pub label_handle: UseStateHandle<Option<String>>,
     pub on_label_commit: Callback<Option<String>>,
     pub show_canvas_and_render_size: bool,
+    #[prop_or(false)]
+    pub embedded: bool,
 }
 
 #[function_component(PfSynthControlsPanel)]
 pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
-    html! {
-        <div class="pfse-panel stack-12" data-testid="panel-pf-synth-controls" aria-label="PF Synth Controls Panel" role="region">
-            <h3 class="h6 m-0">{"PF Synth Controls"}</h3>
+    let content = html! {
+        <>
             <div>
                 <crate::components::pf_synth_params_panel::PfSynthParamsPanel
                     preset={props.preset.clone()}
@@ -51,6 +52,22 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
                     on_change={Callback::from(|(_mode, _min, _max)| { /* Future: parameters affecting render args if needed */ })}
                 />
             </div>
-        </div>
+        </>
+    };
+
+    if props.embedded {
+        html! {
+            <section class="stack-12" aria-label="PF Synth Controls">
+                <h4 class="h6 m-0">{"PF Synth Args"}</h4>
+                { content }
+            </section>
+        }
+    } else {
+        html! {
+            <div class="pfse-panel stack-12" data-testid="panel-pf-synth-controls" aria-label="PF Synth Controls Panel" role="region">
+                <h3 class="h6 m-0">{"PF Synth Controls"}</h3>
+                { content }
+            </div>
+        }
     }
 }

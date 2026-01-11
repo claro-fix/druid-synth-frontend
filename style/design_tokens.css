@@ -58,6 +58,7 @@
   --pfse-overlay-scrim: rgba(0,0,0,0.60);
   --pfse-focus-ring-width: 2px;
   --pfse-focus-ring-color: #3DA9FF;
+  --pfse-focus-ring: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
   /* Activation highlight tones */
   --pfse-activation-nonzero-bg: color-mix(in srgb, var(--pfse-warning) 22%, var(--pfse-surface-secondary) 78%);
   --pfse-activation-focus-bg: color-mix(in srgb, var(--pfse-success) 22%, var(--pfse-surface-secondary) 78%);
@@ -80,6 +81,7 @@
   --pfse-overlay-scrim: rgba(0,0,0,0.35);
   --pfse-focus-ring-width: 2px;
   --pfse-focus-ring-color: #006DCC;
+  --pfse-focus-ring: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
   /* Activation highlight tones */
   --pfse-activation-nonzero-bg: color-mix(in srgb, var(--pfse-warning) 26%, var(--pfse-surface-secondary) 74%);
   --pfse-activation-focus-bg: color-mix(in srgb, var(--pfse-success) 24%, var(--pfse-surface-secondary) 76%);

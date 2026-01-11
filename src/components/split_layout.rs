@@ -84,8 +84,8 @@ pub fn split_layout() -> Html {
         });
     }
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
-    // Radius params: bias fixed at 1.0 (hidden), scale from settings with default
-    let r_bias_px = use_state(|| 1.0_f64);
+    // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
+    let r_bias_px = use_state(|| 0.0_f64);
     let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
     let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
     let scale_px_state = use_state(|| (*width_px_state).min(*height_px_state));
@@ -448,33 +448,37 @@ pub fn split_layout() -> Html {
                     <div class="pfse-panel" role="region" aria-label="Layers">
                         <crate::components::layer_list::LayerList />
                     </div>
-                    <crate::components::layer_inspector::LayerInspectorPanel />
-                    <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
-                        preset={preset.clone()}
-                        render_trigger={render_trigger.clone()}
-                        scale_px_state={scale_px_state.clone()}
-                        width_px_state={width_px_state.clone()}
-                        height_px_state={height_px_state.clone()}
-                        checkerboard={checkerboard.clone()}
-                        c_state={c_state.clone()}
-                        grid_resolution={grid_resolution.clone()}
-                        activations={activations.clone()}
-                        activations_edit={activations_edit.clone()}
-                        muted={muted.clone()}
-                        on_grid_change={on_grid_change.clone()}
-                        label_handle={label_handle.clone()}
-                        on_label_commit={Callback::from({
-                            let preset = preset.clone();
-                            let label_handle_commit = label_handle.clone();
-                            move |opt: Option<String>| {
-                                let mut np = (*preset).clone();
-                                np.label = opt.clone();
-                                preset.set(np);
-                                label_handle_commit.set(opt);
-                            }
-                        })}
-                        show_canvas_and_render_size={false}
-                    />
+                    <div class="pfse-panel stack-16" role="region" aria-label="Active layer" data-testid="panel-active-layer">
+                        <h3 class="h6 m-0">{"Active Layer"}</h3>
+                        <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
+                            preset={preset.clone()}
+                            render_trigger={render_trigger.clone()}
+                            scale_px_state={scale_px_state.clone()}
+                            width_px_state={width_px_state.clone()}
+                            height_px_state={height_px_state.clone()}
+                            checkerboard={checkerboard.clone()}
+                            c_state={c_state.clone()}
+                            grid_resolution={grid_resolution.clone()}
+                            activations={activations.clone()}
+                            activations_edit={activations_edit.clone()}
+                            muted={muted.clone()}
+                            on_grid_change={on_grid_change.clone()}
+                            label_handle={label_handle.clone()}
+                            on_label_commit={Callback::from({
+                                let preset = preset.clone();
+                                let label_handle_commit = label_handle.clone();
+                                move |opt: Option<String>| {
+                                    let mut np = (*preset).clone();
+                                    np.label = opt.clone();
+                                    preset.set(np);
+                                    label_handle_commit.set(opt);
+                                }
+                            })}
+                            show_canvas_and_render_size={false}
+                            embedded={true}
+                        />
+                        <crate::components::layer_inspector::LayerInspector embedded={true} />
+                    </div>
                 </div>
             }
         }

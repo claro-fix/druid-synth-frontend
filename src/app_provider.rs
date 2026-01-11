@@ -47,7 +47,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let initial_domain_mode = crate::core::DomainMode::FullSdFull;
         let domain_mode_state = use_state(|| initial_domain_mode.clone());
         let include_label = use_state(|| true);
-        // Initialize radius bias from canonical constant (avoid origin degeneracy).
+        // Initialize radius bias to zero (fixed, non-editable).
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
         // Seed a few activation values to produce visible geometry on first render.
         let r_scale_px = use_state(|| persisted_scale as f64);

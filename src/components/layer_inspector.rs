@@ -8,12 +8,10 @@ use south_north::canvas::{CanvasEntry, RenderMode};
 use south_north::canvas::CanvasFill;
 use south_north::style::{BlendMode, Color, Stroke};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InspectorTab {
-    Args,
-    Theta,
-    Style,
-    Placement,
+#[derive(Properties, Clone, PartialEq)]
+pub struct LayerInspectorProps {
+    #[prop_or(false)]
+    pub embedded: bool,
 }
 
 fn emit_error(api: &Option<ToastApi>, msg: String) {
@@ -37,6 +35,9 @@ impl PartialEq for LayerSectionProps {
 #[function_component(LayerArgsSection)]
 pub fn layer_args_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
+    let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(0.0);
+    let stroke_color = props.entry.style.stroke.map(|s| s.color).unwrap_or(Color::WHITE);
+    let stroke_enabled = props.entry.style.stroke.is_some();
 
     let on_yarn_alpha = {
         let entry = props.entry.clone();
@@ -133,20 +134,52 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             }
         })
     };
-    let on_r_bias = {
+    let on_toggle_stroke = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
+        Callback::from(move |_| {
+            let mut updated = entry.clone();
+            if updated.style.stroke.is_some() {
+                updated.style.stroke = None;
+            } else {
+                updated.style.stroke = Some(Stroke::new(1.0, Color::WHITE));
+            }
+            on_change.emit(updated);
+        })
+    };
+    let on_stroke_color = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |color: Color| {
+            let mut updated = entry.clone();
+            let width = updated.style.stroke.map(|s| s.width).unwrap_or(1.0);
+            updated.style.stroke = Some(Stroke::new(width, color));
+            on_change.emit(updated);
+        })
+    };
+    let on_stroke_width = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        let toast_api = toast_api.clone();
         Callback::from(move |e: InputEvent| {
             if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    let mut updated = entry.clone();
-                    updated.args.r_bias_px = raw;
-                    on_change.emit(updated);
+                if let Ok(raw) = inp.value().parse::<f32>() {
+                    match validate_stroke_width(raw) {
+                        Ok(v) => {
+                            let mut updated = entry.clone();
+                            if let Some(stroke) = &mut updated.style.stroke {
+                                stroke.width = v;
+                            } else {
+                                updated.style.stroke = Some(Stroke::new(v, Color::WHITE));
+                            }
+                            on_change.emit(updated);
+                        }
+                        Err(msg) => emit_error(&toast_api, msg),
+                    }
                 }
             }
         })
     };
-
     html! {
         <div class="stack-8" data-testid="layer-args-section">
             <div class="grid grid-cols-2 gap-8">
@@ -174,11 +207,18 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                     <span class="caption text-dim">{"Radial scale (px)"}</span>
                     <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
                 </label>
-                <label class="column" aria-label="Radial bias px">
-                    <span class="caption text-dim">{"Radial bias (px)"}</span>
-                    <input type="number" step="0.1" value={format!("{:.2}", props.entry.args.r_bias_px)} oninput={on_r_bias} class="input" />
+            </div>
+            <div class="grid grid-cols-2 gap-8">
+                <label class="column" aria-label="Stroke enabled">
+                    <span class="caption text-dim">{"Stroke"}</span>
+                    <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke} data-testid="args-toggle-stroke">{ if stroke_enabled { "On" } else { "Off" } }</button>
+                </label>
+                <label class="column" aria-label="Stroke width">
+                    <span class="caption text-dim">{"Stroke width"}</span>
+                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
                 </label>
             </div>
+            <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("args-stroke-color-panel".to_string())} />
         </div>
     }
 }
@@ -508,8 +548,7 @@ pub fn layer_placement_section(props: &LayerSectionProps) -> Html {
 }
 
 #[function_component(LayerInspector)]
-pub fn layer_inspector() -> Html {
-    let active_tab = use_state(|| InspectorTab::Args);
+pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let store = use_canvas_store();
 
     let Some(store) = store else {
@@ -537,35 +576,28 @@ pub fn layer_inspector() -> Html {
         })
     };
 
-    let tab_buttons = [(InspectorTab::Args, "Args"), (InspectorTab::Theta, "Theta"), (InspectorTab::Style, "Style"), (InspectorTab::Placement, "Placement")];
-
     html! {
-        <div class="stack-8" data-testid="layer-inspector">
-            <div class="row gap-4" role="tablist">
-                { for tab_buttons.iter().map(|(tab, label)| {
-                    let active = *active_tab == *tab;
-                    let tab_state = active_tab.clone();
-                    let tab_val = *tab;
-                    html! {
-                        <button
-                            class={classes!("btn", if active { "btn-primary" } else { "btn-ghost" })}
-                            role="tab"
-                            aria-pressed={active.to_string()}
-                            onclick={Callback::from(move |_| tab_state.set(tab_val))}
-                            data-testid="layer-inspector-tab">
-                            { *label }
-                        </button>
-                    }
-                }) }
-            </div>
-            {
-                match *active_tab {
-                    InspectorTab::Args => html! { <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} /> },
-                    InspectorTab::Theta => html! { <LayerThetaSection entry={entry.clone()} on_change={on_change.clone()} /> },
-                    InspectorTab::Style => html! { <LayerStyleSection entry={entry.clone()} on_change={on_change.clone()} /> },
-                    InspectorTab::Placement => html! { <LayerPlacementSection entry={entry.clone()} on_change={on_change.clone()} /> },
-                }
-            }
+        <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
+            <section class="stack-8" aria-label="PF Synth Args">
+                <h4 class="h6 m-0">{"PF Synth Args"}</h4>
+                <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
+            </section>
+            <section class="stack-8" aria-label="Traces & Slices">
+                <h4 class="h6 m-0">{"Traces / Slices"}</h4>
+                <LayerThetaSection entry={entry.clone()} on_change={on_change.clone()} />
+            </section>
+            <section class="stack-8" aria-label="Style & Shading">
+                <h4 class="h6 m-0">{"Style & Shading"}</h4>
+                <LayerStyleSection entry={entry.clone()} on_change={on_change.clone()} />
+            </section>
+            <section class="stack-8" aria-label="Cartesian Xform">
+                <h4 class="h6 m-0">{"Cartesian Xform"}</h4>
+                <LayerPlacementSection entry={entry.clone()} on_change={on_change.clone()} />
+            </section>
+            <section class="stack-8" aria-label="Effect Toolbar">
+                <h4 class="h6 m-0">{"Effect Toolbar"}</h4>
+                <crate::components::effect_rail::EffectRail />
+            </section>
         </div>
     }
 }
@@ -575,7 +607,7 @@ pub fn layer_inspector_panel() -> Html {
     html! {
         <div class="pfse-panel stack-12" role="region" aria-label="Layer Inspector" data-testid="panel-layer-inspector">
             <h3 class="h6 m-0">{"Layer Inspector"}</h3>
-            <LayerInspector />
+            <LayerInspector embedded={false} />
         </div>
     }
 }

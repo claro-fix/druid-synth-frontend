@@ -12,6 +12,7 @@ pub mod color_panel;
 pub mod config_panel;
 pub mod easel_header;
 pub mod easel_runtime_header;
+pub mod effect_rail;
 pub mod evolyarn_panel;
 pub mod gallery_grid;
 pub mod halves_debug_box;

@@ -98,10 +98,9 @@ pub fn test_parity_params() -> (Params, u32) {
 }
 
 pub const SD: f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
-/// Canonical fixed radius bias (pixels). Backend examples and parity tests
-/// assume a static additive bias of 1.0 px to avoid degeneracy at the origin.
-/// This value is injected into render params; UI does not expose editing.
-pub const R_BIAS_PX: f64 = 1.0;
+/// Canonical fixed radius bias (pixels). Keep at zero to avoid silently altering
+/// geometry; UI does not expose editing.
+pub const R_BIAS_PX: f64 = 0.0;
 /// Enable deterministic radius diagnostic sampling when true. Compile-time constant.
 pub const DEBUG_R_STATS: bool = false;
 
