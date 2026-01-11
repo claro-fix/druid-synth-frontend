@@ -13,7 +13,8 @@ const MAX_ZOOM: f64 = 6.0;
 #[derive(PartialEq, Clone, Copy)]
 pub enum PageKind {
     Gallery,
-    Easel,
+    Creator,
+    Export,
     Info,
 }
 
@@ -28,8 +29,8 @@ pub fn split_layout() -> Html {
     let left_px = use_state(|| 420.0_f64);
     let dock_open = use_state(|| true);
     let container_ref = use_node_ref();
-    // Default to Easel so users immediately see parameter controls and render panel
-    let page = use_state(|| PageKind::Easel);
+    // Default to Creator so users land in the authoring stack first
+    let page = use_state(|| PageKind::Creator);
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Untitled".to_string()),
@@ -195,7 +196,7 @@ pub fn split_layout() -> Html {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             F32Bits(acts.as_slice()).hash(&mut hasher);
             let h = hasher.finish();
-            if h != *prev_hash.borrow() && matches!(*page, PageKind::Easel) {
+            if h != *prev_hash.borrow() && matches!(*page, PageKind::Export) {
                 *prev_hash.borrow_mut() = h;
                 render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
             }
@@ -205,7 +206,13 @@ pub fn split_layout() -> Html {
     // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
     let on_sel = {
         let page = page.clone();
-        Callback::from(move |kind: PageKind| page.set(kind))
+        let render_trigger = render_trigger.clone();
+        Callback::from(move |kind: PageKind| {
+            if matches!(kind, PageKind::Export) {
+                render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            }
+            page.set(kind)
+        })
     };
     // Grid change callback triggers a settings-changed render (debounced by orchestrator)
     let on_grid_change = {
@@ -434,8 +441,45 @@ pub fn split_layout() -> Html {
                 </div>
             </div>
         },
-        PageKind::Easel => {
-            crate::log("SplitLayout: building Easel left_content (refactored panels)");
+        PageKind::Creator => {
+            crate::log("SplitLayout: building Creator left_content (authoring stack)");
+            html! {
+                <div data-testid="panel-creator" class="stack-col">
+                    <div class="pfse-panel" role="region" aria-label="Layers">
+                        <crate::components::layer_list::LayerList />
+                    </div>
+                    <crate::components::layer_inspector::LayerInspectorPanel />
+                    <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
+                        preset={preset.clone()}
+                        render_trigger={render_trigger.clone()}
+                        scale_px_state={scale_px_state.clone()}
+                        width_px_state={width_px_state.clone()}
+                        height_px_state={height_px_state.clone()}
+                        checkerboard={checkerboard.clone()}
+                        c_state={c_state.clone()}
+                        grid_resolution={grid_resolution.clone()}
+                        activations={activations.clone()}
+                        activations_edit={activations_edit.clone()}
+                        muted={muted.clone()}
+                        on_grid_change={on_grid_change.clone()}
+                        label_handle={label_handle.clone()}
+                        on_label_commit={Callback::from({
+                            let preset = preset.clone();
+                            let label_handle_commit = label_handle.clone();
+                            move |opt: Option<String>| {
+                                let mut np = (*preset).clone();
+                                np.label = opt.clone();
+                                preset.set(np);
+                                label_handle_commit.set(opt);
+                            }
+                        })}
+                        show_canvas_and_render_size={false}
+                    />
+                </div>
+            }
+        }
+        PageKind::Export => {
+            crate::log("SplitLayout: building Export left_content (render/export stack)");
             // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
             let snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
             let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
@@ -450,11 +494,17 @@ pub fn split_layout() -> Html {
             };
             let on_download_btn = on_download_mouse.clone();
             html! {
-                <div data-testid="panel-easel" class="stack-col">
-                    <div class="pfse-panel" role="region" aria-label="Layers">
-                        <crate::components::layer_list::LayerList />
-                    </div>
-                    <crate::components::layer_inspector::LayerInspectorPanel />
+                <div data-testid="panel-export" class="stack-col">
+                    <crate::components::canvas_settings_section::CanvasSettingsSection
+                        width_px={width_px_state.clone()}
+                        height_px={height_px_state.clone()}
+                        checkerboard={checkerboard.clone()}
+                        render_trigger={render_trigger.clone()}
+                    />
+                    <crate::components::render_scale_section::RenderScaleSection
+                        scale_px={scale_px_state.clone()}
+                        render_trigger={render_trigger.clone()}
+                    />
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}
@@ -465,32 +515,6 @@ pub fn split_layout() -> Html {
                         on_download_png={on_download_btn}
                         on_download_json={on_download_json.clone()}
                     />
-                    <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
-                    preset={preset.clone()}
-                    render_trigger={render_trigger.clone()}
-                    scale_px_state={scale_px_state.clone()}
-                    width_px_state={width_px_state.clone()}
-                    height_px_state={height_px_state.clone()}
-                    checkerboard={checkerboard.clone()}
-                    c_state={c_state.clone()}
-                    grid_resolution={grid_resolution.clone()}
-                    activations={activations.clone()}
-                    activations_edit={activations_edit.clone()}
-                    muted={muted.clone()}
-                    on_grid_change={on_grid_change.clone()}
-                    label_handle={label_handle.clone()}
-                    on_label_commit={Callback::from({
-                        let preset = preset.clone();
-                        let label_handle_commit = label_handle.clone();
-                        move |opt: Option<String>| {
-                            let mut np = (*preset).clone();
-                            np.label = opt.clone();
-                            preset.set(np);
-                            label_handle_commit.set(opt);
-                        }
-                    })}
-                />
-                    // ConfigPanel relocated to Info page (Task 54 Phase 3).
                 </div>
             }
         }
@@ -502,8 +526,8 @@ pub fn split_layout() -> Html {
                         <h3>{"Keyboard Shortcuts"}</h3>
                         <ul class="lh-relaxed">
                             <li>{"Ctrl/Cmd+Enter — Render now"}</li>
-                            <li>{"Ctrl/Cmd+S — Save snapshot (Easel)"}</li>
-                            <li>{"Esc — Discard (Easel, confirm)"}</li>
+                            <li>{"Ctrl/Cmd+S — Save snapshot (Export)"}</li>
+                            <li>{"Esc — Discard (Export, confirm)"}</li>
                             <li>{"Ctrl/Cmd+Shift+R — Toggle Show Recent in Canvas"}</li>
                             <li>{"Alt+[ / Alt+] — History previous/next selection"}</li>
                             <li>{"Alt+1..4 — Focus: Nav, Left Panels, Canvas, History"}</li>
@@ -678,7 +702,7 @@ pub fn split_layout() -> Html {
         })
     };
 
-    // Restore previous snapshot parameters (Easel mode). Non-destructive: does not create new snapshot until user presses Save.
+    // Restore previous snapshot parameters (Export mode). Non-destructive: does not create new snapshot until user presses Save.
     // Restore previous: for ring-only entries we lack params; keep existing behavior when previous comes from SnapshotBuffer path (future integration can enrich ring entries with params).
     let on_restore_previous: Callback<web_sys::MouseEvent> = {
         let preset = preset.clone();
@@ -961,14 +985,14 @@ pub fn split_layout() -> Html {
                                 render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
                             }
                             crate::shortcuts::Shortcut::Save => {
-                                // Save (only meaningful in Easel)
-                                if matches!(*page_handle, PageKind::Easel) {
+                                // Save (only meaningful in Export where the canvas is visible)
+                                if matches!(*page_handle, PageKind::Export) {
                                     ke.prevent_default();
                                     on_snapshot_cb.emit(());
                                 }
                             }
                             crate::shortcuts::Shortcut::Discard => {
-                                if matches!(*page_handle, PageKind::Easel) {
+                                if matches!(*page_handle, PageKind::Export) {
                                     ke.prevent_default();
                                     if let Some(win) = web_sys::window() {
                                         if win.confirm_with_message("Discard changes and restore previous?").ok().unwrap_or(false) {
@@ -1109,7 +1133,7 @@ pub fn split_layout() -> Html {
                         <span class="text-label">{"Sidebar"}</span>
                         <button class="splitlayout-dock-toggle" aria-expanded={dock_open.to_string()} aria-label={if *dock_open { "Hide sidebar" } else { "Show sidebar" }} onclick={on_toggle_dock.clone()}>{ if *dock_open { "Hide" } else { "Show" } }</button>
                     </div>
-                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
+                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Creator => "Creator Panel", PageKind::Export => "Export Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
                 </div>
                 // Task 48: dynamic gutter aria-valuemax uses container width * fraction (recomputed each render)
                 <div
@@ -1138,7 +1162,7 @@ pub fn split_layout() -> Html {
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
                 { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
-                    { if matches!(*page, PageKind::Easel) { html!{ <EaselRuntimeHeader
+                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{ <EaselRuntimeHeader
                         preset={preset.clone()}
                         render_trigger={render_trigger.clone()}
                         on_snapshot={on_snapshot.clone()}
@@ -1206,31 +1230,35 @@ pub fn split_layout() -> Html {
                                 update_canvas_data_attrs.emit(());
                             })
                         }}
-                    /> } } else { html!{"Primary Canvas Row"} } }
-                    { if matches!(*page, PageKind::Easel) { html!{
+                    /> } } else { html!{} } }
+                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
                         <div class="previous-restore">
                             // Omit explicit type="button" to avoid raw identifier mapping edge cases in the wasm test harness.
                             <button class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
                         </div>
                     } } else { html!{} } }
-                    <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
-                        previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
-                        show_recent={recent_enabled} />
+                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
+                        <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                            previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                            show_recent={recent_enabled} />
+                    } } else { html!{} } }
                 </div>
                 { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }
-                <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
-                    <HistoryStrip
-                        entries={items_vec.clone()}
-                        show_recent={recent_enabled}
-                        previous_id={previous_snapshot.as_ref().map(|e| e.id)}
-                        selected_id={*selected_id}
-                        on_select={{
-                            let selected_id = selected_id.clone();
-                            Callback::from(move |id: u64| selected_id.set(Some(id)))
-                        }}
-                        on_restore_previous={Some(on_restore_previous.clone())}
-                    />
-                </div>
+                { if matches!(*page, PageKind::Export) { html!{
+                    <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
+                        <HistoryStrip
+                            entries={items_vec.clone()}
+                            show_recent={recent_enabled}
+                            previous_id={previous_snapshot.as_ref().map(|e| e.id)}
+                            selected_id={*selected_id}
+                            on_select={{
+                                let selected_id = selected_id.clone();
+                                Callback::from(move |id: u64| selected_id.set(Some(id)))
+                            }}
+                            on_restore_previous={Some(on_restore_previous.clone())}
+                        />
+                    </div>
+                } } else { html!{} } }
                 { { crate::log("SplitLayout: after HistoryStrip block"); html!{} } }
                 /* Removed splitlayout-variant-toggle control per request */
                 { html!{} /* Dev metrics overlay disabled to avoid default gutter artifacts */ }

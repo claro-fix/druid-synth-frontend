@@ -16,6 +16,7 @@ pub struct PfSynthControlsPanelProps {
     pub on_grid_change: Callback<()>,
     pub label_handle: UseStateHandle<Option<String>>,
     pub on_label_commit: Callback<Option<String>>,
+    pub show_canvas_and_render_size: bool,
 }
 
 #[function_component(PfSynthControlsPanel)]
@@ -32,6 +33,7 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
                     height_px={props.height_px_state.clone()}
                     checkerboard={props.checkerboard.clone()}
                     c_value={props.c_state.clone()}
+                    show_canvas_and_render_size={props.show_canvas_and_render_size}
                 />
             </div>
             <div class="mt-2" aria-label="Activations editor">

@@ -20,6 +20,7 @@ pub struct PfSynthParamsPanelProps {
     pub height_px: UseStateHandle<u32>,
     pub checkerboard: UseStateHandle<bool>,
     pub c_value: UseStateHandle<u32>,
+    pub show_canvas_and_render_size: bool,
 }
 
 #[function_component(PfSynthParamsPanel)]
@@ -100,17 +101,23 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
 
     html! {
         <div class="stack-12" data-testid="pf-synth-params-panel" aria-label="PF Synth parameters" role="group">
-            <crate::components::canvas_settings_section::CanvasSettingsSection
-                width_px={props.width_px.clone()}
-                height_px={props.height_px.clone()}
-                checkerboard={props.checkerboard.clone()}
-                render_trigger={props.render_trigger.clone()}
-            />
+            { if props.show_canvas_and_render_size {
+                html! {
+                    <>
+                        <crate::components::canvas_settings_section::CanvasSettingsSection
+                            width_px={props.width_px.clone()}
+                            height_px={props.height_px.clone()}
+                            checkerboard={props.checkerboard.clone()}
+                            render_trigger={props.render_trigger.clone()}
+                        />
 
-            <crate::components::render_scale_section::RenderScaleSection
-                scale_px={props.scale_px.clone()}
-                render_trigger={props.render_trigger.clone()}
-            />
+                        <crate::components::render_scale_section::RenderScaleSection
+                            scale_px={props.scale_px.clone()}
+                            render_trigger={props.render_trigger.clone()}
+                        />
+                    </>
+                }
+            } else { html!{} } }
 
             <section aria-label="Evolution & Yarn" class="column">
                 <h5 class="my-0">{"Evolution & Yarn"}</h5>

@@ -20,9 +20,13 @@ pub fn pip_nav(props: &PipNavProps) -> Html {
         let cb = props.on_change.clone();
         Callback::from(move |_| cb.emit(PageKind::Gallery))
     };
-    let on_easel = {
+    let on_creator = {
         let cb = props.on_change.clone();
-        Callback::from(move |_| cb.emit(PageKind::Easel))
+        Callback::from(move |_| cb.emit(PageKind::Creator))
+    };
+    let on_export = {
+        let cb = props.on_change.clone();
+        Callback::from(move |_| cb.emit(PageKind::Export))
     };
     let on_info = {
         let cb = props.on_change.clone();
@@ -33,8 +37,11 @@ pub fn pip_nav(props: &PipNavProps) -> Html {
             <button data-testid="pip-gallery" class={mk_class(PageKind::Gallery)} role="tab" aria-selected={(props.current==PageKind::Gallery).to_string()} onclick={on_gallery}>
                 {"� Gallery"}
             </button>
-            <button data-testid="pip-easel" class={mk_class(PageKind::Easel)} role="tab" aria-selected={(props.current==PageKind::Easel).to_string()} onclick={on_easel}>
-                {"🎛️ Easel"}
+            <button data-testid="pip-creator" class={mk_class(PageKind::Creator)} role="tab" aria-selected={(props.current==PageKind::Creator).to_string()} onclick={on_creator}>
+                {"🎛️ Creator"}
+            </button>
+            <button data-testid="pip-export" class={mk_class(PageKind::Export)} role="tab" aria-selected={(props.current==PageKind::Export).to_string()} onclick={on_export}>
+                {"🖼️ Export"}
             </button>
             <button data-testid="pip-info" class={mk_class(PageKind::Info)} role="tab" aria-selected={(props.current==PageKind::Info).to_string()} onclick={on_info}>
                 {"❓ Info"}
