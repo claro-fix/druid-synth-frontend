@@ -24,8 +24,10 @@ pub fn config_panel(props: &ConfigPanelProps) -> Html {
     let height_px = *props.height_px_state;
     let preview = compose_filename(label_opt.as_deref(), width_px, height_px);
     html! {
-        <div class="pfse-panel stack-12" data-testid="panel-config" aria-label="Config Panel" role="region">
-            <h3 class="h6 m-0">{"Config"}</h3>
+        <div class="rail-card rail-card--stack" data-testid="panel-config" aria-label="Config Panel" role="region">
+            <div class="rail-header">
+                <div class="rail-title">{"Config"}</div>
+            </div>
             <div class="mb-2" data-testid="policy-mode-select">
                 <crate::components::render_policy_control::RenderPolicyControl />
             </div>

@@ -605,8 +605,10 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
 #[function_component(LayerInspectorPanel)]
 pub fn layer_inspector_panel() -> Html {
     html! {
-        <div class="pfse-panel stack-12" role="region" aria-label="Layer Inspector" data-testid="panel-layer-inspector">
-            <h3 class="h6 m-0">{"Layer Inspector"}</h3>
+        <div class="rail-card rail-card--stack" role="region" aria-label="Layer Inspector" data-testid="panel-layer-inspector">
+            <div class="rail-header">
+                <div class="rail-title">{"Layer Inspector"}</div>
+            </div>
             <LayerInspector embedded={false} />
         </div>
     }

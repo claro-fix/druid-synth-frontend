@@ -433,23 +433,21 @@ pub fn split_layout() -> Html {
     let left_content = match *page {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
-                <div class="pfse-panel" role="region" aria-label="Presets">
-                    <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
-                </div>
-                <div class="pfse-panel" role="region" aria-label="Settings">
-                    <crate::components::settings_panel::SettingsPanel />
-                </div>
+                <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
+                <crate::components::settings_panel::SettingsPanel />
             </div>
         },
         PageKind::Creator => {
             crate::log("SplitLayout: building Creator left_content (authoring stack)");
             html! {
                 <div data-testid="panel-creator" class="stack-col">
-                    <div class="pfse-panel" role="region" aria-label="Layers">
+                    <div class="rail-card rail-card--stack" role="region" aria-label="Layers">
                         <crate::components::layer_list::LayerList />
                     </div>
-                    <div class="pfse-panel stack-16" role="region" aria-label="Active layer" data-testid="panel-active-layer">
-                        <h3 class="h6 m-0">{"Active Layer"}</h3>
+                    <div class="rail-card rail-card--stack" role="region" aria-label="Active layer" data-testid="panel-active-layer">
+                        <div class="rail-header">
+                            <div class="rail-title">{"Active Layer"}</div>
+                        </div>
                         <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                             preset={preset.clone()}
                             render_trigger={render_trigger.clone()}
@@ -525,7 +523,7 @@ pub fn split_layout() -> Html {
         PageKind::Info => {
             crate::log("SplitLayout: building Info left_content");
             html! {
-                <div class="pfse-panel stack-16" data-testid="panel-info" role="region" aria-label="Information Panel">
+                <div class="rail-card rail-card--stack" data-testid="panel-info" role="region" aria-label="Information Panel">
                     <section>
                         <h3>{"Keyboard Shortcuts"}</h3>
                         <ul class="lh-relaxed">

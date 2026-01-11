@@ -64,8 +64,10 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
         }
     } else {
         html! {
-            <div class="pfse-panel stack-12" data-testid="panel-pf-synth-controls" aria-label="PF Synth Controls Panel" role="region">
-                <h3 class="h6 m-0">{"PF Synth Controls"}</h3>
+            <div class="rail-card rail-card--stack" data-testid="panel-pf-synth-controls" aria-label="PF Synth Controls Panel" role="region">
+                <div class="rail-header">
+                    <div class="rail-title">{"PF Synth Controls"}</div>
+                </div>
                 { content }
             </div>
         }

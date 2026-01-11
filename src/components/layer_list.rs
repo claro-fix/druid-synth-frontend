@@ -22,7 +22,7 @@ pub fn layer_list() -> Html {
     });
 
     let Some(store) = store else {
-        return html! { <div class="pfse-panel">{"Layers unavailable (store missing)"}</div> };
+        return html! { <div class="rail-card rail-card--stack">{"Layers unavailable (store missing)"}</div> };
     };
 
     let on_add = {

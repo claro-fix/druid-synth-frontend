@@ -1,6 +1,5 @@
 pub mod activation_batch_actions;
 pub mod activation_card;
-pub mod activation_filters_panel;
 pub mod activation_grid_viewport;
 pub mod activation_mode_toggle;
 pub mod activation_pager;
@@ -38,7 +37,6 @@ pub mod settings_panel;
 pub mod size_selector;
 pub mod split_layout;
 pub mod status_announcer;
-pub mod test_cues_panel;
 pub mod theta_window_section;
 pub mod thumbnail;
 pub mod thumbnail_size_slider;
