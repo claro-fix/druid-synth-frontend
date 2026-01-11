@@ -22,10 +22,11 @@ pub fn split_layout() -> Html {
     crate::log("SplitLayout: render start");
     // Layout sizing state: left pane width in pixels (not persisted)
     // Task 48: authoritative clamp constants (shared also in ui_constants.rs)
-    const MIN_LEFT_PX: f64 = crate::ui_constants::MIN_LEFT_PX; // 304px (A4/A5 spec band)
+    const MIN_LEFT_PX: f64 = crate::ui_constants::MIN_LEFT_PX; // 360px min width (bottom dock spec)
     const MAX_LEFT_FRACTION: f64 = crate::ui_constants::MAX_LEFT_FRACTION; // 0.5 (50%)
     const GUTTER_W: f64 = 8.0;
     let left_px = use_state(|| 420.0_f64);
+    let dock_open = use_state(|| true);
     let container_ref = use_node_ref();
     // Default to Easel so users immediately see parameter controls and render panel
     let page = use_state(|| PageKind::Easel);
@@ -467,6 +468,7 @@ pub fn split_layout() -> Html {
                     <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                     preset={preset.clone()}
                     render_trigger={render_trigger.clone()}
+                    scale_px_state={scale_px_state.clone()}
                     width_px_state={width_px_state.clone()}
                     height_px_state={height_px_state.clone()}
                     checkerboard={checkerboard.clone()}
@@ -1003,6 +1005,19 @@ pub fn split_layout() -> Html {
         })
     };
 
+    let on_toggle_dock = {
+        let dock_open = dock_open.clone();
+        Callback::from(move |_| dock_open.set(!*dock_open))
+    };
+    let on_show_dock = {
+        let dock_open = dock_open.clone();
+        Callback::from(move |_| dock_open.set(true))
+    };
+    let on_hide_dock = {
+        let dock_open = dock_open.clone();
+        Callback::from(move |_| dock_open.set(false))
+    };
+
     // Drag-to-resize: install temporary listeners on window during drag
     let dragging = use_mut_ref(|| false);
     let on_gutter_mousedown = {
@@ -1068,6 +1083,10 @@ pub fn split_layout() -> Html {
         })
     };
 
+    // Derived layout widths for docked/hidden state
+    let left_width = if *dock_open { *left_px as f64 } else { 0.0_f64 };
+    let gutter_width = if *dock_open { GUTTER_W } else { 0.0 };
+
     html! {
         <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
             // Region anchors for Alt+1..4 focus jumps
@@ -1078,12 +1097,17 @@ pub fn split_layout() -> Html {
             <div
                 class="splitlayout-body"
                 ref={container_ref.clone()}
-                data-layout-cols={format!("{:.0}px,{},1fr", *left_px as f64, GUTTER_W)}
-                style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", *left_px as f64, GUTTER_W)}
+                data-layout-cols={format!("{:.0}px,{},1fr", left_width, gutter_width)}
+                style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", left_width, gutter_width)}
             >
-                <div class="splitlayout-left" data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
+                <div class={classes!("splitlayout-left", if *dock_open { "dock-open" } else { "dock-closed" })} data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
                         <PipNav current={*page} on_change={on_sel} />
+                        <button class="splitlayout-hide-btn" aria-label="Hide sidebar" onclick={on_hide_dock.clone()}>{"Hide"}</button>
+                    </div>
+                    <div class="splitlayout-dock-handle">
+                        <span class="text-label">{"Sidebar"}</span>
+                        <button class="splitlayout-dock-toggle" aria-expanded={dock_open.to_string()} aria-label={if *dock_open { "Hide sidebar" } else { "Show sidebar" }} onclick={on_toggle_dock.clone()}>{ if *dock_open { "Hide" } else { "Show" } }</button>
                     </div>
                     <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Easel => "Easel Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
                 </div>
@@ -1106,6 +1130,11 @@ pub fn split_layout() -> Html {
                     onkeydown={on_gutter_keydown}
                     data-testid="splitlayout-gutter"
                 />
+                { if !*dock_open {
+                    html! {
+                        <button class="splitlayout-show-tab" aria-label="Show sidebar" data-testid="splitlayout-show-tab" onclick={on_show_dock.clone()}>{"Show"}</button>
+                    }
+                } else { html!{} } }
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
                 { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">

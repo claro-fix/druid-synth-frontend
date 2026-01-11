@@ -4,7 +4,7 @@ Status: Draft
 Related: `docs/ui_canvas_render_spec.md`
 
 ## Overview
-Moving from a single-preset model to a multi-layer composite canvas requires a new source of truth (`CanvasDocument`) and a standardized file I/O contract. This document defines the JSON schema, versioning strategy, and the mechanics of importing/exporting canvas state without a database.
+Moving from a single-preset model to a multi-layer composite canvas requires a new source of truth (`CanvasDocument`) and a standardized file I/O contract. The UI now builds its own higher-level models (layers, traces, FX chain with a single Replicator at the head) and then compiles them into the shared `CanvasDocument`/`south_north` types before sending to backend render. This document defines the JSON schema, versioning strategy, and the mechanics of importing/exporting canvas state without a database.
 
 ## 1. Core Data Structures
 These structs will live in `pf-synth-shared` (or a new module mirrored in frontend/backend) to ensure type parity.
@@ -57,6 +57,10 @@ pub struct CanvasEntry {
     
     /// Spatial transform (output size, offset, rotation)
     pub placement: PlacementSpec,
+
+    /// Effects chain output (final traces list for this layer after FX); derived from UI-only FX config
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fx_result: Option<Vec<Trace>>, // Optional: persisted only if we choose to store expanded traces
     
     /// Visibility toggle (UI only, not necessarily render)
     #[serde(default = "default_true")]
@@ -65,6 +69,10 @@ pub struct CanvasEntry {
 
 fn default_true() -> bool { true }
 ```
+
+Notes:
+- Each layer owns one FX chain with exactly one Replicator at the head; the chain outputs the trace list rendered for that layer. If the chain is identity (Replicator K=1, ghost off, no other FX), the incoming traces render literally.
+- UI-only authoring models (traces, FX settings) compile into this data model before render/export; they are not stored here unless explicitly chosen (e.g., `fx_result`).
 
 ### Style & Placement
 To maintain a single source of truth and avoid drift, the frontend will consume data structures directly from `south_north` where possible, rather than mirroring them. This requires ensuring the necessary `south_north` types derive `Serialize`, `Deserialize`, `Clone`, and `Debug`.

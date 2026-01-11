@@ -4,7 +4,7 @@ Status: Draft
 Related: `docs/ui_canvas_render_spec.md`
 
 ## Overview
-To achieve "Desmos-like" responsiveness, we must move the render loop to the client (WASM). However, complete client-side rendering is risky for heavy parameters (`c > 1`, high sample counts). We implement a **Hybrid Pipeline**: fast WASM previews for interaction, asynchronous backend renders for final quality.
+To achieve "Desmos-like" responsiveness, we must move the render loop to the client (WASM). However, complete client-side rendering is risky for heavy parameters (`c > 1`, high sample counts). We implement a **Hybrid Pipeline**: fast WASM previews for interaction, asynchronous backend renders for final quality. The UI builds its own authoring models (layers, traces, single-Replicator FX chain) and compiles them into the shared `CanvasDocument` payload before the orchestrator routes to WASM or backend.
 
 ## 1. The `south_north` Dependency Strategy
 
@@ -98,6 +98,7 @@ No further complexity scoring is needed for the initial implementation. This bin
     - Light: WASM-only, full resolution.
     - Heavy: WASM preview (downsampled) followed by backend full render; preview swaps to full when ready.
 - A download/export button may exist, but there is no "Render" or "Mode" control.
+- Layer payloads already reflect FX-chain output: the single Replicator plus downstream effects are applied per replica (effect[k][j]) to produce the trace list that the orchestrator renders. If the chain is identity, traces render literally.
 
 ### New State Machine (Expanded)
 

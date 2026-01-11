@@ -30,9 +30,10 @@ This document defines how users interact with the new multi-layer canvas system.
   - **When nothing selected:**
     - `GlobalSettingsSection`: Canvas size, background color, global palette.
   - **When layer selected:**
-    - `ArgsSection`: Wraps existing PF Synth sliders (Eα, Eβ, Yα, Yβ, V grid, Angular Intensity).
+    - `ArgsSection`: PF Synth sliders (Eα, Eβ, Yα, Yβ, V grid, Angular Intensity, stroke type/width).
     - `PlacementSection`: X/Y/Size/Rotation inputs + quick-action buttons ("Center", "Fit").
-    - `StyleSection`: Stroke (color picker + width slider), Fill (color picker + toggle), Blend (dropdown).
+    - `StyleSection`: Stroke (linked to Args stroke), Fill, Blend.
+    - `FXChainSection`: Per-layer FX rail (replaces thumbstrip when sidebar open). Always starts with a single Replicator (not removable), followed by optional FX boxes. Effects apply per replica in order (effect[k][j]). When sidebar is closed, the rail collapses and thumbstrips show (desktop); on mobile, the rail stays in the bottom dock.
 
 **Note on Z-ordering:** Layer stacking order is controlled via drag-and-drop in the `LayerListPanel`, not as a numeric property. Array position in `CanvasDocument.entries` determines render order (index 0 = back, index N = top).
 

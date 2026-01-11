@@ -38,7 +38,7 @@ Purpose: define the concrete UI and data gaps to let the editor recreate south_n
 - Validation: clamp C ≥ 0, alpha in [0,1], spreads > 0; deterministic seeds; no randomization.
 
 ## UI surface
-- Layer list (left): add, duplicate, delete, reorder (drag), visibility toggle, rename. Echo helper: create N duplicates with offset delta, scale decay, alpha decay.
+- Layer list (left): add, duplicate, delete, reorder (drag), visibility toggle, rename. Echo helper (legacy): prefer the FX chain (Replicator + FX rail) for echoes; if shown, it should feed FX params (Replicator K, offset/scale/alpha mods) instead of duplicating layers.
 - Canvas viewport (center): pan/zoom, transparent checkerboard toggle, preview badge when downsampled/previewed.
 - Inspector (right): tabs/sections per selected layer:
 	- Args: activations editor, evol/yarn inputs (new unbounded range UI), r_scale_px, r_bias_px, c.
@@ -56,12 +56,13 @@ Purpose: define the concrete UI and data gaps to let the editor recreate south_n
 - Theta custom: require start < end; radians entry; show SD helper text; sampling: Auto or segment count (pow2 menu + custom positive int).
 - Placement: offsets/rotation in f64; scale > 0; anchor dropdown (Center, TL, TR, BL, BR); quick buttons center/reset/fit.
 - Canvas size: min 64px, max reasonable (e.g., 8000) with inline warning; square default 1400.
-- Echo helper: count 1–12; offset delta (x/y, px), scale decay 0..1, alpha decay 0..1; creates discrete duplicated layers.
+- Echo helper: superseded by the FX chain in Create mode (single Replicator + FX rail). If retained as a shortcut, it should set Replicator K and add FX (e.g., Cartesian Plane) rather than cloning layers.
 - Errors: inline plus toast; no partial apply on failed import.
 
 ## Orchestration
 - Debounced preview (250 ms) via WASM; full render on demand; latest-wins by monotonic req_id; drop stale responses; revoke old blob URLs.
 - Badge when preview is scaled/downsampled vs target render size.
+- Authoring vs render payload: UI builds traces + FX chain (single Replicator, effect[k][j]) and compiles to `CanvasDocument`/`south_north` types before orchestrator render and backend calls.
 
 ## Import/Export
 - PNG download preserves transparency.
@@ -128,9 +129,9 @@ Stage 4 — Canvas settings & export cluster
 - Canvas settings UI: new `src/components/canvas_settings_section.rs` with presets + custom w/h + checkerboard toggle.
 - Export cluster: ensure JSON export uses CanvasDocument; PNG uses latest blob URL from orchestrator.
 
-Stage 5 — Echo helper
-- Duplicate-with-decay helper: count, offset delta, scale decay, alpha decay; generates discrete layers.
-- Tests: unit test layer generation parameters; UI smoke: creating N layers with correct offsets/alphas.
+Stage 5 — Echo helper (optional, if kept)
+- If kept, acts as a preset writer into the FX chain (sets Replicator K and inserts FX like Cartesian Plane/alpha decay) instead of generating duplicate layers.
+- Tests: verify FX params written correctly; UI smoke: creating N echoes via FX chain values.
 
 **Code touch map**
 - New helper component `src/components/echo_helper.rs` invoked from layer list toolbar. Pure function to clone a `CanvasEntry` N times with offset delta, scale decay, alpha decay; returns Vec<CanvasEntry> for insertion.
