@@ -488,12 +488,7 @@ pub fn layer_inspector() -> Html {
         })
     };
 
-    let tab_buttons = [
-        (InspectorTab::Args, "Args"),
-        (InspectorTab::Theta, "Theta"),
-        (InspectorTab::Style, "Style"),
-        (InspectorTab::Placement, "Placement"),
-    ];
+    let tab_buttons = [(InspectorTab::Args, "Args"), (InspectorTab::Theta, "Theta"), (InspectorTab::Style, "Style"), (InspectorTab::Placement, "Placement")];
 
     html! {
         <div class="stack-8" data-testid="layer-inspector">

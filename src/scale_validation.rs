@@ -15,9 +15,13 @@ pub enum ScaleValidationError {
 
 pub fn validate_scale(input: &str, min: u32, max: u32) -> Result<u32, ScaleValidationError> {
     let trimmed = input.trim();
-    if trimmed.is_empty() { return Err(ScaleValidationError::Empty); }
+    if trimmed.is_empty() {
+        return Err(ScaleValidationError::Empty);
+    }
     let raw = trimmed.parse::<u32>().map_err(|_| ScaleValidationError::NonNumeric)?;
-    if raw < min || raw > max { return Err(ScaleValidationError::OutOfRange(min, max)); }
+    if raw < min || raw > max {
+        return Err(ScaleValidationError::OutOfRange(min, max));
+    }
     Ok(raw)
 }
 

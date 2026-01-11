@@ -200,14 +200,21 @@ pub fn toast_host(props: &ToastHostProps) -> Html {
         use_effect_with((), move |_| {
             let window = web_sys::window().unwrap();
             let closure = wasm_bindgen::closure::Closure::wrap(Box::new(move |e: web_sys::KeyboardEvent| {
-                if e.key() != "Escape" { return; }
+                if e.key() != "Escape" {
+                    return;
+                }
                 // Ignore if focused element is input/select/textarea or contentEditable
                 if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                     if let Some(active) = doc.active_element() {
                         let tag = active.tag_name().to_uppercase();
                         let is_form = tag == "INPUT" || tag == "SELECT" || tag == "TEXTAREA";
-                        let editable = js_sys::Reflect::get(&active, &wasm_bindgen::JsValue::from_str("isContentEditable")).ok().and_then(|v| v.as_bool()).unwrap_or(false);
-                        if is_form || editable { return; }
+                        let editable = js_sys::Reflect::get(&active, &wasm_bindgen::JsValue::from_str("isContentEditable"))
+                            .ok()
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        if is_form || editable {
+                            return;
+                        }
                     }
                 }
                 let list = (*toasts).clone();

@@ -6,8 +6,10 @@ pub struct RenderControlsProps {
     pub last_object_url: Option<String>,
     pub trigger: Callback<crate::render_orchestrator::RenderTrigger>,
     pub args_log: Vec<crate::RenderArgs>,
-    /// Current selected render size in pixels (mirrors Scale control)
-    pub size_px: u32,
+    /// Current canvas width in pixels
+    pub width_px: u32,
+    /// Current canvas height in pixels
+    pub height_px: u32,
 }
 
 /// Human-friendly label for policy
@@ -21,9 +23,10 @@ fn policy_label(p: &crate::persistence::RenderTriggerPolicy) -> &'static str {
     }
 }
 
-/// Format compact EXIF-like status "<size_px> px • <policy> • <debounce_ms> ms"
-pub fn format_status_line(size_px: u32, policy: &crate::persistence::RenderTriggerPolicy, debounce_ms: u32) -> String {
-    format!("{} px • {} • {} ms", size_px, policy_label(policy), debounce_ms)
+/// Format compact EXIF-like status "<width>x<height> px (render <min>) • <policy> • <debounce_ms> ms"
+pub fn format_status_line(width_px: u32, height_px: u32, policy: &crate::persistence::RenderTriggerPolicy, debounce_ms: u32) -> String {
+    let render_px = width_px.min(height_px);
+    format!("{}×{} px (render {}) • {} • {} ms", width_px, height_px, render_px, policy_label(policy), debounce_ms)
 }
 
 #[function_component(RenderControls)]
@@ -61,7 +64,7 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     // Deterministic status line with size/policy/debounce formatting
     let policy = crate::persistence::get_render_trigger_policy();
     let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
-    let formatted = format_status_line(props.size_px, &policy, debounce_ms);
+    let formatted = format_status_line(props.width_px, props.height_px, &policy, debounce_ms);
     let status_text = if props.last_object_url.is_some() {
         html! { <span class="hint" role="note" aria-live="off">{format!("Ready — {}", formatted)}</span> }
     } else {
@@ -112,8 +115,8 @@ mod tests {
     #[test]
     fn status_line_formatting() {
         use crate::persistence::RenderTriggerPolicy as P;
-        assert_eq!(format_status_line(1400, &P::AutoDebounced, 300), "1400 px • Debounced • 300 ms");
-        assert_eq!(format_status_line(512, &P::Manual, 500), "512 px • Manual • 500 ms");
-        assert_eq!(format_status_line(1024, &P::AutoImmediate, 150), "1024 px • Immediate • 150 ms");
+        assert_eq!(format_status_line(1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+        assert_eq!(format_status_line(1920, 1080, &P::Manual, 500), "1920×1080 px (render 1080) • Manual • 500 ms");
+        assert_eq!(format_status_line(1024, 1024, &P::AutoImmediate, 150), "1024×1024 px (render 1024) • Immediate • 150 ms");
     }
 }

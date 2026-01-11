@@ -8,7 +8,7 @@ pub struct RenderScaleSectionProps {
 
 const MIN_SCALE: u32 = 12;
 const MAX_SCALE: u32 = 5600;
-const PRESETS: &[u32] = &[128,256,512,768,1024,1400,1920,2560,3840,4096,5120,5600];
+const PRESETS: &[u32] = &[128, 256, 512, 768, 1024, 1400, 1920, 2560, 3840, 4096, 5120, 5600];
 
 #[function_component(RenderScaleSection)]
 pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
@@ -21,7 +21,9 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         let debounce = debounce.clone();
         let rt = props.render_trigger.clone();
         Callback::from(move |_| {
-            if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
@@ -37,7 +39,9 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         let input_ref = input_ref.clone();
         let raw_input = raw_input.clone();
         Callback::from(move |_e: InputEvent| {
-            if let Some(el) = input_ref.cast::<web_sys::HtmlInputElement>() { raw_input.set(el.value()); }
+            if let Some(el) = input_ref.cast::<web_sys::HtmlInputElement>() {
+                raw_input.set(el.value());
+            }
         })
     };
     let on_preset = {
@@ -56,7 +60,10 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                 } else if let Ok(px) = value.parse::<u32>() {
                     custom_mode.set(false);
                     error_msg.set(None);
-                    if *scale_px != px { scale_px.set(px); schedule_render.emit(()); }
+                    if *scale_px != px {
+                        scale_px.set(px);
+                        schedule_render.emit(());
+                    }
                     raw_input.set(px.to_string());
                 }
             }
@@ -70,7 +77,9 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         let error_msg = error_msg.clone();
         let custom_mode = custom_mode.clone();
         Callback::from(move |_e: FocusEvent| {
-            if !*custom_mode { return; }
+            if !*custom_mode {
+                return;
+            }
             let txt = (*raw_input).trim().to_string();
             if txt.is_empty() {
                 error_msg.set(Some("Enter a size".into()));
@@ -80,7 +89,10 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
             match crate::scale_validation::validate_scale(&txt, MIN_SCALE, MAX_SCALE) {
                 Ok(v) => {
                     error_msg.set(None);
-                    if v != *scale_px { scale_px.set(v); schedule_render.emit(()); }
+                    if v != *scale_px {
+                        scale_px.set(v);
+                        schedule_render.emit(());
+                    }
                     raw_input.set(v.to_string());
                 }
                 Err(err) => {
@@ -91,7 +103,13 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                     };
                     error_msg.set(Some(msg));
                     if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest { message: "Invalid size".into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(1400) });
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: "Invalid size".into(),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: Some(1400),
+                        });
                     }
                     raw_input.set(scale_px.to_string());
                 }

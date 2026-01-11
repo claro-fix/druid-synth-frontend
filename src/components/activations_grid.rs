@@ -811,7 +811,7 @@ pub fn activations_grid(props: &Props) -> Html {
             <crate::components::activation_grid_viewport::ActivationGridViewport aria_rowcount={visible_indices.len().to_string()} style={grid_css}>
                 {cells_fragment}
             </crate::components::activation_grid_viewport::ActivationGridViewport>
-            
+
         </div>
     };
     crate::log("ActivationsGrid: render complete");

@@ -60,12 +60,7 @@ pub fn params_from_document(doc: &CanvasDocument) -> Option<Params> {
 
 /// Filter entries by visibility metadata, preserving canvas size and version.
 pub fn filter_visible_entries(doc: &CanvasDocument, metas: &[LayerMeta]) -> CanvasDocument {
-    let entries: Vec<_> = doc
-        .entries
-        .iter()
-        .zip(metas.iter())
-        .filter_map(|(e, m)| if m.visible { Some(e.clone()) } else { None })
-        .collect();
+    let entries: Vec<_> = doc.entries.iter().zip(metas.iter()).filter_map(|(e, m)| if m.visible { Some(e.clone()) } else { None }).collect();
     if entries.is_empty() {
         return doc.clone();
     }

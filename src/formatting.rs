@@ -17,15 +17,23 @@ pub const DISPLAY_PRECISION_MAX: usize = 4;
 /// Format a f32 with up to DISPLAY_PRECISION_MAX decimals, trimming trailing zeros and any
 /// trailing decimal point. Keeps sign except normalizes -0 to 0. Returns "NaN" for NaN.
 pub fn format_compact_f32(v: f32) -> String {
-    if v.is_nan() { return "NaN".to_string(); }
-    if v.is_infinite() { return if v.is_sign_positive() { "inf".into() } else { "-inf".into() }; }
+    if v.is_nan() {
+        return "NaN".to_string();
+    }
+    if v.is_infinite() {
+        return if v.is_sign_positive() { "inf".into() } else { "-inf".into() };
+    }
     // Round using standard formatting first.
     let s = format!("{:.1$}", v, DISPLAY_PRECISION_MAX);
     // Trim trailing zeros.
     let trimmed = s.trim_end_matches('0');
-    let trimmed = if trimmed.ends_with('.') { &trimmed[..trimmed.len()-1] } else { trimmed };
+    let trimmed = if trimmed.ends_with('.') { &trimmed[..trimmed.len() - 1] } else { trimmed };
     // Normalize -0 case.
-    if trimmed == "-0" { "0".into() } else { trimmed.to_string() }
+    if trimmed == "-0" {
+        "0".into()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 #[cfg(test)]

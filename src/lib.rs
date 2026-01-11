@@ -18,14 +18,14 @@ pub mod history_helpers;
 mod history_items;
 pub mod history_ring;
 mod history_service;
+pub mod model;
 mod pages;
 pub mod params_validation;
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
-pub mod ui_constants;
 pub mod scale_validation; // Task 63: render size validation helpers
-pub mod model;
+pub mod ui_constants;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
@@ -41,6 +41,9 @@ pub struct RenderArgs {
 }
 pub mod activation_layout;
 mod app_provider;
+pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
+pub mod granularity; // Task 61: slider granularity & snapping helpers
+pub mod layer_validation;
 mod settings;
 mod shortcuts;
 #[path = "snapshots/mod.rs"]
@@ -48,11 +51,8 @@ mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
 pub mod validation; // Task 60: theta domain validation helpers
-pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
-pub mod granularity; // Task 61: slider granularity & snapping helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
-pub mod layer_validation;
 
 pub use crate::history_helpers::history_filter_visible;
 

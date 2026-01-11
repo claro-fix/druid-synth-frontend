@@ -84,7 +84,11 @@ pub fn split_layout() -> Html {
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 1.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 1.0_f64);
-    let scale_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
+    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
+    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
+    let scale_px_state = use_state(|| (*width_px_state).min(*height_px_state));
+    let checkerboard = use_state(|| false);
+    let canvas_store = crate::components::canvas_store::use_canvas_store();
     // Parameter C state (placeholder scalar until full pairing logic integrated)
     let c_state = use_state(|| 1_u32);
     // Recent render args log (for dev inspection)
@@ -94,7 +98,26 @@ pub fn split_layout() -> Html {
     // Shared label state for panels
     let label_handle = use_state(|| preset.label.clone());
     // Mirror of scale_px_state as floating value for radius calculations
-    let r_scale_px = use_state(|| *scale_px_state as f64);
+    let r_scale_px = use_state(|| (*width_px_state).min(*height_px_state) as f64);
+
+    // Keep CanvasDocument canvas_size and placement output sizes in sync with UI dimensions.
+    {
+        let canvas_store = canvas_store.clone();
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
+        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
+            if let Some(store) = canvas_store.as_ref() {
+                let mut doc = (*store.doc).clone();
+                let min_dim = (*w).min(*h) as f64;
+                doc.canvas_size = (*w, *h);
+                for entry in doc.entries.iter_mut() {
+                    entry.placement.output_size = min_dim;
+                }
+                store.doc.set(doc);
+            }
+            || ()
+        });
+    }
     let on_execute = {
         let render_args_log = render_args_log.clone();
         Callback::from(move |args: crate::RenderArgs| {
@@ -112,33 +135,35 @@ pub fn split_layout() -> Html {
         let r_scale_px = r_scale_px.clone();
         let render_size = render_size.clone();
         let orchestrator_service = orchestrator_service.clone();
-        let deps = *scale_px_state;
-        use_effect_with(deps, move |s: &u32| {
-            let s_f = *s as f64;
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
+        let scale_px_state = scale_px_state.clone();
+        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
+            let min_dim = (*w).min(*h);
+            let s_f = min_dim as f64;
+            if *scale_px_state != min_dim {
+                scale_px_state.set(min_dim);
+            }
             if *r_scale_px != s_f {
                 r_scale_px.set(s_f);
             }
-            let rs = if *s <= 512 {
-                crate::core::RenderSize::Px512
-            } else if *s <= 700 {
-                crate::core::RenderSize::Px700
-            } else if *s <= 1400 {
-                crate::core::RenderSize::Px1400
-            } else if *s <= 2100 {
-                crate::core::RenderSize::Px2100
-            } else if *s <= 2800 {
-                crate::core::RenderSize::Px2800
-            } else {
-                crate::core::RenderSize::Px5600
+            let rs = match min_dim {
+                v if v <= 512 => crate::core::RenderSize::Px512,
+                v if v <= 700 => crate::core::RenderSize::Px700,
+                v if v <= 1400 => crate::core::RenderSize::Px1400,
+                v if v <= 2100 => crate::core::RenderSize::Px2100,
+                v if v <= 2800 => crate::core::RenderSize::Px2800,
+                v if v <= 5600 => crate::core::RenderSize::Px5600,
+                v => crate::core::RenderSize::Custom(v),
             };
             if *render_size != rs {
                 render_size.set(rs);
             }
-            // Propagate to orchestrator service so backend sees the expected values
             if let Some(svc) = orchestrator_service.as_ref() {
                 svc.set_radius_params(0.0, s_f);
                 svc.set_size(rs);
             }
+            crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, min_dim);
             || ()
         });
     }
@@ -195,6 +220,8 @@ pub fn split_layout() -> Html {
         let preset = preset.clone();
         let toast_api = toast_api.clone();
         let svc_for_download = svc_for_download.clone();
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
         Callback::from(move |_evt: web_sys::MouseEvent| {
             let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
                 if let Some(api) = toast_api.as_ref() {
@@ -208,14 +235,14 @@ pub fn split_layout() -> Html {
                 }
                 return;
             };
-            let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+            let render_px = (*width_px_state).min(*height_px_state);
             let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
             let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
             let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, false);
             let dpi_val = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
             let p = (*preset).clone();
-            let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
-            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
+            let hash_hex = crate::export::compute_export_hash_hex(&p, render_px, include_label);
+            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px: render_px, hash_hex };
             let fname = crate::export::resolve_filename(&pattern, &inputs);
             let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val == 0 { None } else { Some(dpi_val) } };
             let (pairs, phys) = crate::export::build_export_metadata(&inputs, &opts);
@@ -254,6 +281,8 @@ pub fn split_layout() -> Html {
         let preset = preset.clone();
         let toast_api = toast_api.clone();
         let svc_for_download = svc_for_download.clone();
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
         Callback::from(move |_unit: ()| {
             let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
                 if let Some(api) = toast_api.as_ref() {
@@ -267,12 +296,12 @@ pub fn split_layout() -> Html {
                 }
                 return;
             };
-            let size_px: u32 = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+            let render_px = (*width_px_state).min(*height_px_state);
             let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
             let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
             let p = (*preset).clone();
-            let hash_hex = crate::export::compute_export_hash_hex(&p, size_px, include_label);
-            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px, hash_hex };
+            let hash_hex = crate::export::compute_export_hash_hex(&p, render_px, include_label);
+            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px: render_px, hash_hex };
             let fname = crate::export::resolve_filename(&pattern, &inputs);
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Ok(el) = doc.create_element("a") {
@@ -283,6 +312,113 @@ pub fn split_layout() -> Html {
                     }
                 }
             }
+        })
+    };
+    let on_download_json: Callback<web_sys::MouseEvent> = {
+        let toast_api = toast_api.clone();
+        let canvas_store = canvas_store.clone();
+        let preset = preset.clone();
+        Callback::from(move |_evt: web_sys::MouseEvent| {
+            let Some(store) = canvas_store.as_ref() else {
+                if let Some(api) = toast_api.as_ref() {
+                    api.add.emit(crate::components::toast::ToastRequest {
+                        message: "Canvas not available".into(),
+                        action_label: None,
+                        on_action: None,
+                        kind: Some(crate::components::toast::ToastKind::Error),
+                        duration_ms: None,
+                    });
+                }
+                return;
+            };
+            let doc_snapshot = (*store.doc).clone();
+            let json = match serde_json::to_string_pretty(&doc_snapshot) {
+                Ok(s) => s,
+                Err(err) => {
+                    if let Some(api) = toast_api.as_ref() {
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: format!("Failed to serialize canvas: {}", err),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: None,
+                        });
+                    }
+                    return;
+                }
+            };
+            let seq = js_sys::Array::of1(&wasm_bindgen::JsValue::from_str(&json));
+            let seq_val: wasm_bindgen::JsValue = seq.into();
+            let mut bag = web_sys::BlobPropertyBag::new();
+            bag.set_type("application/json");
+            let blob = match web_sys::Blob::new_with_str_sequence_and_options(&seq_val, &bag) {
+                Ok(b) => b,
+                Err(err) => {
+                    if let Some(api) = toast_api.as_ref() {
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: format!("Failed to build JSON blob: {:?}", err),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: None,
+                        });
+                    }
+                    return;
+                }
+            };
+            let url = match web_sys::Url::create_object_url_with_blob(&blob) {
+                Ok(u) => u,
+                Err(err) => {
+                    if let Some(api) = toast_api.as_ref() {
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: format!("Failed to create download URL: {:?}", err),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: None,
+                        });
+                    }
+                    return;
+                }
+            };
+            let label = preset.label.clone().unwrap_or_else(|| "untitled".to_string());
+            let fname = {
+                let mut sanitized = String::with_capacity(label.len());
+                let mut prev_dash = false;
+                for ch in label.chars() {
+                    let ok = ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ');
+                    let mapped = if ok { ch } else { '-' };
+                    let is_dash = matches!(mapped, '-' | '_' | ' ');
+                    if is_dash {
+                        if !prev_dash {
+                            sanitized.push('-');
+                        }
+                        prev_dash = true;
+                    } else {
+                        sanitized.push(mapped);
+                        prev_dash = false;
+                    }
+                    if sanitized.len() > 80 {
+                        break;
+                    }
+                }
+                let trimmed = sanitized.trim_matches('-');
+                if trimmed.is_empty() {
+                    "canvas".to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            };
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                if let Ok(el) = doc.create_element("a") {
+                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
+                        a.set_href(&url);
+                        a.set_download(&format!("{}--canvas.json", fname));
+                        let _ = a.click();
+                    }
+                }
+            }
+            let _ = web_sys::Url::revoke_object_url(&url);
         })
     };
     crate::log("SplitLayout: before left_content match");
@@ -321,15 +457,19 @@ pub fn split_layout() -> Html {
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}
-                        size_px={*scale_px_state}
+                        width_px={*width_px_state}
+                        height_px={*height_px_state}
                         can_manual_render={can_manual}
                         on_render_now={on_render_now}
-                        on_download={on_download_btn}
+                        on_download_png={on_download_btn}
+                        on_download_json={on_download_json.clone()}
                     />
                     <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                     preset={preset.clone()}
                     render_trigger={render_trigger.clone()}
-                    scale_px_state={scale_px_state.clone()}
+                    width_px_state={width_px_state.clone()}
+                    height_px_state={height_px_state.clone()}
+                    checkerboard={checkerboard.clone()}
                     c_state={c_state.clone()}
                     grid_resolution={grid_resolution.clone()}
                     activations={activations.clone()}
@@ -370,7 +510,8 @@ pub fn split_layout() -> Html {
                     <section aria-label="Configuration & Naming" class="stack-8">
                         <h3 class="h6 m-0">{"Configuration & Naming"}</h3>
                         <crate::components::config_panel::ConfigPanel
-                            size_px_state={scale_px_state.clone()}
+                            width_px_state={width_px_state.clone()}
+                            height_px_state={height_px_state.clone()}
                             label_handle={label_handle.clone()}
                         />
                         <crate::components::label_editor::LabelEditor

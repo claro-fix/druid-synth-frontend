@@ -38,9 +38,14 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
     // Determine zero state locally: value_display may be formatted; treat "0" or "0.0" or "0.00" etc as zero.
     let is_zero = {
         let v = props.value_display.trim();
-        if v == "0" { true } else {
+        if v == "0" {
+            true
+        } else {
             // Fallback parse, ignore sign; treat extremely small |v| < 1e-12 as zero.
-            match v.parse::<f64>() { Ok(num) => num.abs() < 1e-12, Err(_) => false }
+            match v.parse::<f64>() {
+                Ok(num) => num.abs() < 1e-12,
+                Err(_) => false,
+            }
         }
     };
     html! {

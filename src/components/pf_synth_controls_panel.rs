@@ -4,7 +4,9 @@ use yew::prelude::*;
 pub struct PfSynthControlsPanelProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
-    pub scale_px_state: UseStateHandle<u32>,
+    pub width_px_state: UseStateHandle<u32>,
+    pub height_px_state: UseStateHandle<u32>,
+    pub checkerboard: UseStateHandle<bool>,
     pub c_state: UseStateHandle<u32>,
     pub grid_resolution: UseStateHandle<u32>,
     pub activations: UseStateHandle<Vec<f32>>,
@@ -24,7 +26,9 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
                 <crate::components::pf_synth_params_panel::PfSynthParamsPanel
                     preset={props.preset.clone()}
                     render_trigger={props.render_trigger.clone()}
-                    scale_px={props.scale_px_state.clone()}
+                    width_px={props.width_px_state.clone()}
+                    height_px={props.height_px_state.clone()}
+                    checkerboard={props.checkerboard.clone()}
                     c_value={props.c_state.clone()}
                 />
             </div>

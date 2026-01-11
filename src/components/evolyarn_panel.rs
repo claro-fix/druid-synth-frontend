@@ -81,9 +81,7 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     let show_custom_input = use_state(|| false);
     let breakpoints = {
         let g = granularity_units.clone();
-        use_memo((*g).clone(), move |gval: &GranularityUnits| {
-            compute_breakpoints(gval.to_value())
-        })
+        use_memo((*g).clone(), move |gval: &GranularityUnits| compute_breakpoints(gval.to_value()))
     };
     // Manual override editing states (Option active input value strings)
     let editing_ea = use_state(|| None::<String>);
@@ -96,20 +94,28 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
         let preset = props.preset.clone();
         let toast_api = toast_api.clone();
         Callback::from(move |(which, val_str): (&'static str, String)| {
-            if let Ok(v) = val_str.parse::<f32>() { if (0.0..=1.0).contains(&v) {
-                let mut p = (*preset).clone();
-                match which {
-                    "evolution_alpha" => p.evolution.alpha = v,
-                    "evolution_beta" => p.evolution.beta = v,
-                    "yarn_alpha" => p.yarn.alpha = v,
-                    "yarn_beta" => p.yarn.beta = v,
-                    _ => {}
+            if let Ok(v) = val_str.parse::<f32>() {
+                if (0.0..=1.0).contains(&v) {
+                    let mut p = (*preset).clone();
+                    match which {
+                        "evolution_alpha" => p.evolution.alpha = v,
+                        "evolution_beta" => p.evolution.beta = v,
+                        "yarn_alpha" => p.yarn.alpha = v,
+                        "yarn_beta" => p.yarn.beta = v,
+                        _ => {}
+                    }
+                    preset.set(p);
+                    return;
                 }
-                preset.set(p);
-                return;
-            }}
+            }
             if let Some(api) = toast_api.as_ref() {
-                api.add.emit(crate::components::toast::ToastRequest { message: format!("Invalid value for {} (must be [0,1])", which).into(), action_label: None, on_action: None, kind: Some(crate::components::toast::ToastKind::Error), duration_ms: Some(2500) });
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: format!("Invalid value for {} (must be [0,1])", which).into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Error),
+                    duration_ms: Some(2500),
+                });
             }
         })
     };
@@ -151,7 +157,9 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     let on_custom_n_input = {
         let custom_n_input = custom_n_input.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() { custom_n_input.set(inp.value()); }
+            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                custom_n_input.set(inp.value());
+            }
         })
     };
 
@@ -186,8 +194,14 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
             }
         })
     };
-    let on_ea_end = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("evolution")) };
-    let on_ea_blur = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("evolution")) };
+    let on_ea_end = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("evolution"))
+    };
+    let on_ea_blur = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("evolution"))
+    };
     let on_eb_input = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
@@ -197,8 +211,14 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
             }
         })
     };
-    let on_eb_end = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("evolution")) };
-    let on_eb_blur = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("evolution")) };
+    let on_eb_end = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("evolution"))
+    };
+    let on_eb_blur = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("evolution"))
+    };
     let on_ya_input = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
@@ -208,8 +228,14 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
             }
         })
     };
-    let on_ya_end = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("yarn")) };
-    let on_ya_blur = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("yarn")) };
+    let on_ya_end = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("yarn"))
+    };
+    let on_ya_blur = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("yarn"))
+    };
     let on_yb_input = {
         let set_pair = set_pair.clone();
         Callback::from(move |e: InputEvent| {
@@ -219,8 +245,14 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
             }
         })
     };
-    let on_yb_end = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("yarn")) };
-    let on_yb_blur = { let snap_and_schedule = snap_and_schedule.clone(); Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("yarn")) };
+    let on_yb_end = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::PointerEvent| snap_and_schedule.emit("yarn"))
+    };
+    let on_yb_blur = {
+        let snap_and_schedule = snap_and_schedule.clone();
+        Callback::from(move |_e: web_sys::FocusEvent| snap_and_schedule.emit("yarn"))
+    };
 
     // Manual override interactions (click to edit, Enter commit, Esc cancel)
     // Individual edit starters (avoid moving state handles into a single closure reused multiple times)
@@ -253,12 +285,27 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             if key == "Enter" {
-                if let Some(v) = (*editing_ea).clone() { commit_override.emit(("evolution_alpha", v)); editing_ea.set(None); }
-                if let Some(v) = (*editing_eb).clone() { commit_override.emit(("evolution_beta", v)); editing_eb.set(None); }
-                if let Some(v) = (*editing_ya).clone() { commit_override.emit(("yarn_alpha", v)); editing_ya.set(None); }
-                if let Some(v) = (*editing_yb).clone() { commit_override.emit(("yarn_beta", v)); editing_yb.set(None); }
+                if let Some(v) = (*editing_ea).clone() {
+                    commit_override.emit(("evolution_alpha", v));
+                    editing_ea.set(None);
+                }
+                if let Some(v) = (*editing_eb).clone() {
+                    commit_override.emit(("evolution_beta", v));
+                    editing_eb.set(None);
+                }
+                if let Some(v) = (*editing_ya).clone() {
+                    commit_override.emit(("yarn_alpha", v));
+                    editing_ya.set(None);
+                }
+                if let Some(v) = (*editing_yb).clone() {
+                    commit_override.emit(("yarn_beta", v));
+                    editing_yb.set(None);
+                }
             } else if key == "Escape" {
-                editing_ea.set(None); editing_eb.set(None); editing_ya.set(None); editing_yb.set(None);
+                editing_ea.set(None);
+                editing_eb.set(None);
+                editing_ya.set(None);
+                editing_yb.set(None);
             }
         })
     };
@@ -283,16 +330,24 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     };
     // Helper to determine if a pending override string is valid numeric in [0,1]
     let is_valid_override = |s: &Option<String>| -> bool {
-        if let Some(v) = s { if let Ok(f) = v.parse::<f32>() { return (0.0..=1.0).contains(&f); } }
+        if let Some(v) = s {
+            if let Ok(f) = v.parse::<f32>() {
+                return (0.0..=1.0).contains(&f);
+            }
+        }
         false
     };
     // Ratio display (k/N) for presets (not shown for Custom). We interpret k as nearest snapped index.
     let granularity_value = granularity_units.to_value();
     let show_ratio = matches!(*granularity_units, GranularityUnits::Preset(_));
     let ratio_for = |val: f32| -> String {
-        if !show_ratio { return String::new(); }
+        if !show_ratio {
+            return String::new();
+        }
         let n = granularity_value;
-        if n == 0 { return String::new(); }
+        if n == 0 {
+            return String::new();
+        }
         // Determine nearest index among N divisions (N+1 breakpoints).
         let k = (val * n as f32).round() as usize; // ties up
         format!("{}/{}", k, n)

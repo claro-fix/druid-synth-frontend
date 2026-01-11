@@ -17,15 +17,18 @@ pub struct PfSynthParamsPanelProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
     /// Render trigger callback; invoked in a debounced fashion on C changes.
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
-    /// Render scale in pixels (delegated subpanel controls it; mirrored here for consistency).
-    pub scale_px: UseStateHandle<u32>,
+    /// Canvas width in pixels.
+    pub width_px: UseStateHandle<u32>,
+    /// Canvas height in pixels.
+    pub height_px: UseStateHandle<u32>,
+    /// Checkerboard toggle flag (canvas background styling hint).
+    pub checkerboard: UseStateHandle<bool>,
     /// Angular Intensity state (1..12). Not part of the preset; lifted to parent shell.
     pub c_value: UseStateHandle<u32>,
 }
 
 #[function_component(PfSynthParamsPanel)]
 pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
-    let scale_px = props.scale_px.clone();
     let c_state = props.c_value.clone();
     let toast_api = use_context::<crate::components::toast::ToastApi>();
 
@@ -79,8 +82,13 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
 
     html! {
     <div class="panel column gap-3" role="region" aria-label="Parameters">
-            <div class="row gap-8 items-center" aria-label="Render scale" role="group">
-                <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
+            <div class="row gap-8 items-start" aria-label="Canvas settings" role="group">
+                <crate::components::canvas_settings_section::CanvasSettingsSection
+                    width_px={props.width_px.clone()}
+                    height_px={props.height_px.clone()}
+                    checkerboard={props.checkerboard.clone()}
+                    render_trigger={props.render_trigger.clone()}
+                />
             </div>
             <section aria-label="Evolution & Yarn" class="column">
                 <h5 class="my-0">{"Evolution & Yarn"}</h5>

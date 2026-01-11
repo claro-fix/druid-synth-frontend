@@ -83,17 +83,8 @@ mod tests {
 
     #[test]
     fn round_trip_json_preserves_fields() {
-        let args = PfSynthArgs {
-            v: vec![0.0, 1.5, -2.0],
-            l: None,
-            c: 1,
-            y_alpha: 0.5,
-            y_beta: 1.25,
-            e_alpha: 2.0,
-            e_beta: 0.75,
-            r_bias_px: 10.0,
-            r_scale_px: 640.0,
-        };
+        let args =
+            PfSynthArgs { v: vec![0.0, 1.5, -2.0], l: None, c: 1, y_alpha: 0.5, y_beta: 1.25, e_alpha: 2.0, e_beta: 0.75, r_bias_px: 10.0, r_scale_px: 640.0 };
         let theta = ThetaSpec::path(-SD * 0.5, SD * 0.5, DEFAULT_THETA_SAMPLES);
         let doc = CanvasDocument::single_entry_with_theta(args, 512, theta);
         let json = serde_json::to_string(&doc).expect("serialize");
@@ -105,5 +96,20 @@ mod tests {
         assert_eq!(back.entries[0].args.y_beta, 1.25);
         assert_eq!(back.entries[0].args.e_beta, 0.75);
         assert_eq!(back.entries[0].args.r_scale_px, 640.0);
+    }
+
+    #[test]
+    fn round_trip_preserves_non_square_canvas_size() {
+        let args = PfSynthArgs { v: vec![1.0], l: None, c: 1, y_alpha: 1.0, y_beta: 1.0, e_alpha: 1.0, e_beta: 1.0, r_bias_px: 0.0, r_scale_px: 1080.0 };
+        let theta = ThetaSpec::path(-SD, SD, DEFAULT_THETA_SAMPLES);
+        let mut doc = CanvasDocument::single_entry_with_theta(args, 1080, theta);
+        doc.canvas_size = (1920, 1080);
+        if let Some(entry) = doc.entries.first_mut() {
+            entry.placement.output_size = 1080.0;
+        }
+        let json = serde_json::to_string(&doc).expect("serialize");
+        let back: CanvasDocument = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back.canvas_size, (1920, 1080));
+        assert_eq!(back.entries.first().unwrap().placement.output_size, 1080.0);
     }
 }
