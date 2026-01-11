@@ -354,63 +354,71 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
     };
 
     html! {
-        <div class="panel" data-testid="panel-evolyarn">
-            <h3>{"Evolution & Yarn"}</h3>
-            <div class="row mb-2 align-center" data-testid="granularity-row">
-                <label for="granularity-select" class="mr-1" aria-label="Slider granularity">{"Granularity"}</label>
-                <select id="granularity-select" data-testid="granularity-select" onchange={on_granularity_change} aria-label="Slider granularity">
-                    { for GRANULARITY_PRESETS.iter().map(|n| html!{ <option value={n.to_string()} selected={granularity_units.to_value()==*n}>{format!("{}", n)}</option> }) }
-                    <option value="Custom" selected={*show_custom_input}>{"Custom"}</option>
-                </select>
-                { if *show_custom_input { html!{
-                    <input id="granularity-custom" data-testid="granularity-custom-input" type="number" min="1" value={(*custom_n_input).clone()} oninput={on_custom_n_input} onblur={on_custom_n_blur} placeholder="N" aria-label="Custom granularity divisions" />
-                }} else { html!{} } }
-                <span class="ml-2" aria-label="Breakpoint count">{format!("{} points", breakpoints.len())}</span>
+        <div class="rail-card rail-card--stack" data-testid="panel-evolyarn" role="region" aria-label="Evolution & Yarn">
+            <div class="rail-header">
+                <div class="rail-title">{"Evolution & Yarn"}</div>
             </div>
-            <div class="evolyarn-grid" data-testid="evolyarn-grid">
-                <div class="param-block" data-param="ea">
-                    <div class="param-row">
-                        <label for="slider-e-a" class="param-label">{"Eα"}</label>
-                        { if show_ratio { html!{ <span class="param-ratio" data-testid="evol-alpha-ratio">{ratio_for(p.evolution.alpha)}</span> } } else { html!{} } }
-                        <button type="button" class="param-value" onclick={start_edit_ea} data-testid="evol-alpha-value-display" aria-label="Edit Eα value">
-                            { if let Some(val) = &*editing_ea { let invalid = !is_valid_override(&*editing_ea); html!{<input id="override-ea" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Eα" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.evolution.alpha) } } }
-                        </button>
-                    </div>
-                    <input id="slider-e-a" data-testid="slider-e-a" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
-                        value={format_compact_f32(p.evolution.alpha)} oninput={on_ea_input} onpointerup={on_ea_end.clone()} onblur={on_ea_blur.clone()} />
+
+            <div class="rail-section">
+                <div class="rail-form-grid" data-testid="granularity-row">
+                    <label for="granularity-select" aria-label="Slider granularity">{"Granularity"}</label>
+                    <select id="granularity-select" data-testid="granularity-select" onchange={on_granularity_change} aria-label="Slider granularity">
+                        { for GRANULARITY_PRESETS.iter().map(|n| html!{ <option value={n.to_string()} selected={granularity_units.to_value()==*n}>{format!("{}", n)}</option> }) }
+                        <option value="Custom" selected={*show_custom_input}>{"Custom"}</option>
+                    </select>
+                    { if *show_custom_input { html!{
+                        <input id="granularity-custom" data-testid="granularity-custom-input" type="number" min="1" value={(*custom_n_input).clone()} oninput={on_custom_n_input} onblur={on_custom_n_blur} placeholder="N" aria-label="Custom granularity divisions" />
+                    }} else { html!{} } }
+                    <span aria-label="Breakpoint count">{format!("{} points", breakpoints.len())}</span>
                 </div>
-                <div class="param-block" data-param="eb">
-                    <div class="param-row">
-                        <label for="slider-e-b" class="param-label">{"Eβ"}</label>
-                        { if show_ratio { html!{ <span class="param-ratio" data-testid="evol-beta-ratio">{ratio_for(p.evolution.beta)}</span> } } else { html!{} } }
-                        <button type="button" class="param-value" onclick={start_edit_eb} data-testid="evol-beta-value-display" aria-label="Edit Eβ value">
-                            { if let Some(val) = &*editing_eb { let invalid = !is_valid_override(&*editing_eb); html!{<input id="override-eb" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Eβ" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.evolution.beta) } } }
-                        </button>
+            </div>
+
+            <div class="rail-section">
+                <div class="evolyarn-grid" data-testid="evolyarn-grid">
+                    <div class="param-block" data-param="ea">
+                        <div class="param-row">
+                            <label for="slider-e-a" class="param-label">{"Eα"}</label>
+                            { if show_ratio { html!{ <span class="param-ratio" data-testid="evol-alpha-ratio">{ratio_for(p.evolution.alpha)}</span> } } else { html!{} } }
+                            <button type="button" class="param-value" onclick={start_edit_ea} data-testid="evol-alpha-value-display" aria-label="Edit Eα value">
+                                { if let Some(val) = &*editing_ea { let invalid = !is_valid_override(&*editing_ea); html!{<input id="override-ea" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Eα" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.evolution.alpha) } } }
+                            </button>
+                        </div>
+                        <input id="slider-e-a" data-testid="slider-e-a" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
+                            value={format_compact_f32(p.evolution.alpha)} oninput={on_ea_input} onpointerup={on_ea_end.clone()} onblur={on_ea_blur.clone()} />
                     </div>
-                    <input id="slider-e-b" data-testid="slider-e-b" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
-                        value={format_compact_f32(p.evolution.beta)} oninput={on_eb_input} onpointerup={on_eb_end.clone()} onblur={on_eb_blur.clone()} />
-                </div>
-                <div class="param-block" data-param="ya">
-                    <div class="param-row">
-                        <label for="slider-y-a" class="param-label">{"Yα"}</label>
-                        { if show_ratio { html!{ <span class="param-ratio" data-testid="yarn-alpha-ratio">{ratio_for(p.yarn.alpha)}</span> } } else { html!{} } }
-                        <button type="button" class="param-value" onclick={start_edit_ya} data-testid="yarn-alpha-value-display" aria-label="Edit Yα value">
-                            { if let Some(val) = &*editing_ya { let invalid = !is_valid_override(&*editing_ya); html!{<input id="override-ya" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Yα" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.yarn.alpha) } } }
-                        </button>
+                    <div class="param-block" data-param="eb">
+                        <div class="param-row">
+                            <label for="slider-e-b" class="param-label">{"Eβ"}</label>
+                            { if show_ratio { html!{ <span class="param-ratio" data-testid="evol-beta-ratio">{ratio_for(p.evolution.beta)}</span> } } else { html!{} } }
+                            <button type="button" class="param-value" onclick={start_edit_eb} data-testid="evol-beta-value-display" aria-label="Edit Eβ value">
+                                { if let Some(val) = &*editing_eb { let invalid = !is_valid_override(&*editing_eb); html!{<input id="override-eb" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Eβ" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.evolution.beta) } } }
+                            </button>
+                        </div>
+                        <input id="slider-e-b" data-testid="slider-e-b" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
+                            value={format_compact_f32(p.evolution.beta)} oninput={on_eb_input} onpointerup={on_eb_end.clone()} onblur={on_eb_blur.clone()} />
                     </div>
-                    <input id="slider-y-a" data-testid="slider-y-a" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
-                        value={format_compact_f32(p.yarn.alpha)} oninput={on_ya_input} onpointerup={on_ya_end.clone()} onblur={on_ya_blur.clone()} />
-                </div>
-                <div class="param-block" data-param="yb">
-                    <div class="param-row">
-                        <label for="slider-y-b" class="param-label">{"Yβ"}</label>
-                        { if show_ratio { html!{ <span class="param-ratio" data-testid="yarn-beta-ratio">{ratio_for(p.yarn.beta)}</span> } } else { html!{} } }
-                        <button type="button" class="param-value" onclick={start_edit_yb} data-testid="yarn-beta-value-display" aria-label="Edit Yβ value">
-                            { if let Some(val) = &*editing_yb { let invalid = !is_valid_override(&*editing_yb); html!{<input id="override-yb" class="override-input" type="text" value={val.clone()} oninput={on_edit_input} onkeydown={on_edit_key.clone()} aria-label="Edit Yβ" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.yarn.beta) } } }
-                        </button>
+                    <div class="param-block" data-param="ya">
+                        <div class="param-row">
+                            <label for="slider-y-a" class="param-label">{"Yα"}</label>
+                            { if show_ratio { html!{ <span class="param-ratio" data-testid="yarn-alpha-ratio">{ratio_for(p.yarn.alpha)}</span> } } else { html!{} } }
+                            <button type="button" class="param-value" onclick={start_edit_ya} data-testid="yarn-alpha-value-display" aria-label="Edit Yα value">
+                                { if let Some(val) = &*editing_ya { let invalid = !is_valid_override(&*editing_ya); html!{<input id="override-ya" class="override-input" type="text" value={val.clone()} oninput={on_edit_input.clone()} onkeydown={on_edit_key.clone()} aria-label="Edit Yα" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.yarn.alpha) } } }
+                            </button>
+                        </div>
+                        <input id="slider-y-a" data-testid="slider-y-a" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
+                            value={format_compact_f32(p.yarn.alpha)} oninput={on_ya_input} onpointerup={on_ya_end.clone()} onblur={on_ya_blur.clone()} />
                     </div>
-                    <input id="slider-y-b" data-testid="slider-y-b" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
-                        value={format_compact_f32(p.yarn.beta)} oninput={on_yb_input} onpointerup={on_yb_end.clone()} onblur={on_yb_blur.clone()} />
+                    <div class="param-block" data-param="yb">
+                        <div class="param-row">
+                            <label for="slider-y-b" class="param-label">{"Yβ"}</label>
+                            { if show_ratio { html!{ <span class="param-ratio" data-testid="yarn-beta-ratio">{ratio_for(p.yarn.beta)}</span> } } else { html!{} } }
+                            <button type="button" class="param-value" onclick={start_edit_yb} data-testid="yarn-beta-value-display" aria-label="Edit Yβ value">
+                                { if let Some(val) = &*editing_yb { let invalid = !is_valid_override(&*editing_yb); html!{<input id="override-yb" class="override-input" type="text" value={val.clone()} oninput={on_edit_input} onkeydown={on_edit_key.clone()} aria-label="Edit Yβ" aria-invalid={invalid.to_string()} data-invalid={invalid.to_string()} />} } else { html!{ format_compact_f32(p.yarn.beta) } } }
+                            </button>
+                        </div>
+                        <input id="slider-y-b" data-testid="slider-y-b" class="param-slider" type="range" min="0" max="1" step={ if granularity_units.to_value()==10000 { "any".to_string() } else { format!("{}", 1.0f32 / (granularity_units.to_value() as f32)) } }
+                            value={format_compact_f32(p.yarn.beta)} oninput={on_yb_input} onpointerup={on_yb_end.clone()} onblur={on_yb_blur.clone()} />
+                    </div>
                 </div>
             </div>
         </div>

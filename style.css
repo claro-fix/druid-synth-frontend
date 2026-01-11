@@ -83,8 +83,9 @@ body{
 .btn-outline{border-color:var(--pfse-accent-primary); color:var(--pfse-accent-primary)}
 .btn-danger{border-color:var(--pfse-danger); color:var(--pfse-danger)}
 
-.input, select{background:var(--pfse-surface-secondary); color:var(--pfse-text-high); border:1px solid var(--pfse-border-secondary); border-radius:var(--pfse-radius-md); padding:0 var(--pfse-spacing-2); height:var(--pfse-control-height-md)}
-.input:focus, select:focus{outline:var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset:2px}
+.input, select, .select{background:var(--pfse-surface-primary); color:var(--pfse-text-high); border:1px solid var(--pfse-border-secondary); border-radius:var(--pfse-radius-md); padding:6px 10px; min-height:var(--pfse-control-height-md); font-size:14px; line-height:1.4}
+.input:focus, select:focus, .select:focus{outline:none; box-shadow:0 0 0 2px var(--pfse-accent-primary)}
+.input:disabled, select:disabled, .select:disabled{opacity:.55; cursor:not-allowed}
 .label{color:var(--pfse-text-muted); margin-right:var(--pfse-spacing-2)}
 .checkbox{transform:translateY(1px)}
 

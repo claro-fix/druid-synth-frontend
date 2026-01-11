@@ -441,9 +441,7 @@ pub fn split_layout() -> Html {
             crate::log("SplitLayout: building Creator left_content (authoring stack)");
             html! {
                 <div data-testid="panel-creator" class="stack-col">
-                    <div class="rail-card rail-card--stack" role="region" aria-label="Layers">
-                        <crate::components::layer_list::LayerList />
-                    </div>
+                    <crate::components::layer_list::LayerList />
                     <div class="rail-card rail-card--stack" role="region" aria-label="Active layer" data-testid="panel-active-layer">
                         <div class="rail-header">
                             <div class="rail-title">{"Active Layer"}</div>

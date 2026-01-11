@@ -12,6 +12,21 @@ Design spec for the creator sidebar (desktop left; mobile bottom dock). The side
 - Typography: headings 14–15 px semibold; labels 12–13 px medium; body inputs 13–14 px regular; line-height ~1.4.
 - Spacing tokens: section gap 16 px; intra-group gap 12 px; label-to-control gap 6–8 px; chip/button gaps 8–10 px.
 
+Rail UI system (cards/rails)
+----------------------------
+- Purpose: shared card/rail aesthetic for sidebar panes (Gallery/Creator/Export/Info) and their nested panels (Presets, Settings, Layers, Active Layer, Info, Evolyarn, PF Synth Controls, Layer Inspector, Effect Rail container).
+- CSS source: style/components/gallery_rail.css (`.rail-card`, `.rail-header`, `.rail-actions`, `.rail-btn`, `.rail-list`, `.rail-section`, `.rail-chip`, focus-visible rules). Tokens reuse the global spacing, radius, and focus vars.
+- Anatomy per rail card:
+   - Header: `.rail-header` row with title `.rail-title`, optional `.rail-meta`, actions cluster `.rail-actions` (buttons/chips). Wraps on narrow widths; 8–12 px gaps.
+   - Body: grouped into `.rail-section` blocks; first section has no top border; others have 1 px divider and top padding. Use sections for forms, lists, and sub-areas instead of nested cards.
+   - Lists: `.rail-list` + `.rail-list-item` (role=listbox/option) with selected state via `aria-selected=true` (accent border + subtle bg mix); item text `.rail-item-name`, right-aligned pill `.rail-pill` for hashes/meta.
+   - Buttons: `.rail-btn` (ghost) and `.rail-btn--primary` (accent) share sizing, radius, and focus ring; disabled lowers opacity and uses not-allowed cursor.
+   - Chips: `.rail-chip` toggles with `aria-pressed`; uses focus-visible outline; checkbox inside keeps zero margin.
+- Spacing: card padding ~12–16 px (spacing-3), card gap spacing-3; header gap spacing-2; section gap spacing-2; section padding-top spacing-2; list max-height ~320 px with vertical scroll only.
+- Accessibility: every rail card uses `role="region"` + `aria-label`; lists use `role="listbox"` and options `role="option"` with `aria-selected`; icon-only or stateful buttons carry `aria-label`; focus-visible outline is required on chips/buttons/list items.
+- Responsive: cards are full-width of the sidebar column; header/actions wrap; lists scroll vertically with no horizontal overflow. Use a compact grid helper when needed to prevent input overflow (e.g., `.rail-form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap: var(--pfse-spacing-2); }`).
+- Application notes: Presets/Settings already use rails; Creator panes should wrap Layers list, Active Layer (PF Synth + Layer Inspector), and Evolyarn in rail cards with headers and sections; Effect Rail stays inside the Active Layer card but follows the padding/gap tokens. Info/Config panels also use rail cards for textual/config content.
+
 Section order (desktop open state)
 ----------------------------------
 1) Header bar

@@ -5,6 +5,7 @@ use crate::components::color_panel::ColorPanel;
 use crate::components::toast::{ToastApi, ToastKind, ToastRequest};
 use crate::layer_validation::{validate_non_negative, validate_r_scale_px, validate_stroke_width, validate_theta_range};
 use south_north::canvas::{CanvasEntry, RenderMode};
+use crate::render_orchestrator::RenderTrigger;
 use south_north::canvas::CanvasFill;
 use south_north::style::{BlendMode, Color, Stroke};
 
@@ -181,44 +182,52 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
         })
     };
     html! {
-        <div class="stack-8" data-testid="layer-args-section">
-            <div class="grid grid-cols-2 gap-8">
-                <label class="column" aria-label="Yarn alpha">
-                    <span class="caption text-dim">{"Yarn α"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_alpha)} oninput={on_yarn_alpha} class="input" />
-                </label>
-                <label class="column" aria-label="Yarn beta">
-                    <span class="caption text-dim">{"Yarn β"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_beta)} oninput={on_yarn_beta} class="input" />
-                </label>
+        <div class="rail-card rail-card--stack" data-testid="layer-args-section">
+            <div class="rail-header">
+                <div class="rail-title">{"PF Synth Args"}</div>
+                <span class="rail-chip rail-chip--accent">{"PF Synth"}</span>
             </div>
-            <div class="grid grid-cols-2 gap-8">
-                <label class="column" aria-label="Evolution alpha">
-                    <span class="caption text-dim">{"Evolution α"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_alpha)} oninput={on_evol_alpha} class="input" />
-                </label>
-                <label class="column" aria-label="Evolution beta">
-                    <span class="caption text-dim">{"Evolution β"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_beta)} oninput={on_evol_beta} class="input" />
-                </label>
+            <div class="rail-section">
+                <div class="rail-form-grid">
+                    <label class="column" aria-label="Yarn alpha">
+                        <span class="caption text-dim">{"Yarn α"}</span>
+                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_alpha)} oninput={on_yarn_alpha} class="input" />
+                    </label>
+                    <label class="column" aria-label="Yarn beta">
+                        <span class="caption text-dim">{"Yarn β"}</span>
+                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_beta)} oninput={on_yarn_beta} class="input" />
+                    </label>
+                    <label class="column" aria-label="Evolution alpha">
+                        <span class="caption text-dim">{"Evolution α"}</span>
+                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_alpha)} oninput={on_evol_alpha} class="input" />
+                    </label>
+                    <label class="column" aria-label="Evolution beta">
+                        <span class="caption text-dim">{"Evolution β"}</span>
+                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_beta)} oninput={on_evol_beta} class="input" />
+                    </label>
+                    <label class="column" aria-label="Radial scale px">
+                        <span class="caption text-dim">{"Radial scale (px)"}</span>
+                        <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
+                    </label>
+                </div>
             </div>
-            <div class="grid grid-cols-2 gap-8">
-                <label class="column" aria-label="Radial scale px">
-                    <span class="caption text-dim">{"Radial scale (px)"}</span>
-                    <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
-                </label>
+            <div class="rail-section">
+                <div class="rail-form-grid">
+                    <div class="column" aria-label="Stroke enabled">
+                        <span class="caption text-dim">{"Stroke"}</span>
+                        <div class="row gap-4 items-center">
+                            <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke} data-testid="args-toggle-stroke">{ if stroke_enabled { "On" } else { "Off" } }</button>
+                        </div>
+                    </div>
+                    <label class="column" aria-label="Stroke width">
+                        <span class="caption text-dim">{"Stroke width"}</span>
+                        <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
+                    </label>
+                    <div class="rail-span-2">
+                        <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("args-stroke-color-panel".to_string())} />
+                    </div>
+                </div>
             </div>
-            <div class="grid grid-cols-2 gap-8">
-                <label class="column" aria-label="Stroke enabled">
-                    <span class="caption text-dim">{"Stroke"}</span>
-                    <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke} data-testid="args-toggle-stroke">{ if stroke_enabled { "On" } else { "Off" } }</button>
-                </label>
-                <label class="column" aria-label="Stroke width">
-                    <span class="caption text-dim">{"Stroke width"}</span>
-                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
-                </label>
-            </div>
-            <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("args-stroke-color-panel".to_string())} />
         </div>
     }
 }
@@ -234,26 +243,6 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
             if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
                 if let Ok(raw) = inp.value().parse::<f64>() {
                     match validate_theta_range(raw, entry.theta.end) {
-                        Ok((start, end)) => {
-                            let mut updated = entry.clone();
-                            updated.theta.start = start;
-                            updated.theta.end = end;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
-                }
-            }
-        })
-    };
-    let on_end = {
-        let entry = props.entry.clone();
-        let on_change = props.on_change.clone();
-        let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_theta_range(entry.theta.start, raw) {
                         Ok((start, end)) => {
                             let mut updated = entry.clone();
                             updated.theta.start = start;
@@ -297,19 +286,19 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
             }
         })
     };
+    let on_theta_window_change = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |(_mode, minv, maxv): (String, f32, f32)| {
+            let mut updated = entry.clone();
+            updated.theta.start = minv as f64;
+            updated.theta.end = maxv as f64;
+            on_change.emit(updated);
+        })
+    };
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
-            <div class="grid grid-cols-2 gap-8">
-                <label class="column" aria-label="Theta start">
-                    <span class="caption text-dim">{"Theta start"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.theta.start)} oninput={on_start} class="input" />
-                </label>
-                <label class="column" aria-label="Theta end">
-                    <span class="caption text-dim">{"Theta end"}</span>
-                    <input type="number" step="0.01" value={format!("{:.4}", props.entry.theta.end)} oninput={on_end} class="input" />
-                </label>
-            </div>
-            <div class="grid grid-cols-2 gap-8">
+            <div class="rail-form-grid">
                 <label class="column" aria-label="Theta samples">
                     <span class="caption text-dim">{"Samples"}</span>
                     <input type="number" min="1" step="1" value={props.entry.theta.samples.to_string()} oninput={on_samples} class="input" />
@@ -322,6 +311,10 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
                     </select>
                 </label>
             </div>
+            <crate::components::theta_window_section::ThetaWindowSection
+                render_trigger={Callback::from(|_rt: RenderTrigger| {})}
+                on_change={on_theta_window_change}
+            />
         </div>
     }
 }
@@ -434,29 +427,33 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
 
     html! {
         <div class="stack-8" data-testid="layer-style-section">
-            <div class="row gap-8 items-center">
-                <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke.clone()} data-testid="toggle-stroke">{"Stroke"}</button>
+            <div class="rail-form-grid">
+                <label class="column" aria-label="Stroke toggle">
+                    <span class="caption text-dim">{"Stroke"}</span>
+                    <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke.clone()} data-testid="toggle-stroke">{"Stroke"}</button>
+                </label>
+                <label class="column" aria-label="Stroke width">
+                    <span class="caption text-dim">{"Stroke width"}</span>
+                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
+                </label>
+                <label class="column" aria-label="Fill toggle">
+                    <span class="caption text-dim">{"Fill"}</span>
+                    <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
+                </label>
+                <label class="column" aria-label="Blend mode">
+                    <span class="caption text-dim">{"Blend"}</span>
+                    <select class="select" value={match blend_mode { BlendMode::Add => "Add", BlendMode::Multiply => "Multiply", BlendMode::Screen => "Screen", BlendMode::Difference => "Difference", BlendMode::Overlay => "Overlay", _ => "Normal" }} onchange={on_blend_change}>
+                        <option value="Normal">{"Normal"}</option>
+                        <option value="Add">{"Add"}</option>
+                        <option value="Multiply">{"Multiply"}</option>
+                        <option value="Screen">{"Screen"}</option>
+                        <option value="Difference">{"Difference"}</option>
+                        <option value="Overlay">{"Overlay"}</option>
+                    </select>
+                </label>
             </div>
-            <label class="column" aria-label="Stroke width">
-                <span class="caption text-dim">{"Stroke width"}</span>
-                <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
-            </label>
             <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("stroke-color-panel".to_string())} />
-            <div class="row gap-8 items-center">
-                <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
-            </div>
             <ColorPanel label={"Fill color".to_string()} color={fill_color} on_change={on_fill_color} data_testid={Some("fill-color-panel".to_string())} />
-            <label class="column" aria-label="Blend mode">
-                <span class="caption text-dim">{"Blend"}</span>
-                <select class="select" value={match blend_mode { BlendMode::Add => "Add", BlendMode::Multiply => "Multiply", BlendMode::Screen => "Screen", BlendMode::Difference => "Difference", BlendMode::Overlay => "Overlay", _ => "Normal" }} onchange={on_blend_change}>
-                    <option value="Normal">{"Normal"}</option>
-                    <option value="Add">{"Add"}</option>
-                    <option value="Multiply">{"Multiply"}</option>
-                    <option value="Screen">{"Screen"}</option>
-                    <option value="Difference">{"Difference"}</option>
-                    <option value="Overlay">{"Overlay"}</option>
-                </select>
-            </label>
         </div>
     }
 }
@@ -525,11 +522,11 @@ pub fn layer_placement_section(props: &LayerSectionProps) -> Html {
 
     html! {
         <div class="stack-8" data-testid="layer-placement-section">
-            <label class="column" aria-label="Output size">
-                <span class="caption text-dim">{"Output size (px)"}</span>
-                <input type="number" min="1" step="1" value={format!("{:.1}", props.entry.placement.output_size)} oninput={on_size} class="input" />
-            </label>
-            <div class="grid grid-cols-2 gap-8">
+            <div class="rail-form-grid">
+                <label class="column" aria-label="Output size">
+                    <span class="caption text-dim">{"Output size (px)"}</span>
+                    <input type="number" min="1" step="1" value={format!("{:.1}", props.entry.placement.output_size)} oninput={on_size} class="input" />
+                </label>
                 <label class="column" aria-label="Offset X">
                     <span class="caption text-dim">{"Offset X"}</span>
                     <input type="number" step="0.5" value={format!("{:.1}", props.entry.placement.offset_x)} oninput={on_offset_x} class="input" />
@@ -538,11 +535,11 @@ pub fn layer_placement_section(props: &LayerSectionProps) -> Html {
                     <span class="caption text-dim">{"Offset Y"}</span>
                     <input type="number" step="0.5" value={format!("{:.1}", props.entry.placement.offset_y)} oninput={on_offset_y} class="input" />
                 </label>
+                <label class="column" aria-label="Rotation">
+                    <span class="caption text-dim">{"Rotation (deg)"}</span>
+                    <input type="number" step="1" value={format!("{:.1}", props.entry.placement.rotation_deg)} oninput={on_rotation} class="input" />
+                </label>
             </div>
-            <label class="column" aria-label="Rotation">
-                <span class="caption text-dim">{"Rotation (deg)"}</span>
-                <input type="number" step="1" value={format!("{:.1}", props.entry.placement.rotation_deg)} oninput={on_rotation} class="input" />
-            </label>
         </div>
     }
 }
@@ -578,23 +575,20 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
 
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
-            <section class="stack-8" aria-label="PF Synth Args">
-                <h4 class="h6 m-0">{"PF Synth Args"}</h4>
-                <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
-            </section>
-            <section class="stack-8" aria-label="Traces & Slices">
+            <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
+            <section class={classes!("stack-8", "rail-section")} aria-label="Traces & Slices">
                 <h4 class="h6 m-0">{"Traces / Slices"}</h4>
                 <LayerThetaSection entry={entry.clone()} on_change={on_change.clone()} />
             </section>
-            <section class="stack-8" aria-label="Style & Shading">
+            <section class={classes!("stack-8", "rail-section")} aria-label="Style & Shading">
                 <h4 class="h6 m-0">{"Style & Shading"}</h4>
                 <LayerStyleSection entry={entry.clone()} on_change={on_change.clone()} />
             </section>
-            <section class="stack-8" aria-label="Cartesian Xform">
+            <section class={classes!("stack-8", "rail-section")} aria-label="Cartesian Xform">
                 <h4 class="h6 m-0">{"Cartesian Xform"}</h4>
                 <LayerPlacementSection entry={entry.clone()} on_change={on_change.clone()} />
             </section>
-            <section class="stack-8" aria-label="Effect Toolbar">
+            <section class={classes!("stack-8", "rail-section")} aria-label="Effect Toolbar">
                 <h4 class="h6 m-0">{"Effect Toolbar"}</h4>
                 <crate::components::effect_rail::EffectRail />
             </section>

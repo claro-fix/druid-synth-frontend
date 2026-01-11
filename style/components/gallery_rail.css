@@ -145,3 +145,15 @@
   border-top: none;
   padding-top: 0;
 }
+
+/* Compact grid helper to prevent input overflow inside rail sections */
+.rail-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--pfse-spacing-2);
+  align-items: center;
+}
+
+.rail-span-2 {
+  grid-column: span 2;
+}
