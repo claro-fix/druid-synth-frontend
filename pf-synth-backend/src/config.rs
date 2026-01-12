@@ -59,7 +59,7 @@ impl Config {
                     if !scheme_ok || uri.authority().is_none() {
                         bail!("invalid allow_origin entry")
                     }
-                    // Also ensure header value encoding is valid for later echo
+                    // Also ensure header value encoding is valid for CORS headers
                     if HeaderValue::from_str(s).is_err() {
                         bail!("invalid allow_origin entry")
                     }

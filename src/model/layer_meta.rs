@@ -1,45 +1,47 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TraceState {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub effects: usize,
-}
-
-impl TraceState {
-    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
-        Self { id: id.into(), name: name.into(), effects: 0 }
-    }
-}
-
-impl Default for TraceState {
-    fn default() -> Self {
-        Self::new("trace-1", "Trace 1")
-    }
-}
+use crate::model::fx::FxBoxState;
+use crate::model::trace::TraceState;
 
 fn default_traces() -> Vec<TraceState> {
     vec![TraceState::default()]
 }
 
+fn default_fx_chain() -> Vec<FxBoxState> {
+    vec![FxBoxState::replicator_identity()]
+}
+
 /// UI-only metadata for CanvasEntry selection and labeling.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayerMeta {
     pub id: String,
     pub name: String,
     pub visible: bool,
     #[serde(default = "default_traces")]
     pub traces: Vec<TraceState>,
+    #[serde(default = "default_fx_chain")]
+    pub fx_chain: Vec<FxBoxState>,
 }
 
 impl LayerMeta {
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
-        Self { id: id.into(), name: name.into(), visible: true, traces: default_traces() }
+        let mut meta = Self { id: id.into(), name: name.into(), visible: true, traces: default_traces(), fx_chain: default_fx_chain() };
+        meta.ensure_replicator_head();
+        meta
     }
 
     pub fn default_traces() -> Vec<TraceState> {
         default_traces()
+    }
+
+    pub fn ensure_replicator_head(&mut self) {
+        if let Some(FxBoxState::Replicator { .. }) = self.fx_chain.first() {
+            return;
+        }
+        if self.fx_chain.is_empty() {
+            self.fx_chain.push(FxBoxState::replicator_identity());
+        } else {
+            self.fx_chain.insert(0, FxBoxState::replicator_identity());
+        }
     }
 }

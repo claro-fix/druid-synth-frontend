@@ -1,7 +1,8 @@
 use yew::prelude::*;
 
 use crate::components::canvas_store::use_canvas_store;
-use crate::model::layer_meta::TraceState;
+use crate::model::trace::TraceState;
+use crate::model::fx::FxBoxState;
 
 #[function_component(LayerList)]
 pub fn layer_list() -> Html {
@@ -25,13 +26,18 @@ pub fn layer_list() -> Html {
         .map(|(idx, meta)| {
             let is_selected = selected_id.as_ref().map(|id| id == &meta.id).unwrap_or(false);
             let traces = if meta.traces.is_empty() { vec![TraceState::default()] } else { meta.traces.clone() };
+            let fx_chain = if meta.fx_chain.is_empty() { vec![FxBoxState::replicator_identity()] } else { meta.fx_chain.clone() };
             let stats = entries.get(idx).map(|entry| {
                 let trace_sum: f64 = entry.args.v.iter().copied().sum();
-                (trace_sum)
+                trace_sum
             });
             let trace_sum = stats.unwrap_or(0.0);
             let trace_count = traces.len();
-            let effects: usize = traces.iter().map(|t| t.effects).sum();
+            let fx_count = fx_chain.len();
+            let replicator_k = match fx_chain.first() {
+                Some(FxBoxState::Replicator { k, .. }) => *k,
+                _ => 1,
+            };
 
             let select_layer = {
                 let store = store.clone();
@@ -79,7 +85,7 @@ pub fn layer_list() -> Html {
                     <div class="layer-row layer-row--subtitle">
                         <div class="layer-meta">
                             <span class="layer-pill">{format!("Traces: {}", trace_count)}</span>
-                            <span class="layer-pill">{format!("Trace effects: {}", effects)}</span>
+                            <span class="layer-pill">{format!("FX: {}", fx_count)}</span>
                             <span class="layer-pill">{format!("Sum: {:.2}", trace_sum)}</span>
                         </div>
                         <div class="layer-actions">
@@ -89,9 +95,9 @@ pub fn layer_list() -> Html {
                     </div>
                     <div class="layer-row layer-row--trace-tabs" aria-label="Trace tabs">
                         <div class="layer-trace-tabs">
-                            { for traces.iter().enumerate().map(|(t_idx, trace)| html! {
+                            { for traces.iter().enumerate().map(|(t_idx, _)| html! {
                                 <button class="layer-pill" aria-pressed={(t_idx == 0).to_string()}>
-                                    { trace.name.clone() }
+                                    { format!("Trace {}", t_idx + 1) }
                                 </button>
                             }) }
                             <button class="layer-pill layer-pill--ghost" aria-pressed="false">{"+ Add trace"}</button>
@@ -100,7 +106,7 @@ pub fn layer_list() -> Html {
                             <span class="caption text-dim">{"Replicator K"}</span>
                             <div class="layer-replicator-controls">
                                 <button class="layer-icon-btn" aria-label="Decrease replicas" disabled={true}>{"–"}</button>
-                                <input class="layer-replicator-input" type="number" min="1" value="1" disabled={true} aria-label="Replica count" />
+                                <input class="layer-replicator-input" type="number" min="1" value={replicator_k.to_string()} disabled={true} aria-label="Replica count" />
                                 <button class="layer-icon-btn" aria-label="Increase replicas" disabled={true}>{"+"}</button>
                             </div>
                         </div>

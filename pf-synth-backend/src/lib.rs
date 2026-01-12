@@ -799,15 +799,3 @@ async fn force_error() -> Result<axum::response::Response, ApiError> {
 async fn force_timeout() -> Result<axum::response::Response, ApiError> {
     Err(ApiError::Timeout)
 }
-
-// ───────────────────────────────────────────────────────────────────────────────
-// Example wrapper endpoint: pf_echo_layers_2b → PNG
-// Mirrors south_north/examples/pf_echo_layers_2b.rs behaviour under HTTP.
-// Request body matches our canonical params with optional size.
-
-#[derive(serde::Deserialize)]
-struct ExampleEchoLayers2BBody {
-    params: SnPfSynthArgs,
-    #[serde(default)]
-    size_px: Option<u32>,
-}
