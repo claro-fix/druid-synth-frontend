@@ -100,7 +100,7 @@ struct RenderBody {
     #[serde(default)]
     size_px: Option<u32>,
     /// Optional theta domain in radians; if provided, renderer uses [theta_min, theta_max],
-    /// otherwise defaults to [-SD, SD]. SD is 2*pi^3 in south_north.
+    /// otherwise defaults to [-SD, SD]. SD is 8*pi in south_north.
     #[serde(default)]
     theta_min: Option<f64>,
     #[serde(default)]

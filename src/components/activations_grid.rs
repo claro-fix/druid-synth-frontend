@@ -684,39 +684,6 @@ pub fn activations_grid(props: &Props) -> Html {
                 refresh.emit(());
             })
         };
-        let on_clear = {
-            let a_state = a_state.clone();
-            let edit_state = edit_state.clone();
-            let refresh = refresh.clone();
-            let cell_index = i;
-            let histories = cell_histories.clone();
-            let last_change = last_change.clone();
-            Callback::from(move |_| {
-                let mut a = (*a_state).clone();
-                let prev = a[cell_index];
-                if prev == 0.0 {
-                    // Idempotent: already zero, skip history push & persistence write (still emit refresh for UI consistency)
-                    refresh.emit(());
-                    return;
-                }
-                a[cell_index] = 0.0;
-                a_state.set(a.clone());
-                let mut s = (*edit_state).clone();
-                if cell_index < s.len() {
-                    s[cell_index] = format_compact_f32(a[cell_index]);
-                    edit_state.set(s);
-                }
-                crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
-                let mut h = (*histories).clone();
-                if cell_index < h.len() {
-                    h[cell_index].push(prev);
-                    histories.set(h);
-                }
-                last_change.set(Some(ChangeKind::PerCell(cell_index)));
-                refresh.emit(());
-            })
-        };
-
         cells.push(html! {
             <ActivationCard
                 id={AttrValue::from(format!("cell-{}", i))}
@@ -745,7 +712,6 @@ pub fn activations_grid(props: &Props) -> Html {
                 on_inc={on_inc}
                 on_dec={on_dec}
                 on_mute={on_mute}
-                on_clear={on_clear}
             />
         });
     }
@@ -798,10 +764,9 @@ pub fn activations_grid(props: &Props) -> Html {
                 <summary>{"How Activations Work"}</summary>
                 <ul class="activations-help-points">
                     <li>{"Each coefficient targets its prime number directly (index = position, prime = numeric)."}</li>
-                    <li>{"Nonzero values highlight the cell in green; zero values keep neutral background."}</li>
-                    <li>{"Use ➕ / ➖ to increment or decrement; values clamp within the allowed range."}</li>
-                    <li>{"Mute (🔊→🔇) temporarily disables a coefficient without clearing its numeric value."}</li>
-                    <li>{"Zero (0) resets the coefficient to 0.000; repeated presses when already zero have no effect."}</li>
+                    <li>{"Nonzero values highlight the cell; muted state desaturates the card."}</li>
+                    <li>{"Use the inline ± controls to adjust, or click the value to type a new number (clamped to range)."}</li>
+                    <li>{"Mute via the speaker toggle; muting does not clear the numeric value."}</li>
                     <li>{"Pager arrows ⬅️ ➡️ move pages; type a page number and blur to jump."}</li>
                 </ul>
             </details>

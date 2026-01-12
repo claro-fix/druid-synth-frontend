@@ -1,3 +1,4 @@
+@font-face{font-family:"Imperial Script"; src:url("../Imperial_Script/ImperialScript-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; font-display:swap}
 /* Activation card styling and state variants */
 .activation-card{background:var(--pfse-surface-secondary); border:1px solid var(--pfse-border-secondary); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; position:relative; min-height:140px}
 .activation-card:focus{outline:2px solid var(--ring); outline-offset:2px}
@@ -21,10 +22,25 @@
 .activation-card input[type="text"]{background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 8px; color:var(--text); font-family:monospace; font-size:14px}
 .activation-card input[type="text"]:focus{outline:2px solid var(--ring); outline-offset:2px}
 
-/* New grid layout */
-/* Four-row layout */
-.activation-card--grid{padding:4px; border-radius:10px}
-.activation-grid-rows{display:flex; flex-direction:column; gap:8px}
+/* Grid layout (v4) */
+.activation-card--grid{padding:8px; border-radius:10px}
+.activation-grid-rows{display:flex; flex-direction:column; gap:var(--pfse-spacing-2)}
+.activation-card-head{display:flex; gap:var(--pfse-spacing-2); align-items:flex-start}
+.activation-card-body{display:flex; flex-direction:column; gap:var(--pfse-spacing-2)}
+.activation-pill{flex:1; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:var(--pfse-radius-md); padding:6px 10px; text-align:center; font-size:14px; font-weight:600; letter-spacing:.3px}
+.activation-pill--meta{flex:0 0 auto; min-width:72px; letter-spacing:.15px; font-size:20px; font-weight:600; color:var(--pfse-text-high); font-family:"Imperial Script","Space Grotesk",system-ui,sans-serif; line-height:1.05}
+.activation-value-row{display:flex; gap:var(--pfse-spacing-2); align-items:center; justify-content:center}
+.activation-value-input{flex:1; min-width:120px; text-align:left}
+.activation-actions-row{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--pfse-spacing-2); align-items:center}
+.activation-btn{display:inline-flex; align-items:center; justify-content:center; gap:var(--pfse-spacing-1); padding:6px 10px; min-height:34px; border-radius:var(--pfse-radius-md); border:1px solid var(--pfse-border-secondary); background:var(--pfse-surface-primary); color:var(--pfse-text-high); cursor:pointer; transition:background 140ms ease, transform 80ms ease, box-shadow 120ms ease}
+.activation-btn:hover{background:var(--pfse-surface-secondary)}
+.activation-btn:active{transform:scale(.98)}
+.activation-btn:focus-visible{outline:none; box-shadow:0 0 0 2px var(--pfse-accent-primary)}
+.activation-btn--inc,.activation-btn--dec{min-width:42px; min-height:44px}
+.activation-btn--mute{min-height:44px}
+.activation-btn--mute.is-muted{background:color-mix(in srgb, var(--pfse-danger) 18%, var(--pfse-surface-secondary) 82%);}
+
+/* Legacy four-row layout (kept while other panels migrate) */
 .row-top{display:flex; gap:8px; align-items:center}
 .cell-index,.cell-prime{flex:1; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:6px; padding:10px 0; text-align:center; font-size:15px; font-weight:600; letter-spacing:.4px}
 .row-coeff{display:flex}

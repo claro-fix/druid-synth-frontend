@@ -2,7 +2,7 @@
 //! Task 60: Theta domain validation & styling.
 //!
 //! Assumptions:
-//! - Canonical Shadow Domain (SD) = 2 * pi^3 (see `theta::sd_f32`). A full period spans [-SD, SD].
+//! - Canonical Shadow Domain (SD) = 8 * pi (see `theta::sd_f32`). A full period spans [-SD, SD].
 //! - Any real theta is allowed; for custom window bounds we only enforce min < max.
 //! - Clamping to [-SD, SD] happens via `theta::normalize_custom_bounds` already; validation here
 //!   focuses on structural correctness (ordering, parse errors) not numeric range membership.

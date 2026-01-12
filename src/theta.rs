@@ -1,9 +1,9 @@
 //! Theta window presets and Shadow Domain helpers.
-//! SD (Shadow Domain) magnitude is defined as SD = 2 * pi^3.
+//! SD (Shadow Domain) magnitude is defined as SD = 8 * pi.
 
-/// Compute Shadow Domain magnitude SD = 2 * pi^3 as f64.
+/// Compute Shadow Domain magnitude SD = 8 * pi as f64.
 pub fn sd_f64() -> f64 {
-    2.0_f64 * std::f64::consts::PI.powi(3)
+    8.0_f64 * std::f64::consts::PI
 }
 
 /// SD as f32 convenience.
