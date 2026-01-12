@@ -638,6 +638,9 @@ pub fn layer_placement_section(props: &LayerSectionProps) -> Html {
 pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let store = use_canvas_store();
 
+    // Per-instance open state for the Traces card (default open).
+    let traces_open = use_state(|| true);
+
     let Some(store) = store else {
         return html! { <div class="text-dim">{"Layer store unavailable"}</div> };
     };
@@ -807,15 +810,35 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
             <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
             <div class="rail-card rail-card--stack" aria-label="Traces & Shading" data-testid="trace-shading-card">
-                <div class="rail-header">
+                <button
+                    class="rail-header rail-header--clickable"
+                    aria-expanded={traces_open.to_string()}
+                    onclick={{
+                        let traces_open = traces_open.clone();
+                        Callback::from(move |_| traces_open.set(!*traces_open))
+                    }}
+                    onkeydown={{
+                        let traces_open = traces_open.clone();
+                        Callback::from(move |e: KeyboardEvent| {
+                            let key = e.key();
+                            if key == "Enter" || key == " " {
+                                e.prevent_default();
+                                traces_open.set(!*traces_open);
+                            }
+                        })
+                    }}
+                >
                     <div class="rail-title">{"Traces"}</div>
                     <div class="rail-actions gap-4">
                         <button class="rail-btn" aria-label="Duplicate trace" onclick={on_duplicate_trace.clone()}>{"Duplicate"}</button>
                         <button class="rail-btn" aria-label="Delete trace" onclick={on_delete_trace.clone()} disabled={trace_count <= 1}>{"Delete"}</button>
                         <button class="rail-btn rail-btn--primary" aria-label="Add trace" onclick={on_add_trace.clone()}>{"Add"}</button>
                     </div>
-                </div>
-                <section class={classes!("stack-8", "rail-section")} aria-label="Traces & Slices">
+                </button>
+                {
+                    if *traces_open {
+                        html! {
+                            <section class={classes!("stack-4", "rail-section")} aria-label="Traces & Slices">
                     <div class="layer-trace-tabs" role="tablist" aria-label="Trace tabs">
                         { for meta.traces.iter().enumerate().map(|(t_idx, trace)| {
                             let is_active = t_idx == *selected_trace;
@@ -841,11 +864,11 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                         <button class="rail-btn" aria-label="Move trace left" onclick={on_move_trace_left.clone()} disabled={*selected_trace == 0}> {"←"} </button>
                         <button class="rail-btn" aria-label="Move trace right" onclick={on_move_trace_right.clone()} disabled={*selected_trace + 1 >= trace_count}> {"→"} </button>
                     </div>
-                    <div class="stack-8" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
-                        <div class="rail-form-grid">
+                    <div class="stack-4" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
+                        <div class="trace-form-grid" style="--trace-col-width: 160px;">
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>
-                                <select class="input" value={format!("{:?}", display_theta_preset(&active_trace))}
+                                <select class="input input--select" value={format!("{:?}", display_theta_preset(&active_trace))}
                                     oninput={{
                                         let metas = metas_state.clone();
                                         let selected_trace = selected_trace.clone();
@@ -903,7 +926,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                             }
                                         })
                                     }}
-                                    class="input"
+                                    class="input input--numeric"
                                     aria-label="Theta start"
                                 />
                             </label>
@@ -927,12 +950,10 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                             }
                                         })
                                     }}
-                                    class="input"
+                                    class="input input--numeric"
                                     aria-label="Theta end"
                                 />
                             </label>
-                        </div>
-                        <div class="rail-form-grid">
                             <label class="column" aria-label="Stroke width">
                                 <span class="caption text-dim">{"Stroke width (px)"}</span>
                                 <input
@@ -952,38 +973,80 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                             }
                                         })
                                     }}
-                                    class="input"
+                                    class="input input--numeric"
                                     aria-label="Stroke width"
                                 />
                             </label>
                         </div>
-                        <div class="stack-6">
-                            <ColorPanel
-                                label={"Stroke".to_string()}
-                                color={active_trace.stroke_color}
-                                on_change={{
-                                    let metas = metas_state.clone();
-                                    let selected_trace = selected_trace.clone();
-                                    Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_color = c))
-                                }}
-                            />
-                            {
-                                if matches!(active_trace.render_mode, TraceRenderMode::Points) {
-                                    html! {}
-                                } else {
-                                    html! {
-                                        <ColorPanel
-                                            label={"Fill".to_string()}
-                                            color={active_trace.fill_color}
-                                            on_change={{
+                        <div class="trace-color-grid">
+                            <div class="trace-color-card card card--subtle stack-4" aria-label="Stroke color">
+                                <div class="row gap-4 items-center justify-between">
+                                    <span class="text-label">{"Stroke color"}</span>
+                                </div>
+                                <ColorPanel
+                                    label={"Stroke".to_string()}
+                                    color={active_trace.stroke_color}
+                                    compact={true}
+                                    on_change={{
+                                        let metas = metas_state.clone();
+                                        let selected_trace = selected_trace.clone();
+                                        Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_color = c))
+                                    }}
+                                />
+                            </div>
+                            <div
+                                class={classes!("trace-color-card", "card", "card--subtle", "stack-4", (!active_trace.fill).then_some("card--muted"))}
+                                aria-label="Fill color"
+                                aria-disabled={(!active_trace.fill).to_string()}
+                            >
+                                <div class="row gap-4 items-center justify-between">
+                                    <span class="text-label">{"Fill color"}</span>
+                                    <div class="row gap-2" role="group" aria-label="Fill enable">
+                                        <button
+                                            class={classes!("btn", if !active_trace.fill { "btn-primary" } else { "btn-ghost" })}
+                                            aria-pressed={(!active_trace.fill).to_string()}
+                                            onclick={{
                                                 let metas = metas_state.clone();
                                                 let selected_trace = selected_trace.clone();
-                                                Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_color = c))
+                                                Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill = false))
                                             }}
-                                        />
+                                        >
+                                            {"Off"}
+                                        </button>
+                                        <button
+                                            class={classes!("btn", if active_trace.fill { "btn-primary" } else { "btn-ghost" })}
+                                            aria-pressed={active_trace.fill.to_string()}
+                                            onclick={{
+                                                let metas = metas_state.clone();
+                                                let selected_trace = selected_trace.clone();
+                                                Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill = true))
+                                            }}
+                                        >
+                                            {"On"}
+                                        </button>
+                                    </div>
+                                </div>
+                                {
+                                    if active_trace.fill && !matches!(active_trace.render_mode, TraceRenderMode::Points) {
+                                        html! {
+                                            <ColorPanel
+                                                label={"Fill".to_string()}
+                                                color={active_trace.fill_color}
+                                                compact={true}
+                                                on_change={{
+                                                    let metas = metas_state.clone();
+                                                    let selected_trace = selected_trace.clone();
+                                                    Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_color = c))
+                                                }}
+                                            />
+                                        }
+                                    } else if matches!(active_trace.render_mode, TraceRenderMode::Points) {
+                                        html! {<p class="caption text-dim m-0">{"Fill not applicable in Points mode."}</p>}
+                                    } else {
+                                        html! {<p class="caption text-dim m-0">{"Fill is disabled."}</p>}
                                     }
                                 }
-                            }
+                            </div>
                         </div>
                         <div class="rail-form-grid">
                             <div class="column" aria-label="Render mode">
@@ -1037,23 +1100,14 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     <option value="Hard">{"Hard"}</option>
                                 </select>
                             </label>
-                            <div class="column" aria-label="Fill toggle">
-                                <span class="caption text-dim">{"Fill"}</span>
-                                <button
-                                    class={classes!("btn", if active_trace.fill { "btn-primary" } else { "btn-ghost" })}
-                                    aria-pressed={active_trace.fill.to_string()}
-                                    onclick={{
-                                        let metas = metas_state.clone();
-                                        let selected_trace = selected_trace.clone();
-                                        Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill = !t.fill))
-                                    }}
-                                >
-                                    { if active_trace.fill { "Enabled" } else { "Disabled" } }
-                                </button>
-                            </div>
                         </div>
                     </div>
-                </section>
+                            </section>
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
             </div>
             <section class={classes!("stack-8", "rail-section")} aria-label="Cartesian Xform">
                 <h4 class="h6 m-0">{"Cartesian Xform"}</h4>

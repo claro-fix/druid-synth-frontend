@@ -9,7 +9,7 @@ Defines the authoritative visual + interaction specification for the activation 
 - Page layout: fixed slice of 6 activation cards (2 columns × 3 rows) — paging instead of scroll.
 - Grid container: `grid-template-columns: repeat(2, minmax(160px, 1fr)); gap: var(--pfse-spacing-3);` (class: `.activation-grid-container`).
 - Card layout (three zones):
-  1) Identity row: two equal pills — left `#<index>` (monotonic), right `p=<value>` (prime-at-index including 1). Mute tint applies to both.
+  1) Identity row: two equal pills — left `<index>` (monotonic), right `<value>` (prime-at-index including 1). Mute tint applies to both.
   2) Value row (primary): centered numeric input chip with inline +/- buttons. Input uses the Theta Window style (`tw-input` family) for rounded/material feel. Optional text “Value” caption above on focus. No dedicated “0” button; clamping/typing covers reset.
   3) Controls row: single speaker toggle (mute/unmute) aligned right; no tile-click-to-mute, no clear button.
 

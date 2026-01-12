@@ -15,6 +15,30 @@
 
 .btn:active { transform: scale(.98); }
 
+/* Compact, icon-only swatch button for color picks */
+.btn-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--pfse-border-primary);
+  border-radius: var(--pfse-radius-sm);
+  background: var(--pfse-surface-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+
+.btn-swatch:hover { background: var(--pfse-surface-primary); border-color: var(--pfse-border-secondary); }
+
+.btn-swatch:active { transform: scale(.98); }
+
+.btn-swatch[aria-pressed="true"] {
+  border-color: var(--pfse-accent-primary);
+  background: color-mix(in srgb, var(--pfse-accent-primary) 12%, var(--pfse-surface-primary) 88%);
+}
+
 /* Ghost buttons (neutral off-state). Support both single- and double-dash variants to match markup. */
 .btn-ghost,
 .btn--ghost {

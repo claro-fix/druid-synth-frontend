@@ -154,6 +154,49 @@
   align-items: center;
 }
 
+.trace-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, var(--trace-col-width, 160px)));
+  gap: var(--pfse-spacing-2);
+  max-width: calc(2 * var(--trace-col-width, 160px) + var(--pfse-spacing-2));
+  align-items: center;
+}
+
+.trace-color-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pfse-spacing-3);
+  justify-content: center;
+}
+
+.trace-color-card {
+  width: 100%;
+  max-width: 320px;
+  min-width: 0;
+}
+
+.color-panel--compact {
+  padding: var(--pfse-spacing-3);
+  gap: var(--pfse-spacing-2);
+}
+
+.color-panel--compact .row { gap: var(--pfse-spacing-2); flex-wrap: wrap; }
+
+.color-panel--compact .btn { padding: var(--pfse-spacing-1) var(--pfse-spacing-2); min-height: var(--pfse-control-height-sm); }
+
+.color-panel--compact [data-testid="color-model-switch"] { gap: var(--pfse-spacing-2); }
+
+.color-panel--compact [data-testid="color-hsl-controls"],
+.color-panel--compact [data-testid="color-oklch-controls"] {
+  gap: var(--pfse-spacing-1);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.color-panel--compact .caption.text-dim { white-space: nowrap; }
+
+.color-panel--compact .color-controls label { min-width: 0; }
+
 .rail-span-2 {
   grid-column: span 2;
 }

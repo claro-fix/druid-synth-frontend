@@ -7,6 +7,7 @@ pub mod activations_grid;
 pub mod activations_grid_helpers;
 pub mod canvas_settings_section;
 pub mod canvas_store;
+pub mod color_harmony_panel;
 pub mod color_panel;
 pub mod config_panel;
 pub mod easel_header;
