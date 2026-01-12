@@ -1,7 +1,7 @@
 # UI Interaction Model
 
-Status: Draft
-Related: `docs/ui_canvas_render_spec.md`
+Status: Draft (wire to current UI shells)
+Related: `docs/ui_canvas_render_spec.md`, `src/components/split_layout.rs`, `src/components/render_export_cluster.rs`
 
 ## Overview
 This document defines how users interact with the new multi-layer canvas system. It shifts the UX from "Parametric Form Editing" to "Composer/Canvas Editing."
@@ -9,9 +9,8 @@ This document defines how users interact with the new multi-layer canvas system.
 ## 1. Component Architecture (Modular Breakdown)
 
 ### State Management Layer
-- **`CanvasStore` (Yew context provider)**: Owns the `CanvasDocument` state; exposes `use_canvas_store()` hook.
-  - Methods: `add_layer()`, `update_layer(id, diff)`, `delete_layer(id)`, `reorder_layers(from, to)`, `select_layer(id)`, `deselect()`.
-  - Emits change events that trigger orchestrator re-render.
+- **`CanvasStore` (Yew context provider)**: Owns `CanvasDocument` + `LayerMeta` (id/label/visible). Methods: `add_layer()`, `update_layer(id, diff)`, `delete_layer(id)`, `reorder_layers(from, to)`, `select_layer(id)`, `deselect()`.
+- Change propagation: after any mutation, CanvasStore must emit the updated doc (with entries already expanded via FX rail) to the orchestrator: `RenderTrigger::SettingsChanged` with `RenderPayload { doc, size, include_label }`. Debounce remains 250 ms in orchestrator.
 
 ### UI Components (Composable, Single-Responsibility)
 
@@ -39,8 +38,11 @@ This document defines how users interact with the new multi-layer canvas system.
 
 #### C. Canvas Display (Center)
 - **`CanvasViewport`**: Renders the composited image with pan/zoom controls.
-  - Consumes latest render result from orchestrator.
-  - Overlays preview/status badges ("Preview (512 samples)", "Rendering…").
+  - Consumes orchestrator snapshot (object_url, loading, preview badge state).
+  - Badges:
+    - "Rendering…" while any path is in-flight.
+    - "Preview (512 samples)" when a WASM preview is displayed and backend is pending.
+    - No badge when a final image (WASM light or backend) is current.
 
 ### Component File Structure
 ```
@@ -56,6 +58,12 @@ src/components/
 ```
 
 ## 2. Interaction Details
+
+### Render triggers and placement
+- Manual render control lives in `RenderExportCluster` on the Export page; it calls `RenderTrigger::ExplicitUserRequest`.
+- Auto policies fire `RenderTrigger::SettingsChanged` automatically from CanvasStore changes. Manual policy leaves the button enabled; other policies disable it.
+- Keyboard shortcut `Ctrl/Cmd+Enter` always triggers `RenderTrigger::ExplicitUserRequest` (SplitLayout wiring).
+- Force-backend toggle (Settings) routes renders to backend; the button label stays "Render" but status text/badges reflect preview/final as described above.
 
 ### The Canvas (Center) — Viewport Controls
 *   **Interaction:**

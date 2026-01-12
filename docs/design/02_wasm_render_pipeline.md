@@ -1,10 +1,14 @@
 # WASM Render Pipeline & Architecture
 
-Status: Draft
-Related: `docs/ui_canvas_render_spec.md`
+Status: Draft (needs implementation)
+Related: `docs/ui_canvas_render_spec.md`, `src/render_orchestrator/orchestrator.rs`, `src/render_orchestrator/payload.rs`, `south_north/docs/synth_multiresolution_bloom.md`
 
 ## Overview
-To achieve "Desmos-like" responsiveness, we must move the render loop to the client (WASM). However, complete client-side rendering is risky for heavy parameters (`c > 1`, high sample counts). We implement a **Hybrid Pipeline**: fast WASM previews for interaction, asynchronous backend renders for final quality. The UI builds its own authoring models (layers, traces, single-Replicator FX chain) and compiles them into the shared `CanvasDocument` payload before the orchestrator routes to WASM or backend.
+Goal: power the multiresolution bloom experience. WASM exists to deliver progressive, dyadic frames in a worker while the backend remains the source for final downloads. No user-facing mode dropdown.
+
+Single source of truth:
+- `CanvasDocument` (from `pf-synth-shared`) carries canvas_size + ordered entries. Layer visibility lives in `LayerMeta` and must be applied before hashing/dispatch.
+- Render dispatch must remain deterministic: debounce 250 ms, retry/backoff 500,1000 ms for backend, latest-wins by req_id, and cache key = (hash, size_px, include_label).
 
 ## 1. The `south_north` Dependency Strategy
 
@@ -26,133 +30,88 @@ south_north = { path = "../south_north", default-features = false }
 
 **Do NOT enable** the `prime_lut` feature for WASM builds. The rest of `south_north` compiles cleanly to `wasm32-unknown-unknown` without any modifications needed.
 
-## 2. WasmRenderer Module
-New frontend module: `src/wasm_render.rs`.
-
-### bridge.rs
-Exposes a safe Rust API to the Yew components.
-```rust
-pub struct WasmPreviewResult {
-    pub blob_url: String, // Object URL
-    pub metrics: RenderMetrics,
-}
-
-pub fn render_preview_wasm(doc: &CanvasDocument) -> Result<WasmPreviewResult, String> {
-    // 1. Convert CanvasDocument -> south_north::Canvas
-    // 2. Set sampling overrides (reduce samples if doc is heavy)
-    // 3. Render frame -> RGBA buffer
-    // 4. Encode to PNG/Blob (via image crate or canvas API)
-}
-```
+## 2. WasmRenderer Module (bloom-focused)
+- New module `src/wasm_render.rs` exporting worker-facing entry points to drive progressive bloom:
+    - `render_wasm_progressive(doc: CanvasDocument, size_px: (u32, u32), include_label: bool, req_id: u64, hash: String)`.
+- Worker message contract:
+    - Frame: `{ req_id, pass, width, height, rgba }` (RGBA length = width*height*4), latest-wins on req_id.
+    - Complete: `{ req_id, complete: true }` when the final pass matches backend fidelity.
+    - Error: `{ req_id, error }`.
+- Implementation steps (no deviation):
+    1) Convert `CanvasDocument` -> `south_north::canvas::Canvas` with `global_size = size_px`; apply `placement.output_size` and provided theta (no resample).
+    2) Run dyadic progressive sampling (see synth_multiresolution_bloom) with preallocated buffers; fill only missing indices per pass.
+    3) After each pass, paint into a reusable RGBA surface and post a Frame message.
+    4) On final pass, post Complete; the final frame must be pixel-identical to backend render for the same payload.
+    5) Planner: clone per request to avoid contention and ensure determinism.
+    6) Buffer reuse: reuse RGBA/frame buffers, span scratch, and mask buffers across passes and across requests when `(width,height)` match; keep a reusable backend PNG decode scratch to avoid repeated allocations.
 
 ## 3. Orchestrator Refactor: From State-Pulling to Payload-Driven
 
-### Current Limitations (Why We Must Refactor)
-Based on the implementation audit, the existing `RenderOrchestrator`:
-- **State-Coupled:** Holds `UseStateHandle` references to `v`, `y_alpha`, etc. It can *only* render the currently active preset by cloning values from these handles.
-- **Single-Entry Only:** Cannot render multi-layer `CanvasDocument`s; the entire system assumes one preset at a time.
-- **No Preview Strategy:** All renders go to the backend; no client-side WASM path exists.
-
-**Result:** Adding layers would require mounting each one as "active state" and rendering sequentially, which breaks the Desmos-like instant feedback loop.
+### Current Limitations (observed in code)
+- `RenderOrchestrator::snapshot_payload` rewrites only the first entry args.v and filters entries by `LayerMeta.visible`; it then always calls `api::render_png_params` (backend).
+- Cache key currently equals (hash, pixels, include_label); hash excludes style/blend because the payload builder uses a single-entry doc.
+- There is no WASM path and no preview badge/state in the UI; the Render button triggers backend only (see `RenderExportCluster`).
 
 ### New Architecture: Payload-Driven Orchestrator
 
-#### Core Change
-The orchestrator's `request_render()` method will no longer pull from state handles. Instead, it will accept a `RenderPayload` with no user-facing mode selection:
+#### Core change (must implement)
+- `RenderOrchestrator::request` must accept a fully assembled `RenderPayload` (doc + size + include_label), not pull args from UI handles. `CanvasStore` is responsible for updating the doc before calling request.
+- Extend hash to include: doc (all entries, theta, style, placement), canvas_size, include_label. This makes cache invalidation respond to style/blend/visibility/z-order changes.
+- Hashing fast path: maintain incremental doc hashing with separate geometry-hash (placement + theta + geometry-affecting args) and style-hash (stroke/fill/blend/z/visibility/background). Style-only changes reuse geometry-hash to skip resample and full hash recompute.
+- Add render mode enum inside orchestrator: `RenderMode::WasmBloom`, `RenderMode::BackendOnly` (force backend). Bloom mode always runs in a worker.
 
-```rust
-pub struct RenderPayload {
-    pub doc: CanvasDocument,
-    pub size_px: (usize, usize),
-}
-```
+#### Render Routing (bloom-focused)
+- Default: always run bloom in WASM worker; complexity can choose k (max depth) but does not skip bloom.
+- Force backend toggle: bypass bloom; run backend only.
 
-Mode selection is automatic. Users do not choose render paths; the orchestrator decides based on complexity (see below) and always kicks off rendering after a debounce.
+### Auto Render Policy (fixed behaviors)
+- Debounce remains 250 ms. Explicit render bypasses debounce but still runs latest-wins.
+- No mode dropdown; routing is internal:
+    - Bloom → WASM worker progressive frames.
+    - Force backend setting → backend-only.
+- UI badges follow the bloom experience doc.
 
-#### Render Crunch Analysis (Binary Model)
-We identify render compute intensity by examining the contour complexity parameter `c` in `PfSynthArgs`.
-Before rendering, compute a `CrunchMetric` based on this property:
+### New State Machine (must match code)
 
-```rust
-fn analyze_complexity(doc: &CanvasDocument) -> CrunchMetric {
-    let max_c = doc.entries.iter().map(|e| e.args.c).max().unwrap_or(1);
-    
-    // Binary crunch thresholds based on contour complexity (c):
-    // - c=1 → Light (WASM only, fast path)
-    // - c>1 → Heavy (WASM preview [512 samples] + backend full render)
-    
-    if max_c > 1 {
-        CrunchMetric::Heavy { preview_samples: 512 }
-    } else {
-        CrunchMetric::Light
-    }
-}
-```
+Phase 1: payload assembly
+- CanvasStore updates `CanvasDocument` and applies `LayerMeta.visible` before dispatch.
+- Caller passes `RenderPayload { doc, size, include_label }` to `RenderOrchestrator::request(trigger, payload)`.
 
-No further complexity scoring is needed for the initial implementation. This binary model is sufficient and can be expanded later if needed.
+Phase 2: routing
+- Orchestrator assigns req_id and computes hash (doc + size + include_label).
+- Decide mode: Force backend → BackendOnly; else Bloom.
+    - Backend gating: when bloom and backend are both enabled, defer backend dispatch until bloom completes 7 passes (1 + 2 + 4 + 8 + 16 + 32 + 64 samples) to reduce redundant backend cancels.
 
-### Auto Render Policy (No Mode Dropdown)
+Phase 3: execution
+- Bloom path: post payload to WASM worker; worker streams frames. Main thread paints frames to canvas; no object URLs per pass.
+- Backend path: call existing `api::render_png_params` with full doc/params + theta_min/max; reuse retry/backoff.
+    - Style-only changes (stroke/fill/blend/z/visibility/background): reuse cached geometry per entry and re-compose in worker without resampling PF Synth.
 
-- Renders auto-trigger on document changes after a debounce (250 ms; matches render orchestration contract).
-- Users cannot pick a render mode; the system routes automatically:
-    - Light: WASM-only, full resolution.
-    - Heavy: WASM preview (downsampled) followed by backend full render; preview swaps to full when ready.
-- A download/export button may exist, but there is no "Render" or "Mode" control.
-- Layer payloads already reflect FX-chain output: the single Replicator plus downstream effects are applied per replica (effect[k][j]) to produce the trace list that the orchestrator renders. If the chain is identity, traces render literally.
+Phase 4: result handling (latest-wins)
+- If result.req_id < current, drop frames; revoke any URLs if used.
+- If accepted bloom frame, paint canvas and update history pointer; if backend later arrives, swap to backend image and cache it.
+- Clear loading when bloom completes and, if applicable, backend has either completed or been bypassed.
 
-### New State Machine (Expanded)
+Phase 5: cache
+- Cache key stays (hash, pixels, include_label). Store bloom final and backend final separately; prefer backend when present. Cache hits reuse decoded images.
 
-#### Phase 1: User Action → Request Generation
-1.  User modifies a slider (e.g., `Eα` on Layer 2).
-2.  `CanvasStore` updates `entries[1].args.e_alpha`.
-3.  `CanvasStore` emits a change event.
-4.  UI component calls `orchestrator.request_render(CanvasStore.to_payload())`; the orchestrator enforces the debounce before issuing work.
-
-#### Phase 2: Complexity-Based Routing
-5.  Orchestrator assigns monotonic `req_id: k`.
-6.  Orchestrator analyzes complexity:
-    - **Light:** `render_wasm_only(payload, req_id)` → UI shows result immediately, no backend call.
-    - **Heavy:** `render_wasm_downsampled(payload_with_512_samples, req_id)` → Show "Preview (512 samples)" badge; `schedule_backend_full(payload, req_id)` in parallel.
-
-#### Phase 3: Render Execution
-7.  **WASM Path:** Synchronous (Phase A) or Web Worker (Phase B). Converts `CanvasDocument` → `south_north::canvas::Canvas` → `Frame` → PNG Blob → Object URL. Returns `WasmPreviewResult { blob_url, metrics, req_id }`.
-8.  **Backend Path:** Async fetch to `/render_canvas` with JSON payload. Backend deserializes `CanvasDocument`, renders via `south_north`, returns PNG bytes.
-
-#### Phase 4: Result Handling (Latest-Wins)
-9.  When WASM completes:
-    - Check `result.req_id >= orchestrator.current_req_id`.
-    - If stale (`result.req_id < current`), drop and revoke blob URL.
-    - If valid, update UI with `blob_url` and show "Preview" badge if backend is still in-flight.
-10. When Backend completes:
-    - Same stale check.
-    - If valid, **swap** the image source (revoke old WASM blob) and hide "Preview" badge.
-
-#### Phase 5: UI State Updates
-11. The canvas displays the latest valid render.
-12. Status line shows: "Rendering…" (in-flight), "Preview (512 samples)" (WASM shown for Heavy), or "Ready" (Light complete or backend complete for Heavy).
+Phase 6: object URL hygiene
+- Per-pass frames avoid URLs; final backend PNG uses URL and must revoke when superseded.
+- Audit: keep a small LRU of decoded backend images keyed by payload hash; revoke URLs on eviction/supersede. Ensure worker-to-main transfers never create Blob URLs for bloom frames.
 
 ### Why This Is an Improvement
-- **Decoupling:** Orchestrator is now a pure function `(Payload, Complexity) → (WasmResult, BackendRequest)`. It doesn't need to know about `UseStateHandle` or which layer is "active."
-- **Multi-Layer Support:** A `CanvasDocument` with 4 entries renders as a single composed frame, not 4 sequential renders.
-- **Progressive Feedback:** Users see *something* within <100ms (WASM preview), then get the full-quality upgrade asynchronously.
-- **Future-Proof:** Adding Web Workers (Phase B) or GPU acceleration requires only swapping the WASM execution path, not redesigning state management.
+- Works with multi-layer docs (ordered entries already compose in `south_north::canvas::Canvas`).
+- Keeps determinism/caching identical to backend path while adding preview swaps.
+- No user choice needed; routing is automatic and policy-driven.
 
 ### Monotonic Request ID
-Crucial for the "SWAP" phase.
-*   Frontend generates `req_id: k`.
-*   WASM render is tied to `req_id: k`.
-*   Backend request includes `req_id: k`.
-*   Result handling: Ignore any result where `result.req_id < current_req_id`.
+- Keep existing monotonic req_id from `OrchestratorCore`; tag both WASM and backend results with it and drop stale.
 
 ## 4. Performance & Workers
-Running WASM on the main thread blocks UI interactions.
-*   **Phase A:** Run on main thread (simpler wiring) but strictly cap runtime (e.g., max 512 samples/entry).
-*   **Phase B (Optimization):** Move `south_north` WASM workload to a Web Worker (`gloo-worker`).
+- Default: worker-based WASM bloom. No main-thread heavy work.
+- Optional: enable WASM threads in worker to parallelize spans; otherwise run serial inside worker with dyadic passes.
 
 ## 5. Backend Fallback
-We keep the Axum backend (`pf-synth-backend`) as the "Gold Standard" renderer.
-*   **Axum** is a Rust web framework (HTTP routing/middleware); it has no dependency on `rug`.
-*   The backend imports `south_north` (which optionally uses `rug` via `prime_lut` feature) to perform renders.
-*   Backend compilation continues to use `--features prime_lut` for native builds, enabling `rug`-accelerated math.
-*   It supports large-scale exports (4K+ pngs) which might OOM a browser tab.
-*   A user toggle "Force Backend Render" in Settings bypasses WASM entirely for debugging.
+- Keep Axum backend as the gold-standard renderer (with `prime_lut`).
+- Settings toggle "Force Backend Render" routes all requests to backend; WASM bloom is skipped.
+- Backend endpoint must accept the same `CanvasDocument` JSON used for WASM (no divergence). Final backend render must match bloom final frame.

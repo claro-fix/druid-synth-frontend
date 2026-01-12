@@ -32,7 +32,8 @@ fn default_blend_mode() -> BlendMode {
 
 impl LayerMeta {
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
-        let mut meta = Self { id: id.into(), name: name.into(), visible: true, traces: default_traces(), fx_chain: default_fx_chain(), blend_mode: default_blend_mode() };
+        let mut meta =
+            Self { id: id.into(), name: name.into(), visible: true, traces: default_traces(), fx_chain: default_fx_chain(), blend_mode: default_blend_mode() };
         meta.ensure_replicator_head();
         meta
     }

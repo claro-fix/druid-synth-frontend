@@ -101,16 +101,9 @@ pub fn color_panel(props: &ColorPanelProps) -> Html {
     let hex = to_hex(props.color);
     let testid = props.data_testid.clone().unwrap_or_default();
     let hex_testid = if testid.is_empty() { None } else { Some(format!("{}-hex", testid)) };
-    let container_classes = if props.compact {
-        classes!("card", "card--subtle", "stack-3", "color-panel--compact")
-    } else {
-        classes!("card", "stack-6")
-    };
-    let model_hint = if props.compact {
-        "Model toggle only switches which controls show."
-    } else {
-        "Only the active model is shown; edits apply to the same color."
-    };
+    let container_classes = if props.compact { classes!("card", "card--subtle", "stack-3", "color-panel--compact") } else { classes!("card", "stack-6") };
+    let model_hint =
+        if props.compact { "Model toggle only switches which controls show." } else { "Only the active model is shown; edits apply to the same color." };
 
     html! {
         <div class={container_classes} data-testid={if testid.is_empty() { None } else { Some(testid.clone()) }}>

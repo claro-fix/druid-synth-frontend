@@ -1,126 +1,78 @@
 # Data Model and I/O Strategy
 
-Status: Draft
-Related: `docs/ui_canvas_render_spec.md`
+Status: Draft (aligns to current code)
+Related: `docs/ui_canvas_render_spec.md`, `pf-synth-shared/src/canvas_document.rs`, `src/render_orchestrator/payload.rs`
 
 ## Overview
-Moving from a single-preset model to a multi-layer composite canvas requires a new source of truth (`CanvasDocument`) and a standardized file I/O contract. The UI now builds its own higher-level models (layers, traces, FX chain with a single Replicator at the head) and then compiles them into the shared `CanvasDocument`/`south_north` types before sending to backend render. This document defines the JSON schema, versioning strategy, and the mechanics of importing/exporting canvas state without a database.
+Source of truth for renders is `CanvasDocument` from `pf-synth-shared`. UI-only layer metadata (id, label, visibility) lives alongside it in `LayerMeta` and must be applied before render/export. This doc pins the exact JSON we use today (v1.0), how LayerMeta maps in/out, and the forward-looking rules for adding fields. There is no migration plan because there is no existing user data; only the current schema is accepted.
 
-## 1. Core Data Structures
-These structs will live in `pf-synth-shared` (or a new module mirrored in frontend/backend) to ensure type parity.
+## 1. Core Data Structures (current, v1.0)
+Defined in `pf-synth-shared/src/canvas_document.rs` and consumed by both frontend and backend.
 
-### CanvasDocument (Root Envelope)
-The file format for a complete session.
+### CanvasDocument
 ```rust
-#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct CanvasDocument {
-    /// Schema version (e.g., "1.0")
-    pub version: String,
-    
-    /// Ordered list of layers (index 0 = bottom, index N = top)
+    pub version: String,      // fixed to "1.0" today
+    pub canvas_size: (u32,u32),
     pub entries: Vec<CanvasEntry>,
-    
-    /// Optional global palette (if layers reference role-based colors)
-    pub palette: Option<PaletteSpec>,
-    
-    /// User-defined metadata
-    pub meta: Option<CanvasMeta>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct CanvasMeta {
-    pub label: Option<String>,
-    pub notes: Option<String>,
-    pub created_at_iso: Option<String>, // Optional timestamp
 }
 ```
 
-**Default Canvas Size:** When the editor loads with no document (fresh session), the default canvas dimensions are 1400×1400 px, or the device's maximum viewport width (whichever is smaller), maintaining square aspect ratio.
+Facts and requirements:
+- `canvas_size` must mirror the render target size (width_px,height_px) set in UI.
+- Entries are ordered back-to-front; index 0 is bottom.
+- Palette/meta are not part of v1.0. Adding them would require a version bump (see Versioning).
 
-### CanvasEntry
-Mirrors `south_north::canvas::CanvasEntry` but optimized for JSON storage.
+Default canvas size: 1400×1400 px unless the device viewport is smaller; store the actual size used in state under `canvas_size` and propagate to exports.
+
+### CanvasEntry (from `south_north::canvas`)
 ```rust
-#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct CanvasEntry {
-    /// Unique stable ID (alloc-time random or monotonic) for UI keys
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>, 
-    
-    /// User-visible label for the layer list
-    pub label: Option<String>,
-    
-    /// Core synthesis arguments
     pub args: PfSynthArgs,
-    
-    /// Visual style (stroke, fill, blend)
+    pub theta: ThetaSpec,
     pub style: StyleSpec,
-    
-    /// Spatial transform (output size, offset, rotation)
     pub placement: PlacementSpec,
-
-    /// Effects chain output (final traces list for this layer after FX); derived from UI-only FX config
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fx_result: Option<Vec<Trace>>, // Optional: persisted only if we choose to store expanded traces
-    
-    /// Visibility toggle (UI only, not necessarily render)
-    #[serde(default = "default_true")]
-    pub visible: bool,
 }
-
-fn default_true() -> bool { true }
 ```
 
-Notes:
-- Each layer owns one FX chain with exactly one Replicator at the head; the chain outputs the trace list rendered for that layer. If the chain is identity (Replicator K=1, ghost off, no other FX), the incoming traces render literally.
-- UI-only authoring models (traces, FX settings) compile into this data model before render/export; they are not stored here unless explicitly chosen (e.g., `fx_result`).
+Facts and requirements:
+- No id/label/visible fields exist in the shared type. UI keeps those in `LayerMeta`; before render/export, filter entries by `LayerMeta.visible` and preserve ordering.
+- `theta` comes from the domain selection; do not mutate theta inside the renderer.
+- `placement.output_size` must match the intended layer size in pixels (often min(width,height)).
+- `style` must include blend/z if used; hash/render caching must consider style.
+- FX chains live in UI-only models; the exported `CanvasEntry` must contain the already-expanded traces/args (single Replicator at head) reflected in `args/style/theta/placement`. Do not persist fx rail config separately in v1.0.
 
 ### Style & Placement
-To maintain a single source of truth and avoid drift, the frontend will consume data structures directly from `south_north` where possible, rather than mirroring them. This requires ensuring the necessary `south_north` types derive `Serialize`, `Deserialize`, `Clone`, and `Debug`.
+- Use the `south_north` types directly (`StyleSpec`, `PlacementSpec`). No mirroring in frontend.
+- Z-order comes from array index, not from `style.z`; if `style.z` is used, keep it consistent but still respect array order for stacking.
+- Any UI-only affordances (selection, hover) stay outside the serialized document.
 
-Key consumed types:
-- `south_north::style::StyleSpec`
-- `south_north::style::PlacementSpec`
-- `south_north::pf_synth_core::PfSynthArgs`
-
-These will be imported and used within the frontend's `CanvasEntry` struct. Any UI-specific state (like a temporary selection highlight) will be handled in wrapper "view-model" structs in the frontend, not in the core data model.
-
-## 2. Future Audio Integration (Design Consideration)
-While audio implementation is **out of scope** for the current batch, the data model must anticipate it. The `CanvasEntry` serves as the unit for a future audio "audition" feature.
-
-### `PfSynthArgs` to Sound Mapping
-- **Trigger**: A user action (e.g., an "Audition" button on a layer).
-- **Engine**: A future, separate WASM audio crate will perform additive synthesis. The MVP concept is a simple sine wave "pluck" with an amplitude envelope of `e^-5t`.
-- **Core Mechanic**: The synthesis will be based on the `south_north` engine's "overtone/undertone" sine summation for each `PfSynthArgs`.
-- **Mixing**: Each visible layer in the `CanvasDocument` contributes to a composite sound.
-- **Amplitude**: A layer's relative amplitude will be derived from its `placement.output_size` (or `args.r_scale_px`), with larger values mapping to higher amplitude, likely on a normalized scale.
-- **Ignored Fields**: All visual-only data (`style`, color, `placement` offsets/rotation) is ignored during audio synthesis.
+## 2. Audio Stub (out of scope now)
+- Future audio would use `CanvasEntry` as the unit; no audio fields are stored in v1.0 JSON.
+- No placeholders are carried in the schema.
 
 ## 3. Compatibility & Versioning
-Since files are stored on user disks, we cannot run a global DB migration.
-*   **Version Check:** Import rejects `version > CURRENT_VERSION` with an "Upgrade App" toast.
-*   **Backward Compat:** Import accepts `previous_version` and internally upgrades structs to current memory layout.
-*   **PfSynthPreset Support:** Formatting a single `PfSynthPreset` file works by converting it on-the-fly into a `CanvasDocument` with one entry (default style/placement).
+- CURRENT_VERSION = "1.0". Imports must match exactly "1.0"; other versions are rejected.
+- Added fields (palette, meta, fx rail) would require a future version bump; until then, only v1.0 is valid.
+- Optional helper: `CanvasDocument::from_preset` can wrap a `PfSynthPreset` into a single-entry document when a preset file is provided.
 
-## 3. I/O Workflows (Frontend)
+## 4. I/O Workflows (Frontend)
 
 ### Import (Upload/Drag-and-Drop)
-1.  **Parse:** Read JSON.
-2.  **Validate:** Check schema version. Ensure `args` values (alphas, c) are within safe ranges.
-3.  **Upgrade:** Map `PfSynthPreset` -> `CanvasDocument` if needed.
-4.  **Load:** Replace current `CanvasStore` state.
+1) Parse JSON into `CanvasDocument` v1.0. Reject any other version.
+2) Validate fields: canvas_size > 0, entries non-empty, args ranges sane.
+3) Build `LayerMeta` list from context (ids/names/visible) if present elsewhere; otherwise synthesize defaults (visible=true, name "Layer N").
+4) Replace CanvasStore state: doc + metas; ensure `placement.output_size` matches min(width,height) or entry-specific value.
 
 ### Export (Download)
-1.  **Serialize:** Dump `CanvasStore` to JSON.
-2.  **Sanitize:** Remove purely ephemeral UI state (e.g., hover highlights).
-3.  **Download:** Trigger browser download of `canvas_name.json`.
+1) Serialize `CanvasDocument` v1.0 exactly (version, canvas_size, entries with args/theta/style/placement).
+2) LayerMeta (id/label/visible) is not part of v1.0 JSON; keep it in UI-only storage.
+3) Trigger download `<canvas_label>.json`.
 
 ### Snapshotting (Render + Meta)
-When the user clicks "Save Bundle":
-*   The system zips (or bundles) the `CanvasDocument` JSON and the resulting `.png` render together?
-*   *Decision:* For this batch, we stick to separate downloads: "Download JSON" and "Download PNG".
+- Decision: keep separate downloads: "Download JSON" (doc only) and "Download PNG" (render result). No bundle/zip in this batch.
 
-## 4. Backend Parity
-The backend must accept this exact `CanvasDocument` payload for the `/render_canvas` endpoint.
-*   The backend's `render_orchestrator` deserializes `CanvasDocument`.
-*   It iterates `entries`, builds a `south_north::canvas::Canvas`, adds entries, and renders.
-*   This ensures the "What You See Is What You Get" guarantee between WASM preview and Backend high-res.
+## 5. Backend Parity
+- Backend accepts the same `CanvasDocument` JSON at `/render_canvas`.
+- It must render entries in order using `south_north::canvas::Canvas`, respecting placement/style/theta as provided (no extra mutation).
+- Guarantees WYSIWYG across WASM preview and backend render.
