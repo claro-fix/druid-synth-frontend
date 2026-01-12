@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use south_north::style::BlendMode;
 
 use crate::model::fx::FxBoxState;
 use crate::model::trace::TraceState;
@@ -21,11 +22,17 @@ pub struct LayerMeta {
     pub traces: Vec<TraceState>,
     #[serde(default = "default_fx_chain")]
     pub fx_chain: Vec<FxBoxState>,
+    #[serde(default = "default_blend_mode")]
+    pub blend_mode: BlendMode,
+}
+
+fn default_blend_mode() -> BlendMode {
+    BlendMode::Normal
 }
 
 impl LayerMeta {
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
-        let mut meta = Self { id: id.into(), name: name.into(), visible: true, traces: default_traces(), fx_chain: default_fx_chain() };
+        let mut meta = Self { id: id.into(), name: name.into(), visible: true, traces: default_traces(), fx_chain: default_fx_chain(), blend_mode: default_blend_mode() };
         meta.ensure_replicator_head();
         meta
     }

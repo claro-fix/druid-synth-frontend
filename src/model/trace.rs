@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use south_north::style::{BlendMode, Color};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TraceRenderMode {
@@ -14,8 +15,12 @@ impl Default for TraceRenderMode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TraceThetaPreset {
+    HalfSdLeft,
+    HalfSdFull,
+    HalfSdRight,
+    FullSdLeft,
     FullSdFull,
-    HalfSd,
+    FullSdRight,
     Custom,
 }
 
@@ -47,6 +52,32 @@ pub struct TraceState {
     pub render_mode: TraceRenderMode,
     pub shading: ShadingPreset,
     pub fill: bool,
+    #[serde(default = "default_stroke_color")]
+    pub stroke_color: Color,
+    #[serde(default = "default_stroke_width")]
+    pub stroke_width: f32,
+    #[serde(default = "default_fill_color")]
+    pub fill_color: Color,
+    #[serde(default = "default_fill_alpha")]
+    pub fill_alpha: f32,
+    #[serde(default)]
+    pub blend_mode: Option<BlendMode>,
+}
+
+fn default_stroke_color() -> Color {
+    Color::new(1.0, 1.0, 1.0, 1.0)
+}
+
+fn default_stroke_width() -> f32 {
+    3.0
+}
+
+fn default_fill_color() -> Color {
+    Color::new(1.0, 1.0, 1.0, 0.0)
+}
+
+fn default_fill_alpha() -> f32 {
+    1.0
 }
 
 impl Default for TraceState {
@@ -59,6 +90,11 @@ impl Default for TraceState {
             render_mode: TraceRenderMode::Stroke,
             shading: ShadingPreset::None,
             fill: false,
+            stroke_color: default_stroke_color(),
+            stroke_width: default_stroke_width(),
+            fill_color: default_fill_color(),
+            fill_alpha: default_fill_alpha(),
+            blend_mode: None,
         }
     }
 }

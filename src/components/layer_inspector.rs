@@ -8,8 +8,8 @@ use crate::model::layer_meta::LayerMeta;
 use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceThetaPreset};
 use crate::render_orchestrator::RenderTrigger;
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode};
-use south_north::math::SD;
 use south_north::style::{BlendMode, Color, Stroke};
+use crate::theta::{match_theta_window, preset_range, ThetaWindow};
 
 fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMeta>>, selected_trace: UseStateHandle<usize>, layer_idx: usize, mutator: F) {
     let mut metas_v = (*metas).clone();
@@ -25,6 +25,43 @@ fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMe
         selected_trace.set(cur);
     }
     metas.set(metas_v);
+}
+
+fn trace_preset_to_window(preset: &TraceThetaPreset) -> ThetaWindow {
+    match preset {
+        TraceThetaPreset::HalfSdLeft => ThetaWindow::HalfSdLeft,
+        TraceThetaPreset::HalfSdFull => ThetaWindow::HalfSdFull,
+        TraceThetaPreset::HalfSdRight => ThetaWindow::HalfSdRight,
+        TraceThetaPreset::FullSdLeft => ThetaWindow::FullSdLeft,
+        TraceThetaPreset::FullSdFull => ThetaWindow::FullSdFull,
+        TraceThetaPreset::FullSdRight => ThetaWindow::FullSdRight,
+        TraceThetaPreset::Custom => ThetaWindow::Custom,
+    }
+}
+
+fn window_to_trace_preset(window: ThetaWindow) -> TraceThetaPreset {
+    match window {
+        ThetaWindow::HalfSdLeft => TraceThetaPreset::HalfSdLeft,
+        ThetaWindow::HalfSdFull => TraceThetaPreset::HalfSdFull,
+        ThetaWindow::HalfSdRight => TraceThetaPreset::HalfSdRight,
+        ThetaWindow::FullSdLeft => TraceThetaPreset::FullSdLeft,
+        ThetaWindow::FullSdFull => TraceThetaPreset::FullSdFull,
+        ThetaWindow::FullSdRight => TraceThetaPreset::FullSdRight,
+        ThetaWindow::Custom => TraceThetaPreset::Custom,
+    }
+}
+
+fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
+    // Prefer the explicit preset if set; fall back to range matching for idempotence when bounds align.
+    if trace.theta_preset != TraceThetaPreset::Custom {
+        return trace.theta_preset.clone();
+    }
+    let matched = window_to_trace_preset(match_theta_window(trace.theta_start, trace.theta_end, 1e-3));
+    if matched != TraceThetaPreset::Custom {
+        matched
+    } else {
+        TraceThetaPreset::Custom
+    }
 }
 
 #[derive(Properties, Clone, PartialEq)]
@@ -678,6 +715,46 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         })
     };
 
+    let on_move_trace_left = {
+        let metas = metas_state.clone();
+        let selected_trace = selected_trace.clone();
+        Callback::from(move |_| {
+            let mut metas_v = (*metas).clone();
+            let mut new_sel = None;
+            if let Some(meta) = metas_v.get_mut(idx) {
+                let cur = (*selected_trace).min(meta.traces.len().saturating_sub(1));
+                if cur > 0 {
+                    meta.traces.swap(cur, cur - 1);
+                    new_sel = Some(cur - 1);
+                }
+            }
+            metas.set(metas_v);
+            if let Some(sel) = new_sel {
+                selected_trace.set(sel);
+            }
+        })
+    };
+
+    let on_move_trace_right = {
+        let metas = metas_state.clone();
+        let selected_trace = selected_trace.clone();
+        Callback::from(move |_| {
+            let mut metas_v = (*metas).clone();
+            let mut new_sel = None;
+            if let Some(meta) = metas_v.get_mut(idx) {
+                let cur = (*selected_trace).min(meta.traces.len().saturating_sub(1));
+                if cur + 1 < meta.traces.len() {
+                    meta.traces.swap(cur, cur + 1);
+                    new_sel = Some(cur + 1);
+                }
+            }
+            metas.set(metas_v);
+            if let Some(sel) = new_sel {
+                selected_trace.set(sel);
+            }
+        })
+    };
+
     let on_duplicate_trace = {
         let metas = metas_state.clone();
         let selected_trace = selected_trace.clone();
@@ -748,23 +825,27 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             };
                             html! {
                                 <button
-                                    class={classes!("layer-pill", is_active.then_some("layer-pill--active"))}
+                                    class={classes!("layer-pill", is_active.then_some("layer-pill--active"), is_active.then_some("layer-pill--solid"))}
                                     role="tab"
                                     aria-pressed={is_active.to_string()}
                                     aria-label={format!("Select trace {}", t_idx + 1)}
                                     onclick={on_select}
                                 >
-                                    { format!("Trace {}", trace.id.max((t_idx + 1) as u32)) }
+                                    { format!("Trace {}", t_idx + 1) }
                                 </button>
                             }
                         }) }
                         <button class="layer-pill layer-pill--ghost" aria-pressed="false" aria-label="Add trace" onclick={on_add_trace.clone()}>{"+ Add trace"}</button>
                     </div>
-                    <div class="stack-8" role="region" aria-label="Trace settings">
+                    <div class="row gap-4" aria-label="Trace order controls">
+                        <button class="rail-btn" aria-label="Move trace left" onclick={on_move_trace_left.clone()} disabled={*selected_trace == 0}> {"←"} </button>
+                        <button class="rail-btn" aria-label="Move trace right" onclick={on_move_trace_right.clone()} disabled={*selected_trace + 1 >= trace_count}> {"→"} </button>
+                    </div>
+                    <div class="stack-8" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
                         <div class="rail-form-grid">
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>
-                                <select class="input" value={format!("{:?}", active_trace.theta_preset)}
+                                <select class="input" value={format!("{:?}", display_theta_preset(&active_trace))}
                                     oninput={{
                                         let metas = metas_state.clone();
                                         let selected_trace = selected_trace.clone();
@@ -772,30 +853,33 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                             if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                                                 let val = inp.value();
                                                 let preset = match val.as_str() {
+                                                    "HalfSdLeft" => TraceThetaPreset::HalfSdLeft,
+                                                    "HalfSdFull" => TraceThetaPreset::HalfSdFull,
+                                                    "HalfSdRight" => TraceThetaPreset::HalfSdRight,
+                                                    "FullSdLeft" => TraceThetaPreset::FullSdLeft,
                                                     "FullSdFull" => TraceThetaPreset::FullSdFull,
-                                                    "HalfSd" => TraceThetaPreset::HalfSd,
+                                                    "FullSdRight" => TraceThetaPreset::FullSdRight,
                                                     _ => TraceThetaPreset::Custom,
                                                 };
                                                 update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
                                                     t.theta_preset = preset.clone();
-                                                    match preset {
-                                                        TraceThetaPreset::FullSdFull => {
-                                                            t.theta_start = -SD;
-                                                            t.theta_end = SD;
-                                                        }
-                                                        TraceThetaPreset::HalfSd => {
-                                                            t.theta_start = -SD / 2.0;
-                                                            t.theta_end = SD / 2.0;
-                                                        }
-                                                        TraceThetaPreset::Custom => {}
+                                                    if preset != TraceThetaPreset::Custom {
+                                                        let window = trace_preset_to_window(&preset);
+                                                        let (minv, maxv) = preset_range(window, 0.0, 0.0);
+                                                        t.theta_start = minv as f64;
+                                                        t.theta_end = maxv as f64;
                                                     }
                                                 });
                                             }
                                         })
                                     }}
                                 >
+                                    <option value="HalfSdLeft">{"Half [-SD/2, 0]"}</option>
+                                    <option value="HalfSdFull">{"Half [-SD/2, SD/2]"}</option>
+                                    <option value="HalfSdRight">{"Half [0, SD/2]"}</option>
+                                    <option value="FullSdLeft">{"Full [-SD, 0]"}</option>
                                     <option value="FullSdFull">{"Full [-SD, SD]"}</option>
-                                    <option value="HalfSd">{"Half [-SD/2, SD/2]"}</option>
+                                    <option value="FullSdRight">{"Full [0, SD]"}</option>
                                     <option value="Custom">{"Custom"}</option>
                                 </select>
                             </label>
@@ -847,6 +931,59 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     aria-label="Theta end"
                                 />
                             </label>
+                        </div>
+                        <div class="rail-form-grid">
+                            <label class="column" aria-label="Stroke width">
+                                <span class="caption text-dim">{"Stroke width (px)"}</span>
+                                <input
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    value={format!("{:.2}", active_trace.stroke_width)}
+                                    oninput={{
+                                        let metas = metas_state.clone();
+                                        let selected_trace = selected_trace.clone();
+                                        Callback::from(move |e: InputEvent| {
+                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                if let Ok(raw) = inp.value().parse::<f32>() {
+                                                    let width = raw.max(0.0);
+                                                    update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_width = width);
+                                                }
+                                            }
+                                        })
+                                    }}
+                                    class="input"
+                                    aria-label="Stroke width"
+                                />
+                            </label>
+                        </div>
+                        <div class="stack-6">
+                            <ColorPanel
+                                label={"Stroke".to_string()}
+                                color={active_trace.stroke_color}
+                                on_change={{
+                                    let metas = metas_state.clone();
+                                    let selected_trace = selected_trace.clone();
+                                    Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_color = c))
+                                }}
+                            />
+                            {
+                                if matches!(active_trace.render_mode, TraceRenderMode::Points) {
+                                    html! {}
+                                } else {
+                                    html! {
+                                        <ColorPanel
+                                            label={"Fill".to_string()}
+                                            color={active_trace.fill_color}
+                                            on_change={{
+                                                let metas = metas_state.clone();
+                                                let selected_trace = selected_trace.clone();
+                                                Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_color = c))
+                                            }}
+                                        />
+                                    }
+                                }
+                            }
                         </div>
                         <div class="rail-form-grid">
                             <div class="column" aria-label="Render mode">
