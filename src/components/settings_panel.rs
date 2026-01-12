@@ -1,5 +1,6 @@
 use yew::prelude::*;
 
+use crate::components::canvas_store::use_canvas_store;
 use crate::components::toast::{ToastApi, ToastRequest};
 use crate::components::settings::helpers::DEFAULT_ZOOM_SNAPS;
 
@@ -306,21 +307,33 @@ pub fn settings_panel() -> Html {
 
     // Orchestrator (manual render trigger) acquired before html! macro to avoid parser confusion
     let orchestrator = crate::render_orchestrator::use_render_orchestrator();
+    let activations_handle = orchestrator.as_ref().and_then(|s| s.activations_handle());
+    let muted_handle = orchestrator.as_ref().and_then(|s| s.muted_handle());
+    let canvas_store = use_canvas_store();
     let toast_api_manual = toast_api.clone();
     let on_manual_render = {
         let orchestrator_local = orchestrator.clone();
+        let canvas_store = canvas_store.clone();
+        let activations_handle = activations_handle.clone();
+        let muted_handle = muted_handle.clone();
         Callback::from(move |_: web_sys::MouseEvent| {
-            if let Some(svc) = orchestrator_local.as_ref() {
-                svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
-                if let Some(api) = toast_api_manual.clone() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "Render requested".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info),
-                        duration_ms: Some(1800),
-                    });
-                }
+            let Some(store) = canvas_store.as_ref() else { return; };
+            let Some(svc) = orchestrator_local.as_ref() else { return; };
+            let acts = activations_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
+            let muted = muted_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
+            let min_dim = store.doc.canvas_size.0.min(store.doc.canvas_size.1);
+            let size = crate::core::RenderSize::Custom(min_dim);
+            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
+            let payload = crate::render_orchestrator::assemble_payload(&(*store.doc), &(*store.metas), &acts, &muted, size, include_label);
+            svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest, payload);
+            if let Some(api) = toast_api_manual.clone() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "Render requested".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Info),
+                    duration_ms: Some(1800),
+                });
             }
         })
     };

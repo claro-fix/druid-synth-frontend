@@ -117,7 +117,7 @@ pub(crate) fn is_url_retained(url: &str) -> bool {
     }
 }
 
-type CacheKeyT = (String, u32, bool);
+type CacheKeyT = (String, String, u32, bool);
 pub struct LruCache {
     cap: usize,
     map: HashMap<CacheKeyT, String>,

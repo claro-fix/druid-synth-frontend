@@ -19,7 +19,7 @@ impl Snapshot {
 
 /// Minimal service API exposed to UI via context.
 pub trait OrchestratorService {
-    fn request(&self, trigger: super::core::RenderTrigger);
+    fn request(&self, trigger: super::core::RenderTrigger, payload: super::payload::RenderPayload);
     fn set_debounce(&self, ms: u32);
     fn snapshot(&self) -> Snapshot;
     fn set_size(&self, size: RenderSize);
@@ -71,9 +71,9 @@ impl<C: super::clock::Clock> OrchestratorServiceRc<C> {
     }
 }
 impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
-    fn request(&self, trigger: super::core::RenderTrigger) {
+    fn request(&self, trigger: super::core::RenderTrigger, payload: super::payload::RenderPayload) {
         if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
-            borrow.request(trigger);
+            borrow.request(trigger, payload);
         }
     }
     fn set_debounce(&self, ms: u32) {

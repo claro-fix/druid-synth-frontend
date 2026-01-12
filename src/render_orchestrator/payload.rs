@@ -1,4 +1,5 @@
 use pf_synth_shared::{CanvasDocument, DEFAULT_THETA_SAMPLES, PfSynthPreset};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use south_north::canvas::ThetaSpec;
 use south_north::pf_synth::core::PfSynthArgs;
@@ -75,4 +76,117 @@ pub fn hash_render_payload(payload: &RenderPayload) -> Result<String, String> {
     hasher.update(payload.size.pixels().to_le_bytes());
     hasher.update([payload.include_label as u8]);
     Ok(hex::encode(hasher.finalize()))
+}
+
+/// Deterministic geometry-only hash (theta, placement, args, canvas size/version).
+pub fn hash_geometry(payload: &RenderPayload) -> Result<String, String> {
+    let entries: Vec<_> = payload
+        .doc
+        .entries
+        .iter()
+        .map(|e| json!({
+            "args": e.args,
+            "theta": e.theta,
+            "placement": e.placement,
+        }))
+        .collect();
+    let value = json!({
+        "version": payload.doc.version,
+        "canvas_size": payload.doc.canvas_size,
+        "entries": entries,
+    });
+    let mut hasher = Sha256::new();
+    hasher.update(serde_json::to_vec(&value).map_err(|e| e.to_string())?);
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Deterministic style-only hash (style, z/visibility; excludes geometry).
+pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
+    let entries: Vec<_> = payload
+        .doc
+        .entries
+        .iter()
+        .map(|e| json!({
+            "style": e.style,
+        }))
+        .collect();
+    let value = json!({
+        "version": payload.doc.version,
+        "canvas_size": payload.doc.canvas_size,
+        "entries": entries,
+        "include_label": payload.include_label,
+    });
+    let mut hasher = Sha256::new();
+    hasher.update(serde_json::to_vec(&value).map_err(|e| e.to_string())?);
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Assemble a render payload from UI state (muted activations already applied).
+pub fn assemble_payload(
+    doc: &CanvasDocument,
+    metas: &[LayerMeta],
+    activations: &[f32],
+    muted: &[bool],
+    size: RenderSize,
+    include_label: bool,
+) -> RenderPayload {
+    let mut doc_clone = doc.clone();
+    if let Some(entry) = doc_clone.entries.first_mut() {
+        let effective = apply_mute(activations, muted);
+        entry.args.v = effective.iter().map(|&x| x as f64).collect();
+    }
+    let filtered_doc = filter_visible_entries(&doc_clone, metas);
+    RenderPayload { doc: filtered_doc, size, include_label }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
+    use south_north::math::SD as SN_SD;
+    use south_north::pf_synth::core::PfSynthArgs;
+    use south_north::style::BlendMode;
+
+    fn base_payload() -> RenderPayload {
+        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 512.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (512, 512), entries: vec![entry] };
+        RenderPayload { doc, size: RenderSize::Px512, include_label: true }
+    }
+
+    #[test]
+    fn style_only_change_keeps_geometry_hash() {
+        let mut p1 = base_payload();
+        let mut p2 = p1.clone();
+        if let Some(entry) = p2.doc.entries.first_mut() {
+            entry.style.blend_mode = BlendMode::Screen;
+        }
+        let g1 = hash_geometry(&p1).expect("geom hash ok");
+        let g2 = hash_geometry(&p2).expect("geom hash ok");
+        assert_eq!(g1, g2, "geometry hash unchanged by style tweaks");
+        let s1 = hash_style(&p1).expect("style hash ok");
+        let s2 = hash_style(&p2).expect("style hash ok");
+        assert_ne!(s1, s2, "style hash changes when style changes");
+    }
+
+    #[test]
+    fn geometry_change_preserves_style_hash() {
+        let mut p1 = base_payload();
+        let mut p2 = p1.clone();
+        if let Some(entry) = p2.doc.entries.first_mut() {
+            entry.args.v[0] = 2.0;
+        }
+        let g1 = hash_geometry(&p1).expect("geom hash ok");
+        let g2 = hash_geometry(&p2).expect("geom hash ok");
+        assert_ne!(g1, g2, "geometry hash should differ when args change");
+        let s1 = hash_style(&p1).expect("style hash ok");
+        let s2 = hash_style(&p2).expect("style hash ok");
+        assert_eq!(s1, s2, "style hash should stay stable when geometry changes");
+    }
 }

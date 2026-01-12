@@ -171,10 +171,23 @@ pub fn split_layout() -> Html {
     }
     let render_trigger = {
         let orchestrator_service = orchestrator_service.clone();
+        let canvas_store = canvas_store.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let include_label = include_label.clone();
+        let render_size = render_size.clone();
         Callback::from(move |t: crate::render_orchestrator::RenderTrigger| {
-            if let Some(svc) = orchestrator_service.as_ref() {
-                svc.request(t);
-            }
+            let Some(store) = canvas_store.as_ref() else { return; };
+            let Some(svc) = orchestrator_service.as_ref() else { return; };
+            let payload = crate::render_orchestrator::assemble_payload(
+                &(*store.doc),
+                &(*store.metas),
+                &(*activations),
+                &(*muted),
+                *render_size,
+                *include_label,
+            );
+            svc.request(t, payload);
         })
     };
     // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.

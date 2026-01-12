@@ -6,7 +6,7 @@ use pf_synth_shared::{CanvasDocument, PfSynthPreset};
 use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
-use super::payload::{RenderPayload, filter_visible_entries, hash_render_payload, params_from_document};
+use super::payload::{RenderPayload, hash_geometry, hash_render_payload, hash_style, params_from_document};
 use crate::model::layer_meta::LayerMeta;
 
 pub struct RenderOrchestrator<C: super::clock::Clock> {
@@ -30,6 +30,7 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) muted: UseStateHandle<Vec<bool>>,
     pub(crate) last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
     pub(crate) on_execute: Option<Callback<crate::RenderArgs>>,
+    pub(crate) pending_payload: Option<RenderPayload>,
 }
 
 impl<C: super::clock::Clock> RenderOrchestrator<C> {
@@ -130,46 +131,21 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             muted,
             last_completed_id,
             on_execute,
+            pending_payload: None,
         }
     }
 
-    fn snapshot_payload(&self) -> Result<(RenderPayload, Vec<f32>, (f64, f64), f64, f64), String> {
-        let size_val = (*self.size).clone();
-        let include_label_val = *self.include_label;
-        let domain_mode_val = (*self.domain_mode_state).clone();
-        let r_bias_val = *self.r_bias_px;
-        let r_scale_val = *self.r_scale_px;
-        let acts = (*self.activations).clone();
-        let muted = (*self.muted).clone();
-        let effective_acts = crate::core::apply_mute(&acts, &muted);
-        let mut doc_val = (*self.doc).clone();
-        let metas_val = (*self.metas).clone();
-        if let Some(entry) = doc_val.entries.first_mut() {
-            entry.args.v = effective_acts.iter().map(|&x| x as f64).collect();
-        }
-        let filtered_doc = filter_visible_entries(&doc_val, &metas_val);
-        let payload = RenderPayload { doc: filtered_doc, size: size_val, include_label: include_label_val };
-        let theta_window = crate::core::domain_to_window(&domain_mode_val);
-        Ok((payload, effective_acts, theta_window, r_bias_val, r_scale_val))
-    }
     pub fn set_debounce_ms(&mut self, debounce_ms: u32) {
         let mut core = self.core.borrow_mut();
         core.debounce_ms = debounce_ms;
         let now = self.clock.now_ms();
         core.recompute_max_wait(now);
     }
-    pub fn request(&mut self, trigger: RenderTrigger) {
+    pub fn request(&mut self, trigger: RenderTrigger, payload: RenderPayload) {
         let policy = crate::persistence::get_render_trigger_policy();
         if !should_trigger(&policy, &trigger) {
             return;
         }
-        let (payload, effective_acts, (theta_min, theta_max), _r_bias_val, _r_scale_val) = match self.snapshot_payload() {
-            Ok(v) => v,
-            Err(e) => {
-                self.error.set(Some(format!("payload error: {}", e)));
-                return;
-            }
-        };
         let hash = match hash_render_payload(&payload) {
             Ok(h) => h,
             Err(e) => {
@@ -186,8 +162,10 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             };
             if skip {
                 self.core.borrow_mut().metrics.skipped_hash_match += 1;
+                self.pending_payload = None;
                 return;
             }
+            self.pending_payload = Some(payload);
             {
                 let mut core = self.core.borrow_mut();
                 core.request(now, trigger.clone(), hash);
@@ -197,6 +175,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             self.poll();
             return;
         }
+        self.pending_payload = Some(payload);
         self.core.borrow_mut().request(now, trigger, hash);
         let poll_after = self.core.borrow().debounce_ms;
         let weak_self = self.self_weak.as_ref().cloned();
@@ -222,11 +201,34 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-        let (payload, effective_acts, (theta_min, theta_max), r_bias_val, r_scale_val) = match self.snapshot_payload() {
-            Ok(v) => v,
-            Err(e) => {
-                self.error.set(Some(format!("payload error: {}", e)));
+        let payload = match self.pending_payload.take() {
+            Some(p) => p,
+            None => {
+                self.error.set(Some("payload missing".into()));
                 self.loading.set(false);
+                self.core.borrow_mut().complete(req_id, hash.clone(), None);
+                return;
+            }
+        };
+        let domain_mode_val = (*self.domain_mode_state).clone();
+        let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
+        let r_bias_val = *self.r_bias_px;
+        let r_scale_val = *self.r_scale_px;
+        let geom_hash = match super::payload::hash_geometry(&payload) {
+            Ok(h) => h,
+            Err(e) => {
+                self.error.set(Some(format!("hash error: {}", e)));
+                self.loading.set(false);
+                self.core.borrow_mut().complete(req_id, hash.clone(), None);
+                return;
+            }
+        };
+        let style_hash = match super::payload::hash_style(&payload) {
+            Ok(h) => h,
+            Err(e) => {
+                self.error.set(Some(format!("hash error: {}", e)));
+                self.loading.set(false);
+                self.core.borrow_mut().complete(req_id, hash.clone(), None);
                 return;
             }
         };
@@ -254,7 +256,12 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             cb.emit(args);
         }
         // Debug: emit the effective size/scale and theta window before dispatching
-        let nz_count = effective_acts.iter().filter(|&&x| x != 0.0).count();
+        let nz_count = payload
+            .doc
+            .entries
+            .first()
+            .map(|e| e.args.v.iter().filter(|&&x| x != 0.0).count())
+            .unwrap_or(0);
         crate::log(&format!(
             "orchestrator: execute request size_px={} r_scale_px={:.2} theta=[{:.6},{:.6}] nz={}",
             payload.size.pixels(),
@@ -278,9 +285,11 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let last_completed_id = self.last_completed_id.clone();
         let core_rc = self.core.clone();
         let started_ms = self.clock.now_ms();
+        let geom_hash_cl = geom_hash.clone();
+        let style_hash_cl = style_hash.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let req_hash = hash.clone();
-            let key = (req_hash.clone(), payload.size.pixels(), payload.include_label);
+            let key = (geom_hash_cl.clone(), style_hash_cl.clone(), payload.size.pixels(), payload.include_label);
             if let Some(url) = cache.borrow_mut().get(&key).cloned() {
                 log("orchestrator: cache hit (execute)");
                 let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
