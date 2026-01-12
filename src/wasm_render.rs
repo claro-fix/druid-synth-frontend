@@ -299,6 +299,30 @@ mod tests {
     }
 
     #[test]
+    fn complete_fires_when_latest_matches_req() {
+        clear_pools();
+        let payload = base_payload();
+        let mut completes = 0u32;
+        let mut frames = 0u32;
+        render_wasm_progressive(
+            payload,
+            11,
+            || 11,
+            |msg| {
+                match msg {
+                    ProgressiveMessage::Frame(_) => frames += 1,
+                    ProgressiveMessage::Complete { .. } => completes += 1,
+                    _ => {}
+                }
+                Ok(())
+            },
+        )
+        .expect("progressive render ok");
+        assert_eq!(frames, 7, "should emit seven frames when current");
+        assert_eq!(completes, 1, "complete should fire once when latest matches");
+    }
+
+    #[test]
     fn stale_request_emits_no_frames_or_complete() {
         let payload = base_payload();
         let mut frames = 0u32;

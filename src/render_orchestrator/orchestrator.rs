@@ -8,6 +8,7 @@ use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
+use super::RenderMode;
 use super::globals::BloomStatus;
 use crate::wasm_render::{render_wasm_progressive, ProgressiveMessage};
 use crate::model::layer_meta::LayerMeta;
@@ -22,6 +23,7 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) size: UseStateHandle<RenderSize>,
     pub(crate) domain_mode_state: UseStateHandle<crate::core::DomainMode>,
     pub(crate) include_label: UseStateHandle<bool>,
+    pub(crate) render_mode: UseStateHandle<RenderMode>,
     pub(crate) r_bias_px: UseStateHandle<f64>,
     pub(crate) r_scale_px: UseStateHandle<f64>,
     pub(crate) cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
@@ -57,6 +59,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
         include_label: UseStateHandle<bool>,
+        render_mode: UseStateHandle<RenderMode>,
         r_bias_px: UseStateHandle<f64>,
         r_scale_px: UseStateHandle<f64>,
         cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
@@ -80,6 +83,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             size,
             domain_mode_state,
             include_label,
+            render_mode,
             r_bias_px,
             r_scale_px,
             cache,
@@ -108,6 +112,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
         include_label: UseStateHandle<bool>,
+        render_mode: UseStateHandle<RenderMode>,
         r_bias_px: UseStateHandle<f64>,
         r_scale_px: UseStateHandle<f64>,
         cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
@@ -136,6 +141,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             size,
             domain_mode_state,
             include_label,
+            render_mode,
             r_bias_px,
             r_scale_px,
             cache,
@@ -225,9 +231,14 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
+        let render_mode_val = *self.render_mode;
         self.loading.set(true);
         self.error.set(None);
-        super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false }));
+        if matches!(render_mode_val, RenderMode::WasmBloom) {
+            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false }));
+        } else {
+            super::globals::set_bloom_status(None);
+        }
         let pending = match self.pending.take() {
             Some(p) => p,
             None => {
@@ -423,60 +434,64 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             })
         };
 
-        // Kick off progressive WASM render with latest-wins guard, then gate backend until Complete/Error.
-        {
-            let core_for_latest = self.core.clone();
-            let backend_started = std::rc::Rc::new(Cell::new(false));
-            let backend_launcher_cl = backend_launcher.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let core_for_latest_for_latest = core_for_latest.clone();
-                let core_for_latest_for_send = core_for_latest.clone();
-                let core_for_latest_for_error = core_for_latest.clone();
-                let latest_req_id = move || {
-                    let c = core_for_latest_for_latest.borrow();
-                    c.in_flight_req_id.unwrap_or_else(|| c.next_req_id.saturating_sub(1))
-                };
-                let backend_started_cl = backend_started.clone();
-                let backend_launcher_now = backend_launcher_cl.clone();
-                let send = move |msg: ProgressiveMessage| {
-                    if let Some(cb) = progressive_cb.as_ref() {
-                        cb.emit(msg.clone());
-                    }
-                    let still_current = core_for_latest_for_send.borrow().in_flight_req_id == Some(req_id);
-                    match msg {
-                        ProgressiveMessage::Frame(frame) if frame.req_id == req_id && still_current => {
-                            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(frame.pass), complete: false }));
+        match render_mode_val {
+            RenderMode::BackendOnly => {
+                backend_launcher.clone()();
+            }
+            RenderMode::WasmBloom => {
+                let core_for_latest = self.core.clone();
+                let backend_started = std::rc::Rc::new(Cell::new(false));
+                let backend_launcher_cl = backend_launcher.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let core_for_latest_for_latest = core_for_latest.clone();
+                    let core_for_latest_for_send = core_for_latest.clone();
+                    let core_for_latest_for_error = core_for_latest.clone();
+                    let latest_req_id = move || {
+                        let c = core_for_latest_for_latest.borrow();
+                        c.in_flight_req_id.unwrap_or_else(|| c.next_req_id.saturating_sub(1))
+                    };
+                    let backend_started_cl = backend_started.clone();
+                    let backend_launcher_now = backend_launcher_cl.clone();
+                    let send = move |msg: ProgressiveMessage| {
+                        if let Some(cb) = progressive_cb.as_ref() {
+                            cb.emit(msg.clone());
                         }
-                        ProgressiveMessage::Complete { req_id: rid } if rid == req_id && still_current => {
-                            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(6), complete: true }));
-                            if !backend_started_cl.get() {
-                                backend_started_cl.set(true);
-                                backend_launcher_now.clone()();
+                        let still_current = core_for_latest_for_send.borrow().in_flight_req_id == Some(req_id);
+                        match msg {
+                            ProgressiveMessage::Frame(frame) if frame.req_id == req_id && still_current => {
+                                super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(frame.pass), complete: false }));
                             }
+                            ProgressiveMessage::Complete { req_id: rid } if rid == req_id && still_current => {
+                                super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(6), complete: true }));
+                                if !backend_started_cl.get() {
+                                    backend_started_cl.set(true);
+                                    backend_launcher_now.clone()();
+                                }
+                            }
+                            ProgressiveMessage::Error { req_id: rid, .. } if rid == req_id && still_current => {
+                                super::globals::set_bloom_status(None);
+                                if !backend_started_cl.get() {
+                                    backend_started_cl.set(true);
+                                    backend_launcher_now.clone()();
+                                }
+                            }
+                            _ => {}
                         }
-                        ProgressiveMessage::Error { req_id: rid, .. } if rid == req_id && still_current => {
+                        Ok(())
+                    };
+                    if let Err(e) = render_wasm_progressive(payload_for_progressive, req_id, latest_req_id, send) {
+                        log(&format!("wasm render error: {}", e));
+                        let still_current = core_for_latest_for_error.borrow().in_flight_req_id == Some(req_id);
+                        if still_current {
                             super::globals::set_bloom_status(None);
-                            if !backend_started_cl.get() {
-                                backend_started_cl.set(true);
-                                backend_launcher_now.clone()();
+                            if !backend_started.get() {
+                                backend_started.set(true);
+                                backend_launcher_cl();
                             }
                         }
-                        _ => {}
                     }
-                    Ok(())
-                };
-                if let Err(e) = render_wasm_progressive(payload_for_progressive, req_id, latest_req_id, send) {
-                    log(&format!("wasm render error: {}", e));
-                    let still_current = core_for_latest_for_error.borrow().in_flight_req_id == Some(req_id);
-                    if still_current {
-                        super::globals::set_bloom_status(None);
-                        if !backend_started.get() {
-                            backend_started.set(true);
-                            backend_launcher_cl();
-                        }
-                    }
-                }
-            });
+                });
+            }
         }
 
         self.core.borrow_mut().metrics.last_trigger_kind = trigger;
@@ -549,5 +564,12 @@ mod tests {
         core.request(0, RenderTrigger::ExplicitUserRequest, pending.cache_key.clone());
         assert_eq!(core.metrics.skipped_hash_match, 1, "explicit request with matching cache key should skip");
         assert!(core.pending_hash.is_none(), "no pending render should be queued when skipped");
+    }
+
+    #[test]
+    fn params_from_document_returns_some_for_prebuilt_doc() {
+        let payload = base_payload();
+        let params = params_from_document(&payload.doc);
+        assert!(params.is_some(), "prebuilt single-entry doc should yield params");
     }
 }

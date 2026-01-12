@@ -12,6 +12,7 @@ pub struct Snapshot {
     pub metrics: OrchestratorMetrics,
     pub bloom_status: Option<super::BloomStatus>,
     pub backend_in_flight: bool,
+    pub render_mode: super::RenderMode,
 }
 impl Snapshot {
     pub fn avg_latency(&self) -> Option<f32> {
@@ -26,6 +27,7 @@ pub trait OrchestratorService {
     fn snapshot(&self) -> Snapshot;
     fn set_size(&self, size: RenderSize);
     fn set_radius_params(&self, r_bias_px: f64, r_scale_px: f64);
+    fn set_render_mode(&self, mode: super::RenderMode);
     /// Access underlying activations state handle (shared source of truth).
     fn activations_handle(&self) -> Option<yew::UseStateHandle<Vec<f32>>>;
     /// Access muted flags state handle.
@@ -89,7 +91,8 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
         let bloom_status = super::globals::global_bloom_status();
         let backend_in_flight = metrics.in_flight;
         let error_message = metrics.last_error_message.clone();
-        Snapshot { object_url, loading: backend_in_flight, error_message, metrics, bloom_status, backend_in_flight }
+        let render_mode = *self.inner.borrow().render_mode;
+        Snapshot { object_url, loading: backend_in_flight, error_message, metrics, bloom_status, backend_in_flight, render_mode }
     }
     fn set_size(&self, size: RenderSize) {
         if let Some(borrow) = self.inner.try_borrow().ok() {
@@ -105,6 +108,14 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
             }
             if *borrow.r_scale_px != r_scale_px {
                 borrow.r_scale_px.set(r_scale_px);
+            }
+        }
+    }
+    fn set_render_mode(&self, mode: super::RenderMode) {
+        if let Some(borrow) = self.inner.try_borrow().ok() {
+            let handle = borrow.render_mode.clone();
+            if *handle != mode {
+                handle.set(mode);
             }
         }
     }

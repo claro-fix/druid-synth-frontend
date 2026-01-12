@@ -12,7 +12,7 @@ pub struct AppProviderProps {
 pub fn app_provider(props: &AppProviderProps) -> Html {
     #[cfg(target_arch = "wasm32")]
     {
-        use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
+        use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderMode, RenderOrchestrator};
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
         use crate::model::layer_meta::LayerMeta;
         use std::cell::RefCell;
@@ -46,6 +46,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let initial_domain_mode = crate::core::DomainMode::FullSdFull;
         let domain_mode_state = use_state(|| initial_domain_mode.clone());
         let include_label = use_state(|| true);
+        let render_mode = use_state(RenderMode::default);
         // Initialize radius bias to zero (fixed, non-editable).
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
         // Seed a few activation values to produce visible geometry on first render.
@@ -191,6 +192,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             size,
             domain_mode_state,
             include_label,
+            render_mode,
             r_bias_px,
             r_scale_px,
             cache,
