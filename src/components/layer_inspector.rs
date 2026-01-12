@@ -21,6 +21,34 @@ fn emit_error(api: &Option<ToastApi>, msg: String) {
     }
 }
 
+fn with_stroke_style(entry: &CanvasEntry, mode: RenderMode) -> CanvasEntry {
+    let mut updated = entry.clone();
+    let stroke_width = updated.style.stroke.map(|s| s.width).unwrap_or(2.0);
+    let base_color = updated
+        .style
+        .stroke
+        .map(|s| s.color)
+        .or_else(|| match updated.style.fill {
+            CanvasFill::Flat { color, .. } => Some(color),
+            _ => None,
+        })
+        .unwrap_or(Color::WHITE);
+
+    updated.theta.mode = mode;
+    updated.style.stroke = Some(Stroke::new(stroke_width, base_color));
+
+    match mode {
+        RenderMode::Points => {
+            updated.style.fill = CanvasFill::Flat { color: base_color, alpha: 1.0 };
+        }
+        RenderMode::Path => {
+            updated.style.fill = CanvasFill::Stroke;
+        }
+    }
+
+    updated
+}
+
 #[derive(Properties, Clone)]
 pub struct LayerSectionProps {
     pub entry: CanvasEntry,
@@ -36,9 +64,7 @@ impl PartialEq for LayerSectionProps {
 #[function_component(LayerArgsSection)]
 pub fn layer_args_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
-    let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(0.0);
-    let stroke_color = props.entry.style.stroke.map(|s| s.color).unwrap_or(Color::WHITE);
-    let stroke_enabled = props.entry.style.stroke.is_some();
+    let stroke_style = props.entry.theta.mode;
 
     let on_yarn_alpha = {
         let entry = props.entry.clone();
@@ -135,50 +161,20 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             }
         })
     };
-    let on_toggle_stroke = {
+    let on_set_style_contour = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         Callback::from(move |_| {
-            let mut updated = entry.clone();
-            if updated.style.stroke.is_some() {
-                updated.style.stroke = None;
-            } else {
-                updated.style.stroke = Some(Stroke::new(1.0, Color::WHITE));
-            }
+            let updated = with_stroke_style(&entry, RenderMode::Path);
             on_change.emit(updated);
         })
     };
-    let on_stroke_color = {
+    let on_set_style_points = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
-        Callback::from(move |color: Color| {
-            let mut updated = entry.clone();
-            let width = updated.style.stroke.map(|s| s.width).unwrap_or(1.0);
-            updated.style.stroke = Some(Stroke::new(width, color));
+        Callback::from(move |_| {
+            let updated = with_stroke_style(&entry, RenderMode::Points);
             on_change.emit(updated);
-        })
-    };
-    let on_stroke_width = {
-        let entry = props.entry.clone();
-        let on_change = props.on_change.clone();
-        let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f32>() {
-                    match validate_stroke_width(raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            if let Some(stroke) = &mut updated.style.stroke {
-                                stroke.width = v;
-                            } else {
-                                updated.style.stroke = Some(Stroke::new(v, Color::WHITE));
-                            }
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
-                }
-            }
         })
     };
     html! {
@@ -213,20 +209,29 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             </div>
             <div class="rail-section">
                 <div class="rail-form-grid">
-                    <div class="column" aria-label="Stroke enabled">
-                        <span class="caption text-dim">{"Stroke"}</span>
+                    <div class="column" aria-label="Stroke style">
+                        <span class="caption text-dim">{"Stroke Style"}</span>
                         <div class="row gap-4 items-center">
-                            <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke} data-testid="args-toggle-stroke">{ if stroke_enabled { "On" } else { "Off" } }</button>
+                            <button
+                                class={classes!("btn", if matches!(stroke_style, RenderMode::Path) { "btn-primary" } else { "btn-ghost" })}
+                                aria-pressed={matches!(stroke_style, RenderMode::Path).to_string()}
+                                onclick={on_set_style_contour.clone()}
+                                data-testid="args-stroke-style-contour"
+                            >
+                                {"Contour"}
+                            </button>
+                            <button
+                                class={classes!("btn", if matches!(stroke_style, RenderMode::Points) { "btn-primary" } else { "btn-ghost" })}
+                                aria-pressed={matches!(stroke_style, RenderMode::Points).to_string()}
+                                onclick={on_set_style_points.clone()}
+                                data-testid="args-stroke-style-points"
+                            >
+                                {"Points"}
+                            </button>
                         </div>
                     </div>
-                    <label class="column" aria-label="Stroke width">
-                        <span class="caption text-dim">{"Stroke width"}</span>
-                        <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
-                    </label>
-                    <div class="rail-span-2">
-                        <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("args-stroke-color-panel".to_string())} />
-                    </div>
                 </div>
+                <p class="caption text-dim m-0">{"Style & Shading adopts defaults when switching modes."}</p>
             </div>
         </div>
     }
@@ -273,19 +278,6 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
             }
         })
     };
-    let on_mode_change = {
-        let entry = props.entry.clone();
-        let on_change = props.on_change.clone();
-        Callback::from(move |e: Event| {
-            if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                let value = sel.value();
-                let mode = if value == "Points" { RenderMode::Points } else { RenderMode::Path };
-                let mut updated = entry.clone();
-                updated.theta.mode = mode;
-                on_change.emit(updated);
-            }
-        })
-    };
     let on_theta_window_change = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
@@ -303,13 +295,6 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
                     <span class="caption text-dim">{"Samples"}</span>
                     <input type="number" min="1" step="1" value={props.entry.theta.samples.to_string()} oninput={on_samples} class="input" />
                 </label>
-                <label class="column" aria-label="Render mode">
-                    <span class="caption text-dim">{"Mode"}</span>
-                    <select class="select" value={match props.entry.theta.mode { RenderMode::Points => "Points", _ => "Path" }} onchange={on_mode_change}>
-                        <option value="Path">{"Path"}</option>
-                        <option value="Points">{"Points"}</option>
-                    </select>
-                </label>
             </div>
             <crate::components::theta_window_section::ThetaWindowSection
                 render_trigger={Callback::from(|_rt: RenderTrigger| {})}
@@ -322,37 +307,76 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
 #[function_component(LayerStyleSection)]
 pub fn layer_style_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
-    let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(0.0);
-    let stroke_color = props.entry.style.stroke.map(|s| s.color).unwrap_or(Color::WHITE);
+    let stroke_style = props.entry.theta.mode;
+    let is_points = matches!(stroke_style, RenderMode::Points);
+    let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(2.0);
+    let primary_color = props
+        .entry
+        .style
+        .stroke
+        .map(|s| s.color)
+        .or_else(|| match props.entry.style.fill {
+            CanvasFill::Flat { color, .. } => Some(color),
+            _ => None,
+        })
+        .unwrap_or(Color::WHITE);
     let blend_mode = props.entry.style.blend_mode;
-    let stroke_enabled = props.entry.style.stroke.is_some();
-    let fill_enabled = !matches!(props.entry.style.fill, CanvasFill::Stroke);
-    let (fill_color, _fill_alpha) = match props.entry.style.fill {
-        CanvasFill::Flat { color, alpha } => (Color::new(color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)), alpha),
-        _ => (Color::WHITE, 1.0),
+    let fill_enabled = matches!(props.entry.style.fill, CanvasFill::Flat { .. });
+    let fill_color = match props.entry.style.fill {
+        CanvasFill::Flat { color, alpha } => Color::new(color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)),
+        _ => Color::WHITE,
     };
 
-    let on_toggle_stroke = {
+    let on_set_style_contour = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         Callback::from(move |_| {
-            let mut updated = entry.clone();
-            if updated.style.stroke.is_some() {
-                updated.style.stroke = None;
-            } else {
-                updated.style.stroke = Some(Stroke::new(1.0, Color::WHITE));
-            }
+            let updated = with_stroke_style(&entry, RenderMode::Path);
             on_change.emit(updated);
         })
     };
-    let on_stroke_color = {
+    let on_set_style_points = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        Callback::from(move |_| {
+            let updated = with_stroke_style(&entry, RenderMode::Points);
+            on_change.emit(updated);
+        })
+    };
+    let on_primary_color = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         Callback::from(move |color: Color| {
             let mut updated = entry.clone();
             let width = updated.style.stroke.map(|s| s.width).unwrap_or(1.0);
             updated.style.stroke = Some(Stroke::new(width, color));
+            if matches!(updated.theta.mode, RenderMode::Points) {
+                updated.style.fill = CanvasFill::Flat { color, alpha: 1.0 };
+            }
             on_change.emit(updated);
+        })
+    };
+    let on_stroke_width = {
+        let entry = props.entry.clone();
+        let on_change = props.on_change.clone();
+        let toast_api = toast_api.clone();
+        Callback::from(move |e: InputEvent| {
+            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                if let Ok(raw) = inp.value().parse::<f32>() {
+                    match validate_stroke_width(raw) {
+                        Ok(v) => {
+                            let mut updated = entry.clone();
+                            if let Some(stroke) = &mut updated.style.stroke {
+                                stroke.width = v;
+                            } else {
+                                updated.style.stroke = Some(Stroke::new(v, Color::WHITE));
+                            }
+                            on_change.emit(updated);
+                        }
+                        Err(msg) => emit_error(&toast_api, msg),
+                    }
+                }
+            }
         })
     };
     let on_toggle_fill = {
@@ -381,29 +405,6 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
             on_change.emit(updated);
         })
     };
-    let on_stroke_width = {
-        let entry = props.entry.clone();
-        let on_change = props.on_change.clone();
-        let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f32>() {
-                    match validate_stroke_width(raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            if let Some(stroke) = &mut updated.style.stroke {
-                                stroke.width = v;
-                            } else {
-                                updated.style.stroke = Some(Stroke::new(v, Color::WHITE));
-                            }
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
-                }
-            }
-        })
-    };
     let on_blend_change = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
@@ -428,17 +429,30 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
     html! {
         <div class="stack-8" data-testid="layer-style-section">
             <div class="rail-form-grid">
-                <label class="column" aria-label="Stroke toggle">
-                    <span class="caption text-dim">{"Stroke"}</span>
-                    <button class={classes!("btn", if stroke_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={stroke_enabled.to_string()} onclick={on_toggle_stroke.clone()} data-testid="toggle-stroke">{"Stroke"}</button>
-                </label>
+                <div class="column" aria-label="Stroke style">
+                    <span class="caption text-dim">{"Stroke Style"}</span>
+                    <div class="row gap-4 items-center">
+                        <button
+                            class={classes!("btn", if matches!(stroke_style, RenderMode::Path) { "btn-primary" } else { "btn-ghost" })}
+                            aria-pressed={matches!(stroke_style, RenderMode::Path).to_string()}
+                            onclick={on_set_style_contour.clone()}
+                            data-testid="style-stroke-style-contour"
+                        >
+                            {"Contour"}
+                        </button>
+                        <button
+                            class={classes!("btn", if matches!(stroke_style, RenderMode::Points) { "btn-primary" } else { "btn-ghost" })}
+                            aria-pressed={matches!(stroke_style, RenderMode::Points).to_string()}
+                            onclick={on_set_style_points.clone()}
+                            data-testid="style-stroke-style-points"
+                        >
+                            {"Points"}
+                        </button>
+                    </div>
+                </div>
                 <label class="column" aria-label="Stroke width">
-                    <span class="caption text-dim">{"Stroke width"}</span>
-                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" disabled={!stroke_enabled} />
-                </label>
-                <label class="column" aria-label="Fill toggle">
-                    <span class="caption text-dim">{"Fill"}</span>
-                    <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
+                    <span class="caption text-dim">{ if is_points { "Point size (px)" } else { "Stroke width (px)" } }</span>
+                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" />
                 </label>
                 <label class="column" aria-label="Blend mode">
                     <span class="caption text-dim">{"Blend"}</span>
@@ -452,8 +466,29 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
                     </select>
                 </label>
             </div>
-            <ColorPanel label={"Stroke color".to_string()} color={stroke_color} on_change={on_stroke_color} data_testid={Some("stroke-color-panel".to_string())} />
-            <ColorPanel label={"Fill color".to_string()} color={fill_color} on_change={on_fill_color} data_testid={Some("fill-color-panel".to_string())} />
+            <ColorPanel
+                label={if is_points { "Point color".to_string() } else { "Stroke color".to_string() }}
+                color={primary_color}
+                on_change={on_primary_color}
+                data_testid={Some("stroke-color-panel".to_string())}
+            />
+            {
+                if is_points {
+                    html! {}
+                } else {
+                    html! {
+                        <div class="stack-6">
+                            <div class="rail-form-grid">
+                                <label class="column" aria-label="Fill toggle">
+                                    <span class="caption text-dim">{"Fill"}</span>
+                                    <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
+                                </label>
+                            </div>
+                            <ColorPanel label={"Fill color".to_string()} color={fill_color} on_change={on_fill_color} data_testid={Some("fill-color-panel".to_string())} />
+                        </div>
+                    }
+                }
+            }
         </div>
     }
 }

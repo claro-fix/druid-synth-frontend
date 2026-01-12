@@ -3,6 +3,12 @@ use yew::prelude::*;
 use crate::color_utils::{color_to_hsl, color_to_oklch, harmony_colors, hsl_to_color, hue_rotate, oklch_to_color, wrap_hue_deg, HarmonyKind, HslColor, OklchColor};
 use south_north::style::Color;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColorModel {
+    Hsl,
+    Oklch,
+}
+
 #[derive(Properties, PartialEq)]
 pub struct ColorPanelProps {
     pub label: String,
@@ -19,6 +25,7 @@ pub fn color_panel(props: &ColorPanelProps) -> Html {
     let seed = use_state(|| 0.0f32);
     let step = use_state(|| 30.0f32);
     let hue_spin = use_state(|| 0.0f32);
+    let model = use_state(|| ColorModel::Hsl);
     let base_color = props.color;
 
     let on_hsl_change = {
@@ -116,6 +123,13 @@ pub fn color_panel(props: &ColorPanelProps) -> Html {
         })
     };
 
+    let set_model = {
+        let model = model.clone();
+        Callback::from(move |next: ColorModel| {
+            model.set(next);
+        })
+    };
+
     let hex = to_hex(props.color);
     let testid = props.data_testid.clone().unwrap_or_default();
     let hex_testid = if testid.is_empty() { None } else { Some(format!("{}-hex", testid)) };
@@ -127,42 +141,94 @@ pub fn color_panel(props: &ColorPanelProps) -> Html {
                 <span class="swatch" style={format!("background-color: {}", hex)} aria-label="color preview" />
                 <span class="caption text-dim" data-testid={hex_testid}>{hex}</span>
             </div>
-            <div class="row gap-8 wrap" data-testid="color-hsl-controls">
-                <label class="column" aria-label="Hue">
-                    <span class="caption text-dim">{"Hue"}</span>
-                    <input type="number" step="1" value={format!("{:.1}", hsl.h_deg)} oninput={on_hsl_change("h")} class="input" />
-                </label>
-                <label class="column" aria-label="Saturation">
-                    <span class="caption text-dim">{"Sat"}</span>
-                    <input type="number" step="0.01" value={format!("{:.2}", hsl.s)} oninput={on_hsl_change("s")} class="input" />
-                </label>
-                <label class="column" aria-label="Lightness">
-                    <span class="caption text-dim">{"Light"}</span>
-                    <input type="number" step="0.01" value={format!("{:.2}", hsl.l)} oninput={on_hsl_change("l")} class="input" />
-                </label>
-                <label class="column" aria-label="Alpha">
-                    <span class="caption text-dim">{"Alpha"}</span>
-                    <input type="number" step="0.01" value={format!("{:.2}", hsl.a)} oninput={on_hsl_change("a")} class="input" />
-                </label>
+            <div class="row gap-4 wrap" aria-label="quick swatches" data-testid="color-quick-swatches">
+                {quick_swatch("White", Color::new(1.0, 1.0, 1.0, 1.0), props.on_change.clone())}
+                {quick_swatch("Black", Color::new(0.0, 0.0, 0.0, 1.0), props.on_change.clone())}
+                {quick_swatch("Cyan", Color::from_srgb(0.0, 1.0, 1.0, 1.0), props.on_change.clone())}
+                {quick_swatch("Magenta", Color::from_srgb(1.0, 0.0, 1.0, 1.0), props.on_change.clone())}
+                {quick_swatch("Yellow", Color::from_srgb(1.0, 1.0, 0.0, 1.0), props.on_change.clone())}
             </div>
-            <div class="row gap-8 wrap" data-testid="color-oklch-controls">
-                <label class="column" aria-label="OKLCH Lightness">
-                    <span class="caption text-dim">{"L"}</span>
-                    <input type="number" step="0.01" value={format!("{:.3}", oklch.l)} oninput={on_oklch_change("l")} class="input" />
-                </label>
-                <label class="column" aria-label="OKLCH Chroma">
-                    <span class="caption text-dim">{"C"}</span>
-                    <input type="number" step="0.01" value={format!("{:.3}", oklch.c)} oninput={on_oklch_change("c")} class="input" />
-                </label>
-                <label class="column" aria-label="OKLCH Hue">
-                    <span class="caption text-dim">{"Hue"}</span>
-                    <input type="number" step="1" value={format!("{:.1}", oklch.h_deg)} oninput={on_oklch_change("h")} class="input" />
-                </label>
-                <label class="column" aria-label="OKLCH Alpha">
-                    <span class="caption text-dim">{"Alpha"}</span>
-                    <input type="number" step="0.01" value={format!("{:.2}", oklch.a)} oninput={on_oklch_change("a")} class="input" />
-                </label>
+            <div class="row gap-4 items-center" aria-label="color model switch" data-testid="color-model-switch">
+                <span class="caption text-dim">{"Color model"}</span>
+                <button
+                    class={classes!("btn", if *model == ColorModel::Hsl { "btn-primary" } else { "btn-ghost" })}
+                    aria-pressed={(*model == ColorModel::Hsl).to_string()}
+                    onclick={{
+                        let set_model = set_model.clone();
+                        Callback::from(move |_| set_model.emit(ColorModel::Hsl))
+                    }}
+                >
+                    {"HSL"}
+                </button>
+                <button
+                    class={classes!("btn", if *model == ColorModel::Oklch { "btn-primary" } else { "btn-ghost" })}
+                    aria-pressed={(*model == ColorModel::Oklch).to_string()}
+                    onclick={{
+                        let set_model = set_model.clone();
+                        Callback::from(move |_| set_model.emit(ColorModel::Oklch))
+                    }}
+                >
+                    {"OKLCH"}
+                </button>
+                <span class="caption text-dim">{"Only the active model is shown; edits apply to the same color."}</span>
             </div>
+            {
+                if *model == ColorModel::Hsl {
+                    html! {
+                        <div class="stack-4">
+                            <div class="row gap-6 items-center">
+                                <span class="text-label">{"HSL (sRGB)"}</span>
+                                <span class="caption text-dim">{"Hue, Saturation, Lightness, Alpha"}</span>
+                            </div>
+                            <div class="row gap-8 wrap" data-testid="color-hsl-controls">
+                                <label class="column" aria-label="Hue">
+                                    <span class="caption text-dim">{"Hue (°)"}</span>
+                                    <input type="number" step="1" value={format!("{:.1}", hsl.h_deg)} oninput={on_hsl_change("h")} class="input" />
+                                </label>
+                                <label class="column" aria-label="Saturation">
+                                    <span class="caption text-dim">{"Saturation"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.2}", hsl.s)} oninput={on_hsl_change("s")} class="input" />
+                                </label>
+                                <label class="column" aria-label="Lightness">
+                                    <span class="caption text-dim">{"Lightness"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.2}", hsl.l)} oninput={on_hsl_change("l")} class="input" />
+                                </label>
+                                <label class="column" aria-label="Alpha">
+                                    <span class="caption text-dim">{"Alpha"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.2}", hsl.a)} oninput={on_hsl_change("a")} class="input" />
+                                </label>
+                            </div>
+                        </div>
+                    }
+                } else {
+                    html! {
+                        <div class="stack-4">
+                            <div class="row gap-6 items-center">
+                                <span class="text-label">{"OKLCH"}</span>
+                                <span class="caption text-dim">{"Lightness, Chroma, Hue, Alpha"}</span>
+                            </div>
+                            <div class="row gap-8 wrap" data-testid="color-oklch-controls">
+                                <label class="column" aria-label="OKLCH Lightness">
+                                    <span class="caption text-dim">{"Lightness (L)"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.3}", oklch.l)} oninput={on_oklch_change("l")} class="input" />
+                                </label>
+                                <label class="column" aria-label="OKLCH Chroma">
+                                    <span class="caption text-dim">{"Chroma (C)"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.3}", oklch.c)} oninput={on_oklch_change("c")} class="input" />
+                                </label>
+                                <label class="column" aria-label="OKLCH Hue">
+                                    <span class="caption text-dim">{"Hue (°)"}</span>
+                                    <input type="number" step="1" value={format!("{:.1}", oklch.h_deg)} oninput={on_oklch_change("h")} class="input" />
+                                </label>
+                                <label class="column" aria-label="OKLCH Alpha">
+                                    <span class="caption text-dim">{"Alpha"}</span>
+                                    <input type="number" step="0.01" value={format!("{:.2}", oklch.a)} oninput={on_oklch_change("a")} class="input" />
+                                </label>
+                            </div>
+                        </div>
+                    }
+                }
+            }
             <div class="row gap-4 items-center" data-testid="hue-rotate">
                 <label class="column grow" aria-label="Hue rotate">
                     <span class="caption text-dim">{"Hue rotate"}</span>
@@ -192,6 +258,19 @@ pub fn color_panel(props: &ColorPanelProps) -> Html {
 
 fn harmony_button(label: &str, onclick: Callback<MouseEvent>) -> Html {
     html! { <button class="btn btn-ghost" onclick={onclick}>{ label }</button> }
+}
+
+fn quick_swatch(label: &str, color: Color, on_change: Callback<Color>) -> Html {
+    let apply = {
+        let on_change = on_change.clone();
+        Callback::from(move |_| on_change.emit(color))
+    };
+    html! {
+        <button class="btn btn-ghost row gap-2 items-center" onclick={apply} data-testid={format!("quick-swatch-{}", label.to_lowercase())}>
+            <span class="swatch" style={format!("background-color: {}", to_hex(color))} aria-label={format!("{} swatch", label)} />
+            <span class="caption">{label}</span>
+        </button>
+    }
 }
 
 fn to_hex(color: Color) -> String {
