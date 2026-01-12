@@ -611,14 +611,19 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
             <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
-            <section class={classes!("stack-8", "rail-section")} aria-label="Traces & Slices">
-                <h4 class="h6 m-0">{"Traces / Slices"}</h4>
-                <LayerThetaSection entry={entry.clone()} on_change={on_change.clone()} />
-            </section>
-            <section class={classes!("stack-8", "rail-section")} aria-label="Style & Shading">
-                <h4 class="h6 m-0">{"Style & Shading"}</h4>
-                <LayerStyleSection entry={entry.clone()} on_change={on_change.clone()} />
-            </section>
+            <div class="rail-card rail-card--stack" aria-label="Traces & Shading" data-testid="trace-shading-card">
+                <div class="rail-header">
+                    <div class="rail-title">{"Traces"}</div>
+                </div>
+                <section class={classes!("stack-8", "rail-section")} aria-label="Traces & Slices">
+                    <h4 class="h6 m-0">{"Traces / Slices"}</h4>
+                    <LayerThetaSection entry={entry.clone()} on_change={on_change.clone()} />
+                </section>
+                <section class={classes!("stack-8", "rail-section")} aria-label="Trace Shading">
+                    <h4 class="h6 m-0">{"Shading"}</h4>
+                    <LayerStyleSection entry={entry.clone()} on_change={on_change.clone()} />
+                </section>
+            </div>
             <section class={classes!("stack-8", "rail-section")} aria-label="Cartesian Xform">
                 <h4 class="h6 m-0">{"Cartesian Xform"}</h4>
                 <LayerPlacementSection entry={entry.clone()} on_change={on_change.clone()} />

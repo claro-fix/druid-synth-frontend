@@ -49,6 +49,11 @@
 
 .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
+/* Outline/danger variants (legacy aliases) */
+.btn-outline { border-color: var(--pfse-accent-primary); color: var(--pfse-accent-primary); background: transparent; }
+
+.btn-danger { border-color: var(--pfse-danger); color: var(--pfse-danger); background: transparent; }
+
 /* Cursor utilities (Task 62) */
 .cursor-pointer { cursor: pointer !important; }
 .cursor-text { cursor: text !important; }

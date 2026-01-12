@@ -62,8 +62,9 @@ pub fn generate_echo_copies(base_entry: &CanvasEntry, base_meta: &LayerMeta, spe
         entry.args.c = scaled_c as u32;
         let id = format!("layer-{}", id_seed);
         id_seed += 1;
-        let mut meta = LayerMeta::new(id, format!("{} echo {}", base_meta.name, step));
-        meta.visible = base_meta.visible;
+        let mut meta = base_meta.clone();
+        meta.id = id;
+        meta.name = format!("{} echo {}", base_meta.name, step);
         entries.push(entry);
         metas.push(meta);
     }

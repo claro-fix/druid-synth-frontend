@@ -48,7 +48,7 @@ pub fn use_canvas_store() -> Option<Rc<CanvasStore>> {
 
 /// Helpers used by the store operations (pure functions for testability).
 pub fn duplicate_entry(entry: &CanvasEntry, new_id: String, name_hint: String) -> (CanvasEntry, LayerMeta) {
-    (entry.clone(), LayerMeta { id: new_id, name: name_hint, visible: true })
+    (entry.clone(), LayerMeta::new(new_id, name_hint))
 }
 
 pub fn default_entry_like(doc: &CanvasDocument) -> CanvasEntry {

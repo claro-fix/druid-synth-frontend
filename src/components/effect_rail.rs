@@ -1,3 +1,4 @@
+use web_sys::HtmlInputElement;
 use yew::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -12,7 +13,8 @@ struct EffectSlot {
 pub fn effect_rail() -> Html {
     let chain = use_state(|| vec![EffectSlot { id: 1, label: "Fx 1".to_string(), bypassed: false }]);
     let next_id = use_state(|| 2u32);
-    let replicator_bypassed = use_state(|| false);
+    let replicator_k = use_state(|| 1u32);
+    let replicator_ghost = use_state(|| false);
 
     let insert_at = {
         let chain = chain.clone();
@@ -27,9 +29,38 @@ pub fn effect_rail() -> Html {
         })
     };
 
-    let toggle_replicator = {
-        let replicator_bypassed = replicator_bypassed.clone();
-        Callback::from(move |_| replicator_bypassed.set(!*replicator_bypassed))
+    let toggle_replicator_mode = {
+        let replicator_ghost = replicator_ghost.clone();
+        Callback::from(move |_| replicator_ghost.set(!*replicator_ghost))
+    };
+
+    let on_replicator_k_change = {
+        let replicator_k = replicator_k.clone();
+        Callback::from(move |evt: InputEvent| {
+            if let Some(input) = evt.target_dyn_into::<HtmlInputElement>() {
+                if let Ok(parsed) = input.value().parse::<u32>() {
+                    if parsed >= 1 {
+                        replicator_k.set(parsed);
+                        return;
+                    }
+                }
+                replicator_k.set(1);
+            }
+        })
+    };
+
+    let dec_replicator_k = {
+        let replicator_k = replicator_k.clone();
+        Callback::from(move |_| {
+            let current = *replicator_k;
+            let next = current.saturating_sub(1).max(1);
+            replicator_k.set(next);
+        })
+    };
+
+    let inc_replicator_k = {
+        let replicator_k = replicator_k.clone();
+        Callback::from(move |_| replicator_k.set(*replicator_k + 1))
     };
 
     let toggle_slot_bypass = {
@@ -143,19 +174,38 @@ pub fn effect_rail() -> Html {
     html! {
         <div class="stack-8" role="group" aria-label="Effect rail">
             <div class="effect-rail" role="list">
-                <div role="listitem" class="effect-slot effect-slot--replicator" data-bypassed={replicator_bypassed.to_string()}>
+                <div role="listitem" class="effect-slot effect-slot--replicator" data-mode={if *replicator_ghost { "ghost" } else { "material" }}>
                     <div class="effect-slot__info">
                         <span class="effect-slot__label">{"Replicator"}</span>
-                        <span class="effect-slot__meta">{"Fixed head"}</span>
+                        <span class="effect-slot__meta">{format!("K = {}", *replicator_k)}</span>
                     </div>
-                    <div class="effect-slot__controls">
+                    <div class="effect-slot__controls effect-slot__controls--stacked">
+                        <div class="replicator-k" aria-label="Replica count">
+                            <span class="caption text-dim">{"K"}</span>
+                            <div class="replicator-k__inputs">
+                                <button type="button" class="rail-btn" aria-label="Decrease K" onclick={dec_replicator_k.clone()}>
+                                    {"–"}
+                                </button>
+                                <input
+                                    class="replicator-k__input"
+                                    type="number"
+                                    min="1"
+                                    value={replicator_k.to_string()}
+                                    oninput={on_replicator_k_change.clone()}
+                                    aria-label="Replica count"
+                                />
+                                <button type="button" class="rail-btn" aria-label="Increase K" onclick={inc_replicator_k.clone()}>
+                                    {"+"}
+                                </button>
+                            </div>
+                        </div>
                         <button
                             type="button"
                             class="rail-btn"
-                            aria-pressed={(!*replicator_bypassed).to_string()}
-                            onclick={toggle_replicator}
+                            aria-pressed={replicator_ghost.to_string()}
+                            onclick={toggle_replicator_mode}
                         >
-                            { if *replicator_bypassed { "Bypassed" } else { "Active" } }
+                            { if *replicator_ghost { "Ghost" } else { "Material" } }
                         </button>
                     </div>
                 </div>

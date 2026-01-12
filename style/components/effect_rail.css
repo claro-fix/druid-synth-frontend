@@ -52,6 +52,10 @@
   background: color-mix(in srgb, var(--pfse-accent-primary) 14%, var(--pfse-surface-secondary) 86%);
 }
 
+.effect-slot--replicator[data-mode="ghost"] {
+  border-style: dashed;
+}
+
 .effect-slot[data-bypassed="true"] {
   opacity: 0.72;
   border-style: dashed;
@@ -79,10 +83,33 @@
   gap: var(--pfse-spacing-1);
 }
 
+.effect-slot__controls--stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pfse-spacing-2);
+}
+
 .effect-slot__arrows {
   display: inline-flex;
   align-items: center;
   gap: var(--pfse-spacing-1);
+}
+
+.replicator-k {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pfse-spacing-1);
+}
+
+.replicator-k__inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pfse-spacing-1);
+}
+
+.replicator-k__input {
+  width: 72px;
+  text-align: center;
 }
 
 .rail-btn {

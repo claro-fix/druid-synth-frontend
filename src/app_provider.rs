@@ -113,8 +113,9 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 if let Some((idx, entry)) = doc_v.entries.iter().enumerate().find(|(i, _)| metas_v.get(*i).map(|m| m.id.as_str()) == Some(id.as_str())) {
                     let new_id = format!("layer-{}", *next_layer_id);
                     next_layer_id.set(*next_layer_id + 1);
-                    let mut meta = LayerMeta::new(new_id.clone(), format!("{} copy", metas_v[idx].name));
-                    meta.visible = metas_v[idx].visible;
+                    let mut meta = metas_v[idx].clone();
+                    meta.id = new_id.clone();
+                    meta.name = format!("{} copy", metas_v[idx].name);
                     doc_v.entries.insert(idx + 1, entry.clone());
                     metas_v.insert(idx + 1, meta);
                     doc.set(doc_v);

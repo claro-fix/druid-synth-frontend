@@ -1,13 +1,11 @@
 use yew::prelude::*;
-use web_sys::DragEvent;
 
 use crate::components::canvas_store::use_canvas_store;
+use crate::model::layer_meta::TraceState;
 
 #[function_component(LayerList)]
 pub fn layer_list() -> Html {
     let store = use_canvas_store();
-    let drag_from = use_state(|| None::<usize>);
-
     let Some(store) = store else {
         return html! { <div class="rail-card rail-card--stack">{"Layers unavailable (store missing)"}</div> };
     };
@@ -19,66 +17,113 @@ pub fn layer_list() -> Html {
 
     let metas = (*store.metas).clone();
     let selected_id = (*store.selected_id).clone();
+    let entries = (*store.doc).entries.clone();
 
-    let list = metas.iter().enumerate().map(|(idx, meta)| {
-        let is_selected = selected_id.as_ref().map(|id| id == &meta.id).unwrap_or(false);
-        let meta_id = meta.id.clone();
-        let meta_id_for_dup = meta_id.clone();
-        let meta_id_for_del = meta_id.clone();
-        let meta_id_for_vis = meta_id.clone();
-        let store_select = store.clone();
-        let store_dup = store.clone();
-        let store_del = store.clone();
-        let store_vis = store.clone();
-        let store_reorder = store.clone();
-        let drag_from_start = drag_from.clone();
-        let on_drag_start = Callback::from(move |_| {
-            drag_from_start.set(Some(idx));
-        });
-        let on_drag_over = Callback::from(|e: DragEvent| e.prevent_default());
-        let on_drop = {
-            let drag_from_drop = drag_from.clone();
-            Callback::from(move |e: DragEvent| {
-                e.prevent_default();
-                if let Some(from) = *drag_from_drop {
-                    store_reorder.reorder_layers.emit((from, idx));
-                }
-                drag_from_drop.set(None);
-            })
-        };
-        html! {
-            <li key={meta.id.clone()} class={classes!("layer-item", if is_selected { Some("selected") } else { None })}
-                draggable={"true"}
-                ondragstart={on_drag_start}
-                ondragover={on_drag_over}
-                ondrop={on_drop}
-            >
-                <div class="layer-row">
-                    <button class="link" onclick={{let meta_id = meta_id.clone(); Callback::from(move |_| store_select.select_layer.emit(Some(meta_id.clone())))}} aria-pressed={Some(is_selected.to_string())}>{ &meta.name }</button>
-                    <div class="layer-actions">
-                        <button class="link" onclick={{let meta_id_for_vis = meta_id_for_vis.clone(); Callback::from(move |_| store_vis.toggle_visibility.emit(meta_id_for_vis.clone()))}} aria-pressed={meta.visible.to_string()}>{ if meta.visible {"👁"} else {"🚫"} }</button>
-                        <button class="link" onclick={{let meta_id_for_dup = meta_id_for_dup.clone(); Callback::from(move |_| store_dup.duplicate_layer.emit(meta_id_for_dup.clone()))}}>{"⧉"}</button>
-                        <button class="link" onclick={{let meta_id_for_del = meta_id_for_del.clone(); Callback::from(move |_| store_del.delete_layer.emit(meta_id_for_del.clone()))}}>{"✕"}</button>
+    let list = metas
+        .iter()
+        .enumerate()
+        .map(|(idx, meta)| {
+            let is_selected = selected_id.as_ref().map(|id| id == &meta.id).unwrap_or(false);
+            let traces = if meta.traces.is_empty() { vec![TraceState::default()] } else { meta.traces.clone() };
+            let stats = entries.get(idx).map(|entry| {
+                let trace_sum: f64 = entry.args.v.iter().copied().sum();
+                (trace_sum)
+            });
+            let trace_sum = stats.unwrap_or(0.0);
+            let trace_count = traces.len();
+            let effects: usize = traces.iter().map(|t| t.effects).sum();
+
+            let select_layer = {
+                let store = store.clone();
+                let meta_id = meta.id.clone();
+                Callback::from(move |_| store.select_layer.emit(Some(meta_id.clone())))
+            };
+
+            let toggle_visibility = {
+                let store = store.clone();
+                let meta_id = meta.id.clone();
+                Callback::from(move |_| store.toggle_visibility.emit(meta_id.clone()))
+            };
+
+            let duplicate_layer = {
+                let store = store.clone();
+                let meta_id = meta.id.clone();
+                Callback::from(move |_| store.duplicate_layer.emit(meta_id.clone()))
+            };
+
+            let delete_layer = {
+                let store = store.clone();
+                let meta_id = meta.id.clone();
+                Callback::from(move |_| store.delete_layer.emit(meta_id.clone()))
+            };
+
+            html! {
+                <li
+                    key={meta.id.clone()}
+                    class={classes!("layer-item", is_selected.then_some("selected"))}
+                    aria-selected={is_selected.to_string()}
+                >
+                    <div class="layer-row layer-row--title">
+                        <button class="layer-name" onclick={select_layer.clone()} aria-pressed={Some(is_selected.to_string())}>
+                            { &meta.name }
+                        </button>
+                        <button
+                            class="layer-icon-btn"
+                            onclick={toggle_visibility}
+                            aria-pressed={meta.visible.to_string()}
+                            aria-label={if meta.visible {"Hide layer"} else {"Show layer"}}
+                        >
+                            { if meta.visible {"👁"} else {"🚫"} }
+                        </button>
                     </div>
-                </div>
-            </li>
-        }
-    }).collect::<Html>();
+                    <div class="layer-row layer-row--subtitle">
+                        <div class="layer-meta">
+                            <span class="layer-pill">{format!("Traces: {}", trace_count)}</span>
+                            <span class="layer-pill">{format!("Trace effects: {}", effects)}</span>
+                            <span class="layer-pill">{format!("Sum: {:.2}", trace_sum)}</span>
+                        </div>
+                        <div class="layer-actions">
+                            <button class="layer-icon-btn" onclick={duplicate_layer} aria-label="Duplicate layer">{"⧉"}</button>
+                            <button class="layer-icon-btn" onclick={delete_layer} aria-label="Delete layer">{"✕"}</button>
+                        </div>
+                    </div>
+                    <div class="layer-row layer-row--trace-tabs" aria-label="Trace tabs">
+                        <div class="layer-trace-tabs">
+                            { for traces.iter().enumerate().map(|(t_idx, trace)| html! {
+                                <button class="layer-pill" aria-pressed={(t_idx == 0).to_string()}>
+                                    { trace.name.clone() }
+                                </button>
+                            }) }
+                            <button class="layer-pill layer-pill--ghost" aria-pressed="false">{"+ Add trace"}</button>
+                        </div>
+                        <div class="layer-replicator" aria-label="Replicator">
+                            <span class="caption text-dim">{"Replicator K"}</span>
+                            <div class="layer-replicator-controls">
+                                <button class="layer-icon-btn" aria-label="Decrease replicas" disabled={true}>{"–"}</button>
+                                <input class="layer-replicator-input" type="number" min="1" value="1" disabled={true} aria-label="Replica count" />
+                                <button class="layer-icon-btn" aria-label="Increase replicas" disabled={true}>{"+"}</button>
+                            </div>
+                        </div>
+                    </div>
+                </li>
+            }
+        })
+        .collect::<Html>();
 
     html! {
-    <div class="rail-card rail-card--stack" data-testid="layer-list" role="region" aria-label="Layers">
-        <div class="rail-header">
-            <div class="rail-title">{"Layers"}</div>
-            <div class="rail-actions">
-                <button class="rail-btn rail-btn--primary" onclick={on_add.clone()} aria-label="Add layer">{"Add layer"}</button>
+        <div class="rail-card rail-card--stack" data-testid="layer-list" role="region" aria-label="Layers">
+            <div class="rail-header">
+                <div class="rail-title">{"Layers"}</div>
+                <div class="rail-actions">
+                    <button class="rail-btn rail-btn--primary" onclick={on_add.clone()} aria-label="Add layer">{"Add layer"}</button>
+                </div>
+            </div>
+
+            <div class="rail-section" aria-label="Layer list">
+                <ul class="layer-list" role="listbox">
+                    { list }
+                </ul>
             </div>
         </div>
-
-        <div class="rail-section" aria-label="Layer list">
-            <ul class="layer-list" role="listbox">
-                { list }
-            </ul>
-        </div>
-    </div>
     }
 }
