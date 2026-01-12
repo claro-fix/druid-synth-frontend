@@ -600,7 +600,8 @@ mod tests {
 
     #[test]
     fn canonical_bias_constant_value() {
-        assert!((R_BIAS_PX - 1.0).abs() < 1e-12);
+        // Radius bias is pinned to zero to avoid hidden geometry shifts.
+        assert!((R_BIAS_PX - 0.0).abs() < 1e-12);
     }
 
     #[test]

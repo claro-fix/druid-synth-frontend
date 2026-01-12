@@ -1,5 +1,6 @@
 use yew::prelude::*;
 use crate::components::render_status_util::format_status_line;
+use crate::render_orchestrator::BloomStatus;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderExportClusterProps {
@@ -7,6 +8,8 @@ pub struct RenderExportClusterProps {
     pub last_object_url: Option<String>,
     pub width_px: u32,
     pub height_px: u32,
+    pub bloom_status: Option<BloomStatus>,
+    pub backend_in_flight: bool,
     pub can_manual_render: bool,
     pub on_render_now: Callback<web_sys::MouseEvent>,
     pub on_download_png: Callback<web_sys::MouseEvent>,
@@ -23,13 +26,33 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     let render_px = props.width_px.min(props.height_px);
     let status_core = format_status_line(props.width_px, props.height_px, render_px, &policy, debounce_ms);
     let prefix = if props.loading {
-        "Rendering — "
+        match props.bloom_status.as_ref() {
+            Some(status) if status.complete => "Finalizing — ",
+            Some(_) => "Blooming — ",
+            None => "Rendering — ",
+        }
     } else if props.last_object_url.is_some() {
         "Ready — "
     } else {
         ""
     };
     let status_line = format!("{}{}", prefix, status_core);
+
+    // Inline badges for bloom progress and backend swap status.
+    let bloom_badge = props.bloom_status.as_ref().map(|status| {
+        let pass_num = status.pass.unwrap_or(0).saturating_add(1);
+        let label = if status.complete { "Bloom complete".to_string() } else { format!("Bloom pass {}/7", pass_num) };
+        html! { <span class="layer-pill" data-testid="bloom-badge">{ label }</span> }
+    });
+    let backend_badge = if props.backend_in_flight {
+        let label = if props.bloom_status.as_ref().map(|b| b.complete).unwrap_or(false) { "Backend finalizing" } else { "Backend rendering" };
+        Some(html! { <span class="layer-pill layer-pill--ghost" data-testid="backend-badge">{ label }</span> })
+    } else {
+        None
+    };
+    let show_badges = bloom_badge.is_some() || backend_badge.is_some();
+    let bloom_badge_node = bloom_badge.unwrap_or_else(|| html! {});
+    let backend_badge_node = backend_badge.unwrap_or_else(|| html! {});
     // Wire success toast when loading transitions to ready with a URL
     {
         let toast_api = toast_api.clone();
@@ -93,6 +116,14 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                 } else { html! {} } }
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
             </div>
+            { if show_badges {
+                html! {
+                    <div class="row gap-2 items-center" data-testid="render-status-badges" aria-live="polite" role="status">
+                        { bloom_badge_node.clone() }
+                        { backend_badge_node.clone() }
+                    </div>
+                }
+            } else { html! {} } }
             <div class="row gap-2 items-center">
                 <button class="btn btn-primary" data-testid="download-png" aria-label="Download PNG" onclick={props.on_download_png.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download PNG"} </button>
                 <button class="btn" data-testid="download-json" aria-label="Download JSON" onclick={props.on_download_json.clone()} disabled={props.loading}> {"Download JSON"} </button>

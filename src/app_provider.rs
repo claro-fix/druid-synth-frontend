@@ -202,6 +202,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             muted,
             last_completed_id,
             None,
+            None,
         );
         let svc: Rc<dyn crate::render_orchestrator::OrchestratorService> = Rc::new(OrchestratorServiceRc::new(orchestrator_rc));
         let ctx = OrchestratorContext::new(svc);

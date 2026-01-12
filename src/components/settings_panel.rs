@@ -317,14 +317,19 @@ pub fn settings_panel() -> Html {
         let activations_handle = activations_handle.clone();
         let muted_handle = muted_handle.clone();
         Callback::from(move |_: web_sys::MouseEvent| {
-            let Some(store) = canvas_store.as_ref() else { return; };
-            let Some(svc) = orchestrator_local.as_ref() else { return; };
+            let Some(store) = canvas_store.as_ref() else {
+                return;
+            };
+            let Some(svc) = orchestrator_local.as_ref() else {
+                return;
+            };
             let acts = activations_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
             let muted = muted_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
             let min_dim = store.doc.canvas_size.0.min(store.doc.canvas_size.1);
             let size = crate::core::RenderSize::Custom(min_dim);
             let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
-            let payload = crate::render_orchestrator::assemble_payload(&(*store.doc), &(*store.metas), &acts, &muted, size, include_label);
+            let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &acts, &muted);
+            let payload = crate::render_orchestrator::assemble_payload(doc_for_render, size, include_label);
             svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest, payload);
             if let Some(api) = toast_api_manual.clone() {
                 api.add.emit(crate::components::toast::ToastRequest {

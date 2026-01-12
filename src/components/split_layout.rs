@@ -177,16 +177,14 @@ pub fn split_layout() -> Html {
         let include_label = include_label.clone();
         let render_size = render_size.clone();
         Callback::from(move |t: crate::render_orchestrator::RenderTrigger| {
-            let Some(store) = canvas_store.as_ref() else { return; };
-            let Some(svc) = orchestrator_service.as_ref() else { return; };
-            let payload = crate::render_orchestrator::assemble_payload(
-                &(*store.doc),
-                &(*store.metas),
-                &(*activations),
-                &(*muted),
-                *render_size,
-                *include_label,
-            );
+            let Some(store) = canvas_store.as_ref() else {
+                return;
+            };
+            let Some(svc) = orchestrator_service.as_ref() else {
+                return;
+            };
+            let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &(*activations), &(*muted));
+            let payload = crate::render_orchestrator::assemble_payload(doc_for_render, *render_size, *include_label);
             svc.request(t, payload);
         })
     };
@@ -497,7 +495,9 @@ pub fn split_layout() -> Html {
             // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
             let snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
             let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
-            let last_url = snapshot.and_then(|s| s.object_url.clone());
+            let last_url = snapshot.as_ref().and_then(|s| s.object_url.clone());
+            let bloom_status = snapshot.as_ref().and_then(|s| s.bloom_status.clone());
+            let backend_in_flight = snapshot.as_ref().map(|s| s.backend_in_flight).unwrap_or(false);
             let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
             let on_render_now = {
                 let render_trigger = render_trigger.clone();
@@ -524,6 +524,8 @@ pub fn split_layout() -> Html {
                         last_object_url={last_url}
                         width_px={*width_px_state}
                         height_px={*height_px_state}
+                        bloom_status={bloom_status}
+                        backend_in_flight={backend_in_flight}
                         can_manual_render={can_manual}
                         on_render_now={on_render_now}
                         on_download_png={on_download_btn}

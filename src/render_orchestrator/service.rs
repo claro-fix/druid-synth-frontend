@@ -10,6 +10,8 @@ pub struct Snapshot {
     pub loading: bool,
     pub error_message: Option<String>,
     pub metrics: OrchestratorMetrics,
+    pub bloom_status: Option<super::BloomStatus>,
+    pub backend_in_flight: bool,
 }
 impl Snapshot {
     pub fn avg_latency(&self) -> Option<f32> {
@@ -84,7 +86,10 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
     fn snapshot(&self) -> Snapshot {
         let metrics = self.inner.borrow().metrics_snapshot();
         let object_url = super::globals::global_last_object_url();
-        Snapshot { object_url, loading: metrics.in_flight, error_message: metrics.last_error_message.clone(), metrics }
+        let bloom_status = super::globals::global_bloom_status();
+        let backend_in_flight = metrics.in_flight;
+        let error_message = metrics.last_error_message.clone();
+        Snapshot { object_url, loading: backend_in_flight, error_message, metrics, bloom_status, backend_in_flight }
     }
     fn set_size(&self, size: RenderSize) {
         if let Some(borrow) = self.inner.try_borrow().ok() {

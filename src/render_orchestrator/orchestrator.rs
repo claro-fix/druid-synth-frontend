@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use yew::{UseStateHandle, Callback};
 use web_sys::{Blob, Url, HtmlImageElement, BlobPropertyBag};
 use wasm_bindgen_futures::JsFuture;
@@ -6,7 +7,9 @@ use pf_synth_shared::{CanvasDocument, PfSynthPreset};
 use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
-use super::payload::{RenderPayload, hash_geometry, hash_render_payload, hash_style, params_from_document};
+use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
+use super::globals::BloomStatus;
+use crate::wasm_render::{render_wasm_progressive, ProgressiveMessage};
 use crate::model::layer_meta::LayerMeta;
 
 pub struct RenderOrchestrator<C: super::clock::Clock> {
@@ -30,7 +33,17 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) muted: UseStateHandle<Vec<bool>>,
     pub(crate) last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
     pub(crate) on_execute: Option<Callback<crate::RenderArgs>>,
-    pub(crate) pending_payload: Option<RenderPayload>,
+    pending: Option<PendingRender>,
+    pub(crate) on_progressive: Option<Callback<ProgressiveMessage>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct PendingRender {
+    payload: RenderPayload,
+    geom_hash: String,
+    style_hash: String,
+    full_hash: String,
+    cache_key: String,
 }
 
 impl<C: super::clock::Clock> RenderOrchestrator<C> {
@@ -55,6 +68,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
         on_execute: Option<Callback<crate::RenderArgs>>,
+        on_progressive: Option<Callback<ProgressiveMessage>>,
     ) -> std::rc::Rc<std::cell::RefCell<Self>> {
         let inner = Self::new(
             clock,
@@ -77,6 +91,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             muted,
             last_completed_id,
             on_execute,
+            on_progressive,
         );
         let rc = std::rc::Rc::new(std::cell::RefCell::new(inner));
         let weak = std::rc::Rc::downgrade(&rc);
@@ -104,6 +119,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
         on_execute: Option<Callback<crate::RenderArgs>>,
+        on_progressive: Option<Callback<ProgressiveMessage>>,
     ) -> Self {
         if max_wait_ms < debounce_ms {
             log("RenderOrchestrator: max_wait < debounce (clamped)");
@@ -131,7 +147,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             muted,
             last_completed_id,
             on_execute,
-            pending_payload: None,
+            pending: None,
+            on_progressive,
         }
     }
 
@@ -141,42 +158,51 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let now = self.clock.now_ms();
         core.recompute_max_wait(now);
     }
+
+    pub(crate) fn build_pending(payload: RenderPayload) -> Result<PendingRender, String> {
+        let full_hash = hash_render_payload(&payload)?;
+        let geom_hash = hash_geometry(&payload)?;
+        let style_hash = hash_style(&payload)?;
+        let cache_key = render_cache_key(&geom_hash, &style_hash, payload.size.pixels(), payload.include_label);
+        Ok(PendingRender { payload, geom_hash, style_hash, full_hash, cache_key })
+    }
     pub fn request(&mut self, trigger: RenderTrigger, payload: RenderPayload) {
         let policy = crate::persistence::get_render_trigger_policy();
         if !should_trigger(&policy, &trigger) {
             return;
         }
-        let hash = match hash_render_payload(&payload) {
-            Ok(h) => h,
+        let pending = match Self::build_pending(payload) {
+            Ok(p) => p,
             Err(e) => {
                 self.error.set(Some(format!("hash error: {}", e)));
                 return;
             }
         };
+        let cache_key = pending.cache_key.clone();
         let now = self.clock.now_ms();
         let is_explicit = matches!(trigger, RenderTrigger::ExplicitUserRequest);
         if is_explicit {
             let skip = {
                 let core = self.core.borrow();
-                core.in_flight_req_id.is_none() && core.pending_hash.is_none() && core.last_render_hash.as_ref() == Some(&hash)
+                core.in_flight_req_id.is_none() && core.pending_hash.is_none() && core.last_render_hash.as_ref() == Some(&cache_key)
             };
             if skip {
                 self.core.borrow_mut().metrics.skipped_hash_match += 1;
-                self.pending_payload = None;
+                self.pending = None;
                 return;
             }
-            self.pending_payload = Some(payload);
+            self.pending = Some(pending);
             {
                 let mut core = self.core.borrow_mut();
-                core.request(now, trigger.clone(), hash);
+                core.request(now, trigger.clone(), cache_key.clone());
                 core.debounce_deadline = Some(now);
                 core.max_wait_deadline = Some(now);
             }
             self.poll();
             return;
         }
-        self.pending_payload = Some(payload);
-        self.core.borrow_mut().request(now, trigger, hash);
+        self.pending = Some(pending);
+        self.core.borrow_mut().request(now, trigger, cache_key.clone());
         let poll_after = self.core.borrow().debounce_ms;
         let weak_self = self.self_weak.as_ref().cloned();
         self.clock.timeout(poll_after, move || {
@@ -194,56 +220,46 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         }
     }
     fn execute(&mut self) {
-        let (req_id, hash, trig) = match self.core.borrow_mut().mark_executing() {
+        let (req_id, cache_key, trig) = match self.core.borrow_mut().mark_executing() {
             Some(t) => t,
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
         self.loading.set(true);
         self.error.set(None);
-        let payload = match self.pending_payload.take() {
+        super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false }));
+        let pending = match self.pending.take() {
             Some(p) => p,
             None => {
                 self.error.set(Some("payload missing".into()));
                 self.loading.set(false);
-                self.core.borrow_mut().complete(req_id, hash.clone(), None);
+                super::globals::set_bloom_status(None);
+                self.core.borrow_mut().complete(req_id, cache_key.clone(), None);
                 return;
             }
         };
+        let payload = pending.payload;
+        let geom_hash = pending.geom_hash;
+        let style_hash = pending.style_hash;
+        let full_hash = pending.full_hash;
+        let cache_key_for_complete = cache_key.clone();
         let domain_mode_val = (*self.domain_mode_state).clone();
         let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
-        let geom_hash = match super::payload::hash_geometry(&payload) {
-            Ok(h) => h,
-            Err(e) => {
-                self.error.set(Some(format!("hash error: {}", e)));
-                self.loading.set(false);
-                self.core.borrow_mut().complete(req_id, hash.clone(), None);
-                return;
-            }
-        };
-        let style_hash = match super::payload::hash_style(&payload) {
-            Ok(h) => h,
-            Err(e) => {
-                self.error.set(Some(format!("hash error: {}", e)));
-                self.loading.set(false);
-                self.core.borrow_mut().complete(req_id, hash.clone(), None);
-                return;
-            }
-        };
         let params = match params_from_document(&payload.doc) {
             Some(p) => p,
             None => {
                 self.error.set(Some("empty document".into()));
                 self.loading.set(false);
+                super::globals::set_bloom_status(None);
                 return;
             }
         };
         if let Some(cb) = self.on_execute.as_ref() {
             let args = crate::RenderArgs {
                 req_id,
-                hash: hash.clone(),
+                hash: full_hash.clone(),
                 size_px: payload.size.pixels(),
                 scale_px: params.r_scale_px as u32,
                 evol_alpha: params.e_alpha as f32,
@@ -256,12 +272,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             cb.emit(args);
         }
         // Debug: emit the effective size/scale and theta window before dispatching
-        let nz_count = payload
-            .doc
-            .entries
-            .first()
-            .map(|e| e.args.v.iter().filter(|&&x| x != 0.0).count())
-            .unwrap_or(0);
+        let nz_count = payload.doc.entries.first().map(|e| e.args.v.iter().filter(|&&x| x != 0.0).count()).unwrap_or(0);
         crate::log(&format!(
             "orchestrator: execute request size_px={} r_scale_px={:.2} theta=[{:.6},{:.6}] nz={}",
             payload.size.pixels(),
@@ -287,94 +298,256 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let started_ms = self.clock.now_ms();
         let geom_hash_cl = geom_hash.clone();
         let style_hash_cl = style_hash.clone();
-        wasm_bindgen_futures::spawn_local(async move {
-            let req_hash = hash.clone();
-            let key = (geom_hash_cl.clone(), style_hash_cl.clone(), payload.size.pixels(), payload.include_label);
-            if let Some(url) = cache.borrow_mut().get(&key).cloned() {
-                log("orchestrator: cache hit (execute)");
-                let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
-                core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency));
-                if !stale {
-                    object_url.set(Some(url.clone()));
-                    super::globals::set_global_last_object_url(Some(url));
-                    *last_completed_id.borrow_mut() = req_id;
-                }
-                loading.set(false);
-                return;
-            }
-            let mut attempt = 0u32;
-            let bytes = loop {
-                let mut payload = render_request_params_payload(&params, payload.size.pixels());
-                if let Some(obj) = payload.as_object_mut() {
-                    obj.insert("theta_min".into(), serde_json::json!(theta_min));
-                    obj.insert("theta_max".into(), serde_json::json!(theta_max));
-                }
-                match crate::api::render_png_params(payload.clone()).await {
-                    Ok(b) => break Ok(b),
-                    Err(e) => {
-                        if attempt >= 2 {
-                            break Err(e);
+        let progressive_cb = self.on_progressive.clone();
+        let payload_for_progressive = payload.clone();
+        let params_for_backend = params.clone();
+        let full_hash_for_backend = full_hash.clone();
+        let cache_key_for_backend = cache_key_for_complete.clone();
+        let theta_min_copy = theta_min;
+        let theta_max_copy = theta_max;
+
+        let backend_launcher: std::rc::Rc<dyn Fn()> = {
+            let cache = cache.clone();
+            let object_url = object_url.clone();
+            let loading = loading.clone();
+            let error = error.clone();
+            let img_decoding = img_decoding.clone();
+            let last_completed_id = last_completed_id.clone();
+            let core_rc = core_rc.clone();
+            let payload = payload.clone();
+            let params = params_for_backend.clone();
+            let schedule_key = cache_key_for_backend.clone();
+            let geom_hash_cl = geom_hash_cl.clone();
+            let style_hash_cl = style_hash_cl.clone();
+            let full_hash_cl = full_hash_for_backend.clone();
+            std::rc::Rc::new(move || {
+                let cache = cache.clone();
+                let object_url = object_url.clone();
+                let loading = loading.clone();
+                let error = error.clone();
+                let img_decoding = img_decoding.clone();
+                let last_completed_id = last_completed_id.clone();
+                let core_rc = core_rc.clone();
+                let payload = payload.clone();
+                let params = params.clone();
+                let schedule_key = schedule_key.clone();
+                let geom_hash_cloned = geom_hash_cl.clone();
+                let style_hash_cloned = style_hash_cl.clone();
+                let full_hash_cloned = full_hash_cl.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let key = (geom_hash_cloned.clone(), style_hash_cloned.clone(), payload.size.pixels(), payload.include_label);
+                    if let Some(url) = cache.borrow_mut().get(&key).cloned() {
+                        log("orchestrator: cache hit (execute)");
+                        let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+                        let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
+                        core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                        if !stale {
+                            object_url.set(Some(url.clone()));
+                            super::globals::set_global_last_object_url(Some(url));
+                            *last_completed_id.borrow_mut() = req_id;
+                            super::globals::set_bloom_status(None);
                         }
-                        let delay = crate::core::next_delay_ms(attempt);
-                        attempt += 1;
-                        gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
-                    }
-                }
-            };
-            match bytes {
-                Ok(bytes) => {
-                    let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                    let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
-                    core_rc.borrow_mut().complete(req_id, req_hash.clone(), Some(latency));
-                    {
-                        let mut core = core_rc.borrow_mut();
-                        core.metrics.last_error_message = None;
-                    }
-                    if stale {
                         loading.set(false);
                         return;
                     }
-                    let array = Uint8Array::from(bytes.as_slice());
-                    let blob_parts = Array::new();
-                    blob_parts.push(&array);
-                    // Ensure the Blob has the correct MIME type for reliable decode/display.
-                    let mut opts = BlobPropertyBag::new();
-                    opts.set_type("image/png");
-                    let blob = Blob::new_with_u8_array_sequence_and_options(&blob_parts, &opts).unwrap();
-                    let url = Url::create_object_url_with_blob(&blob).unwrap();
-                    cache.borrow_mut().put(key, url.clone());
-                    super::globals::set_global_last_object_url(Some(url.clone()));
-                    img_decoding.set(true);
-                    let object_url2 = object_url.clone();
-                    let img_decoding2 = img_decoding.clone();
-                    let url_for_async = url.clone();
-                    wasm_bindgen_futures::spawn_local(async move {
-                        let image = HtmlImageElement::new().unwrap();
-                        image.set_src(&url_for_async);
-                        let _ = JsFuture::from(image.decode()).await;
-                        object_url2.set(Some(url_for_async.clone()));
-                        super::globals::set_global_last_object_url(Some(url_for_async));
-                        img_decoding2.set(false);
-                    });
-                    *last_completed_id.borrow_mut() = req_id;
-                    crate::history_ring::push_snapshot(&req_hash, &url);
-                }
-                Err(e) => {
-                    {
-                        let mut core = core_rc.borrow_mut();
-                        core.metrics.last_error_count = core.metrics.last_error_count.saturating_add(1);
-                        core.metrics.last_error_message = Some(format!("{}", e));
+                    let mut attempt = 0u32;
+                    let bytes = loop {
+                        let mut payload_json = render_request_params_payload(&params, payload.size.pixels());
+                        if let Some(obj) = payload_json.as_object_mut() {
+                            obj.insert("theta_min".into(), serde_json::json!(theta_min_copy));
+                            obj.insert("theta_max".into(), serde_json::json!(theta_max_copy));
+                        }
+                        match crate::api::render_png_params(payload_json.clone()).await {
+                            Ok(b) => break Ok(b),
+                            Err(e) => {
+                                if attempt >= 2 {
+                                    break Err(e);
+                                }
+                                let delay = crate::core::next_delay_ms(attempt);
+                                attempt += 1;
+                                gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
+                            }
+                        }
+                    };
+                    match bytes {
+                        Ok(bytes) => {
+                            let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+                            let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
+                            core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                            {
+                                let mut core = core_rc.borrow_mut();
+                                core.metrics.last_error_message = None;
+                            }
+                            if stale {
+                                loading.set(false);
+                                return;
+                            }
+                            let array = Uint8Array::from(bytes.as_slice());
+                            let blob_parts = Array::new();
+                            blob_parts.push(&array);
+                            let mut opts = BlobPropertyBag::new();
+                            opts.set_type("image/png");
+                            let blob = Blob::new_with_u8_array_sequence_and_options(&blob_parts, &opts).unwrap();
+                            let url = Url::create_object_url_with_blob(&blob).unwrap();
+                            cache.borrow_mut().put(key, url.clone());
+                            super::globals::set_global_last_object_url(Some(url.clone()));
+                            img_decoding.set(true);
+                            let object_url2 = object_url.clone();
+                            let img_decoding2 = img_decoding.clone();
+                            let url_for_async = url.clone();
+                            wasm_bindgen_futures::spawn_local(async move {
+                                let image = HtmlImageElement::new().unwrap();
+                                image.set_src(&url_for_async);
+                                let _ = JsFuture::from(image.decode()).await;
+                                object_url2.set(Some(url_for_async.clone()));
+                                super::globals::set_global_last_object_url(Some(url_for_async));
+                                img_decoding2.set(false);
+                            });
+                            *last_completed_id.borrow_mut() = req_id;
+                            super::globals::set_bloom_status(None);
+                            crate::history_ring::push_snapshot(&full_hash_cloned, &url);
+                        }
+                        Err(e) => {
+                            {
+                                let mut core = core_rc.borrow_mut();
+                                core.metrics.last_error_count = core.metrics.last_error_count.saturating_add(1);
+                                core.metrics.last_error_message = Some(format!("{}", e));
+                            }
+                            core_rc.borrow_mut().complete(req_id, schedule_key.clone(), None);
+                            error.set(Some(format!("request error: {}", e)));
+                            super::globals::set_bloom_status(None);
+                        }
                     }
-                    core_rc.borrow_mut().complete(req_id, req_hash.clone(), None);
-                    error.set(Some(format!("request error: {}", e)));
+                    loading.set(false);
+                });
+            })
+        };
+
+        // Kick off progressive WASM render with latest-wins guard, then gate backend until Complete/Error.
+        {
+            let core_for_latest = self.core.clone();
+            let backend_started = std::rc::Rc::new(Cell::new(false));
+            let backend_launcher_cl = backend_launcher.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let core_for_latest_for_latest = core_for_latest.clone();
+                let core_for_latest_for_send = core_for_latest.clone();
+                let core_for_latest_for_error = core_for_latest.clone();
+                let latest_req_id = move || {
+                    let c = core_for_latest_for_latest.borrow();
+                    c.in_flight_req_id.unwrap_or_else(|| c.next_req_id.saturating_sub(1))
+                };
+                let backend_started_cl = backend_started.clone();
+                let backend_launcher_now = backend_launcher_cl.clone();
+                let send = move |msg: ProgressiveMessage| {
+                    if let Some(cb) = progressive_cb.as_ref() {
+                        cb.emit(msg.clone());
+                    }
+                    let still_current = core_for_latest_for_send.borrow().in_flight_req_id == Some(req_id);
+                    match msg {
+                        ProgressiveMessage::Frame(frame) if frame.req_id == req_id && still_current => {
+                            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(frame.pass), complete: false }));
+                        }
+                        ProgressiveMessage::Complete { req_id: rid } if rid == req_id && still_current => {
+                            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(6), complete: true }));
+                            if !backend_started_cl.get() {
+                                backend_started_cl.set(true);
+                                backend_launcher_now.clone()();
+                            }
+                        }
+                        ProgressiveMessage::Error { req_id: rid, .. } if rid == req_id && still_current => {
+                            super::globals::set_bloom_status(None);
+                            if !backend_started_cl.get() {
+                                backend_started_cl.set(true);
+                                backend_launcher_now.clone()();
+                            }
+                        }
+                        _ => {}
+                    }
+                    Ok(())
+                };
+                if let Err(e) = render_wasm_progressive(payload_for_progressive, req_id, latest_req_id, send) {
+                    log(&format!("wasm render error: {}", e));
+                    let still_current = core_for_latest_for_error.borrow().in_flight_req_id == Some(req_id);
+                    if still_current {
+                        super::globals::set_bloom_status(None);
+                        if !backend_started.get() {
+                            backend_started.set(true);
+                            backend_launcher_cl();
+                        }
+                    }
                 }
-            }
-            loading.set(false);
-        });
+            });
+        }
+
         self.core.borrow_mut().metrics.last_trigger_kind = trigger;
     }
     pub fn metrics_snapshot(&self) -> super::core::OrchestratorMetrics {
         self.core.borrow().metrics.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render_orchestrator::clock;
+    use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
+    use south_north::pf_synth::core::PfSynthArgs;
+
+    #[derive(Clone, Copy)]
+    struct StubClock;
+
+    impl clock::Clock for StubClock {
+        fn now_ms(&self) -> u64 {
+            0
+        }
+        fn timeout(&self, _ms: u32, _f: impl FnOnce() + 'static) {}
+    }
+
+    fn base_payload() -> RenderPayload {
+        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
+        let theta = ThetaSpec::path(-south_north::math::SD, south_north::math::SD, pf_synth_shared::DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 256.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (256, 256), entries: vec![entry] };
+        RenderPayload { doc, size: crate::core::RenderSize::Custom(256), include_label: true }
+    }
+
+    #[test]
+    fn build_pending_includes_split_hashes_and_cache_key() {
+        let payload = base_payload();
+        let pending = RenderOrchestrator::<StubClock>::build_pending(payload.clone()).expect("pending ok");
+        assert_eq!(pending.cache_key, render_cache_key(&pending.geom_hash, &pending.style_hash, payload.size.pixels(), payload.include_label));
+        assert!(!pending.full_hash.is_empty());
+        assert!(!pending.geom_hash.is_empty());
+        assert!(!pending.style_hash.is_empty());
+    }
+
+    #[test]
+    fn cache_key_changes_with_style_but_not_geometry() {
+        let payload = base_payload();
+        let pending1 = RenderOrchestrator::<StubClock>::build_pending(payload.clone()).expect("pending1 ok");
+        let mut styled = payload;
+        if let Some(entry) = styled.doc.entries.first_mut() {
+            entry.style.blend_mode = south_north::style::BlendMode::Screen;
+        }
+        let pending2 = RenderOrchestrator::<StubClock>::build_pending(styled).expect("pending2 ok");
+        assert_eq!(pending1.geom_hash, pending2.geom_hash, "style changes must not affect geometry hash");
+        assert_ne!(pending1.style_hash, pending2.style_hash, "style hash must change on style tweak");
+        assert_ne!(pending1.cache_key, pending2.cache_key, "cache key must reflect style hash");
+    }
+
+    #[test]
+    fn dedupe_uses_cache_key_from_pending() {
+        let payload = base_payload();
+        let pending = RenderOrchestrator::<StubClock>::build_pending(payload).expect("pending ok");
+        let mut core = OrchestratorCore::new(100, 500);
+        core.last_render_hash = Some(pending.cache_key.clone());
+        core.request(0, RenderTrigger::ExplicitUserRequest, pending.cache_key.clone());
+        assert_eq!(core.metrics.skipped_hash_match, 1, "explicit request with matching cache key should skip");
+        assert!(core.pending_hash.is_none(), "no pending render should be queued when skipped");
     }
 }

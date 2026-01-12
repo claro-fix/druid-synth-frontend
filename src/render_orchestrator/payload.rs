@@ -15,6 +15,11 @@ pub struct RenderPayload {
     pub include_label: bool,
 }
 
+/// Compose a deterministic cache key from split hashes and render sizing flags.
+pub fn cache_key(geom_hash: &str, style_hash: &str, size_px: u32, include_label: bool) -> String {
+    format!("{}::{}::{}::{}", geom_hash, style_hash, size_px, include_label as u8)
+}
+
 /// Build a single-entry CanvasDocument snapshot from current editor state.
 pub fn build_canvas_document(
     preset: &PfSynthPreset,
@@ -84,11 +89,13 @@ pub fn hash_geometry(payload: &RenderPayload) -> Result<String, String> {
         .doc
         .entries
         .iter()
-        .map(|e| json!({
-            "args": e.args,
-            "theta": e.theta,
-            "placement": e.placement,
-        }))
+        .map(|e| {
+            json!({
+                "args": e.args,
+                "theta": e.theta,
+                "placement": e.placement,
+            })
+        })
         .collect();
     let value = json!({
         "version": payload.doc.version,
@@ -106,9 +113,11 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
         .doc
         .entries
         .iter()
-        .map(|e| json!({
-            "style": e.style,
-        }))
+        .map(|e| {
+            json!({
+                "style": e.style,
+            })
+        })
         .collect();
     let value = json!({
         "version": payload.doc.version,
@@ -122,21 +131,19 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
 }
 
 /// Assemble a render payload from UI state (muted activations already applied).
-pub fn assemble_payload(
-    doc: &CanvasDocument,
-    metas: &[LayerMeta],
-    activations: &[f32],
-    muted: &[bool],
-    size: RenderSize,
-    include_label: bool,
-) -> RenderPayload {
+/// Apply activations/mute and visibility before dispatching to orchestrator.
+pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> CanvasDocument {
     let mut doc_clone = doc.clone();
     if let Some(entry) = doc_clone.entries.first_mut() {
         let effective = apply_mute(activations, muted);
         entry.args.v = effective.iter().map(|&x| x as f64).collect();
     }
-    let filtered_doc = filter_visible_entries(&doc_clone, metas);
-    RenderPayload { doc: filtered_doc, size, include_label }
+    filter_visible_entries(&doc_clone, metas)
+}
+
+/// Wrap a prebuilt document into a render payload (no mutation inside orchestrator).
+pub fn assemble_payload(doc: CanvasDocument, size: RenderSize, include_label: bool) -> RenderPayload {
+    RenderPayload { doc, size, include_label }
 }
 
 #[cfg(test)]
