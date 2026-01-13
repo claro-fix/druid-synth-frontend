@@ -242,7 +242,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
-        let render_mode_val = *self.render_mode;
+        // Force backend-only path to avoid progressive bloom on hot path.
+        let render_mode_val = RenderMode::BackendOnly;
         self.loading.set(true);
         self.error.set(None);
         initialize_bloom_status(render_mode_val, req_id);
@@ -525,7 +526,10 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 #[cfg(target_arch = "wasm32")]
                 let preview_surface = self.preview_surface.clone();
                 wasm_bindgen_futures::spawn_local(async move {
-                    log(&format!("orchestrator: spawn progressive req_id={} size={}x{}", req_id, payload_for_progressive.doc.canvas_size.0, payload_for_progressive.doc.canvas_size.1));
+                    log(&format!(
+                        "orchestrator: spawn progressive req_id={} size={}x{}",
+                        req_id, payload_for_progressive.doc.canvas_size.0, payload_for_progressive.doc.canvas_size.1
+                    ));
                     let core_for_latest_for_latest = core_for_latest.clone();
                     let core_for_latest_for_send = core_for_latest.clone();
                     let latest_req_id = move || {
@@ -786,7 +790,8 @@ mod tests {
             status
         };
 
-        let status_frame = apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass: 2, width: 0, height: 0, rgba: vec![] }), true);
+        let status_frame =
+            apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass: 2, width: 0, height: 0, rgba: vec![] }), true);
         assert!(status_frame.is_some());
         assert!(!status_frame.unwrap().complete);
         assert_eq!(last_completed.get(), 0);

@@ -137,9 +137,7 @@ fn compose_bloom_layers(entries: &[CanvasEntry], geos: &[Geo], samples: usize) -
         let radius_px = entry.style.stroke.map(|s| s.width as f32 * 0.5).unwrap_or(1.0_f32).max(1.0);
         let pts32: Vec<(f32, f32)> = pts.iter().map(|(x, y)| (*x as f32, *y as f32)).collect();
         let mut layer = Layer::point_cloud(&pts32, radius_px, color, BlendMode::Normal, entry.style.z.unwrap_or(0));
-        let local = Transform2D::default()
-            .rotate(entry.placement.rotation_deg.to_radians())
-            .translate(entry.placement.offset_x, entry.placement.offset_y);
+        let local = Transform2D::default().rotate(entry.placement.rotation_deg.to_radians()).translate(entry.placement.offset_x, entry.placement.offset_y);
         layer = layer.with_local_transform(local);
         layers.push(layer);
     }
@@ -157,8 +155,7 @@ where
     let (width, height) = payload.doc.canvas_size;
     let latest_at_start = latest_req_id();
     crate::log(&format!(
-        "wasm_progressive: start req_id={} latest={} size={}x{} entries={}"
-    ,
+        "wasm_progressive: start req_id={} latest={} size={}x{} entries={}",
         req_id,
         latest_at_start,
         width,
@@ -174,25 +171,10 @@ where
     for (idx, samples) in DYADIC_PASSES.iter().enumerate() {
         let latest_now = latest_req_id();
         if latest_now > req_id {
-            crate::log(&format!(
-                "wasm_progressive: abort pass={} latest={} > current={} (size={}x{})",
-                idx,
-                latest_now,
-                req_id,
-                width,
-                height
-            ));
+            crate::log(&format!("wasm_progressive: abort pass={} latest={} > current={} (size={}x{})", idx, latest_now, req_id, width, height));
             return Ok(());
         }
-        crate::log(&format!(
-            "wasm_progressive: pass={} samples={} size={}x{} req_id={} latest={}",
-            idx,
-            samples,
-            width,
-            height,
-            req_id,
-            latest_now
-        ));
+        crate::log(&format!("wasm_progressive: pass={} samples={} size={}x{} req_id={} latest={}", idx, samples, width, height, req_id, latest_now));
         let layers = compose_bloom_layers(&payload.doc.entries, &geos, *samples);
         let mut frame = Renderer::render(&layers, 0.0, (width as usize, height as usize));
         let mut render_rgba = mem::take(&mut frame.data);
@@ -224,12 +206,7 @@ where
         }
         let latest_after = latest_req_id();
         if latest_after > req_id {
-            crate::log(&format!(
-                "wasm_progressive: aborted after pass={} latest={} > current={} (post-yield)",
-                idx,
-                latest_after,
-                req_id
-            ));
+            crate::log(&format!("wasm_progressive: aborted after pass={} latest={} > current={} (post-yield)", idx, latest_after, req_id));
             return Ok(());
         }
     }

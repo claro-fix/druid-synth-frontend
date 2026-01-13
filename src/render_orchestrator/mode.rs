@@ -8,7 +8,7 @@ pub enum RenderMode {
 
 impl Default for RenderMode {
     fn default() -> Self {
-        RenderMode::WasmBloom
+        RenderMode::BackendOnly
     }
 }
 
@@ -17,8 +17,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_render_mode_is_bloom() {
-        assert_eq!(RenderMode::default(), RenderMode::WasmBloom);
+    fn default_render_mode_is_backend_only() {
+        assert_eq!(RenderMode::default(), RenderMode::BackendOnly);
     }
 
     #[test]
