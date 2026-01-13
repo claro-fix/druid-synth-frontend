@@ -10,11 +10,7 @@ pub struct Snapshot {
     pub loading: bool,
     pub error_message: Option<String>,
     pub metrics: OrchestratorMetrics,
-    pub bloom_status: Option<super::BloomStatus>,
     pub backend_in_flight: bool,
-    pub render_mode: super::RenderMode,
-    #[cfg(target_arch = "wasm32")]
-    pub preview_canvas: Option<web_sys::HtmlCanvasElement>,
 }
 impl Snapshot {
     pub fn avg_latency(&self) -> Option<f32> {
@@ -29,11 +25,7 @@ impl Clone for Snapshot {
             loading: self.loading,
             error_message: self.error_message.clone(),
             metrics: self.metrics.clone(),
-            bloom_status: self.bloom_status.clone(),
             backend_in_flight: self.backend_in_flight,
-            render_mode: self.render_mode,
-            #[cfg(target_arch = "wasm32")]
-            preview_canvas: self.preview_canvas.clone(),
         }
     }
 }
@@ -45,11 +37,7 @@ impl Default for Snapshot {
             loading: false,
             error_message: None,
             metrics: OrchestratorMetrics::default(),
-            bloom_status: None,
             backend_in_flight: false,
-            render_mode: super::RenderMode::WasmBloom,
-            #[cfg(target_arch = "wasm32")]
-            preview_canvas: None,
         }
     }
 }
@@ -60,19 +48,7 @@ impl PartialEq for Snapshot {
             && self.loading == other.loading
             && self.error_message == other.error_message
             && self.metrics == other.metrics
-            && self.bloom_status == other.bloom_status
             && self.backend_in_flight == other.backend_in_flight
-            && self.render_mode == other.render_mode
-            && {
-                #[cfg(target_arch = "wasm32")]
-                {
-                    self.preview_canvas.is_some() == other.preview_canvas.is_some()
-                }
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    true
-                }
-            }
     }
 }
 
@@ -83,7 +59,6 @@ pub trait OrchestratorService {
     fn snapshot(&self) -> Snapshot;
     fn set_size(&self, size: RenderSize);
     fn set_radius_params(&self, r_bias_px: f64, r_scale_px: f64);
-    fn set_render_mode(&self, mode: super::RenderMode);
     /// Access underlying activations state handle (shared source of truth).
     fn activations_handle(&self) -> Option<yew::UseStateHandle<Vec<f32>>>;
     /// Access muted flags state handle.
@@ -145,22 +120,14 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
         let inner = self.inner.borrow();
         let metrics = inner.metrics_snapshot();
         let object_url = super::globals::global_last_object_url();
-        let bloom_status = super::globals::global_bloom_status();
         let backend_in_flight = metrics.in_flight;
         let error_message = metrics.last_error_message.clone();
-        let render_mode = *inner.render_mode;
-        #[cfg(target_arch = "wasm32")]
-        let preview_canvas = if bloom_status.is_some() { inner.preview_canvas() } else { None };
         Snapshot {
             object_url,
             loading: backend_in_flight,
             error_message,
             metrics,
-            bloom_status,
             backend_in_flight,
-            render_mode,
-            #[cfg(target_arch = "wasm32")]
-            preview_canvas,
         }
     }
     fn set_size(&self, size: RenderSize) {
@@ -177,14 +144,6 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
             }
             if *borrow.r_scale_px != r_scale_px {
                 borrow.r_scale_px.set(r_scale_px);
-            }
-        }
-    }
-    fn set_render_mode(&self, mode: super::RenderMode) {
-        if let Some(borrow) = self.inner.try_borrow().ok() {
-            let handle = borrow.render_mode.clone();
-            if *handle != mode {
-                handle.set(mode);
             }
         }
     }

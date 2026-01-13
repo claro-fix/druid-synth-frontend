@@ -12,8 +12,7 @@ pub struct AppProviderProps {
 pub fn app_provider(props: &AppProviderProps) -> Html {
     #[cfg(target_arch = "wasm32")]
     {
-        use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderMode, RenderOrchestrator};
-        use crate::wasm_render::ProgressiveMessage;
+        use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
         use crate::model::layer_meta::LayerMeta;
         use std::cell::RefCell;
@@ -45,12 +44,11 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let initial_domain_mode = crate::core::DomainMode::FullSdFull;
         let domain_mode_state = use_state(|| initial_domain_mode.clone());
         let include_label = use_state(|| true);
-        let render_mode = use_state(RenderMode::default);
         // Initialize radius bias to zero (fixed, non-editable).
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
         // Seed a few activation values to produce visible geometry on first render.
         let r_scale_px = use_state(|| persisted_scale as f64);
-        let cache = Rc::new(RefCell::new(crate::LruCache::with_caps(16, 48)));
+        let cache = Rc::new(RefCell::new(crate::LruCache::with_cap(48)));
         let decoded_cache = Rc::new(RefCell::new(crate::DecodedImageCache::new(6)));
         let object_url = use_state(|| None::<String>);
         let loading = use_state(|| false);
@@ -182,13 +180,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         };
         let canvas_store_ctx = CanvasStoreContext::new(store);
         let last_completed_id = Rc::new(RefCell::new(0u64));
-        let progressive_tick = use_state(|| 0_u32);
-        let on_progressive = {
-            let progressive_tick = progressive_tick.clone();
-            Callback::from(move |_msg: ProgressiveMessage| {
-                progressive_tick.set(progressive_tick.wrapping_add(1));
-            })
-        };
         let orchestrator_rc = RenderOrchestrator::new_rc(
             RealClock,
             250,
@@ -199,7 +190,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             size,
             domain_mode_state,
             include_label,
-            render_mode,
             r_bias_px,
             r_scale_px,
             cache,
@@ -212,7 +202,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             muted,
             last_completed_id,
             None,
-            Some(on_progressive),
         );
         let svc: Rc<dyn crate::render_orchestrator::OrchestratorService> = Rc::new(OrchestratorServiceRc::new(orchestrator_rc));
         let ctx = OrchestratorContext::new(svc);

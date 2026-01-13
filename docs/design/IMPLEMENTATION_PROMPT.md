@@ -1,11 +1,11 @@
-# Audit Prompt – Bloom Preview Hang and Incorrect Point Rendering
+# Audit Prompt (historical) – Bloom Preview Hang and Incorrect Point Rendering
 
 ## Product quick facts
 - App: PF Synth Preset Editor (Rust + Yew + WASM) for authoring PF Synth presets and rendering previews.
-- Backend: Axum service (`pf-synth-backend`) provides final PNG renders; frontend also runs a WASM “bloom preview” path for progressive frames.
-- Frontend entry: `src/lib.rs` (Yew); split layout shell at `src/components/split_layout.rs`; render orchestration at `src/render_orchestrator/*`; progressive renderer at `src/wasm_render.rs`.
+- Backend: Axum service (`pf-synth-backend`) provides final PNG renders. The previous WASM “bloom preview” path has been retired; all renders are backend-only now.
+- Frontend entry: `src/lib.rs` (Yew); split layout shell at `src/components/split_layout.rs`; render orchestration at `src/render_orchestrator/*`. `src/wasm_render.rs` is historical and no longer built.
 - Canvas/UI: `PrimaryCanvasRow` displays the current image; history ring holds backend snapshots; render/export status lives in `RenderExportCluster`.
-- Current render status (timeline): bloom preview added; live_url now feeds the canvas. Target is a single persistent RGBA surface with direct blits; current code still converts frames to data URLs, which may block the main thread.
+- Current render status (timeline): bloom preview removed; the canvas now swaps only on backend completions. Persistent RGBA surface notes remain for historical reference.
 - Feature flags: persistence is optional (`persist` feature). We run without extra flags in the default trunk serve.
 - Date of issue context: 2026-01-12.
 

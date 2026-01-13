@@ -8,18 +8,13 @@ mod metrics;
 mod mode;
 mod orchestrator;
 mod payload;
-#[cfg(target_arch = "wasm32")]
-mod preview_surface;
 mod service;
 
 // Public surface (unchanged paths for existing callers)
 pub use core::{OrchestratorCore, OrchestratorMetrics, RenderTrigger, should_trigger};
 pub use metrics::average_latency;
 pub use clock::{Clock, RealClock};
-pub use globals::{
-    install_core_for_metrics, set_global_debounce_ms, global_metrics_snapshot, set_global_last_object_url, global_last_object_url, set_bloom_status,
-    global_bloom_status, BloomStatus,
-};
+pub use globals::{install_core_for_metrics, set_global_debounce_ms, global_metrics_snapshot, set_global_last_object_url, global_last_object_url};
 pub use service::{Snapshot, OrchestratorService, OrchestratorContext, use_render_orchestrator, use_orchestrator_snapshot, OrchestratorServiceRc};
 pub use orchestrator::RenderOrchestrator;
 pub use payload::{

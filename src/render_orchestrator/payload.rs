@@ -1,9 +1,11 @@
 use pf_synth_shared::{CanvasDocument, DEFAULT_THETA_SAMPLES, PfSynthPreset};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use south_north::canvas::ThetaSpec;
+use south_north::canvas::{CanvasFill, ThetaSpec};
 use south_north::pf_synth::core::PfSynthArgs;
+use south_north::style::{PathCap, PathJoin, Stroke};
 use crate::model::layer_meta::LayerMeta;
+use crate::model::trace::{ShadingPreset, TraceRenderMode};
 
 use crate::core::{apply_mute, domain_to_window, RenderSize, Params, SD};
 
@@ -133,12 +135,70 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
 /// Assemble a render payload from UI state (muted activations already applied).
 /// Apply activations/mute and visibility before dispatching to orchestrator.
 pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> CanvasDocument {
+    let effective = apply_mute(activations, muted);
+    let effective_v: Vec<f64> = effective.iter().map(|&x| x as f64).collect();
+
     let mut doc_clone = doc.clone();
-    if let Some(entry) = doc_clone.entries.first_mut() {
-        let effective = apply_mute(activations, muted);
-        entry.args.v = effective.iter().map(|&x| x as f64).collect();
+    for entry in doc_clone.entries.iter_mut() {
+        entry.args.v = effective_v.clone();
     }
-    filter_visible_entries(&doc_clone, metas)
+
+    let mut entries = Vec::new();
+    for (idx, entry) in doc_clone.entries.iter().enumerate() {
+        let meta = match metas.get(idx) {
+            Some(m) => m,
+            None => {
+                entries.push(entry.clone());
+                continue;
+            }
+        };
+
+        if !meta.visible {
+            continue;
+        }
+
+        let traces = if meta.traces.is_empty() { LayerMeta::default_traces() } else { meta.traces.clone() };
+        for trace in traces {
+            let mut traced_entry = entry.clone();
+            traced_entry.theta = match trace.render_mode {
+                TraceRenderMode::Stroke => ThetaSpec::path(trace.theta_start, trace.theta_end, traced_entry.theta.samples),
+                TraceRenderMode::Points => ThetaSpec::points(trace.theta_start, trace.theta_end, traced_entry.theta.samples),
+            };
+
+            let mut style = traced_entry.style.clone();
+            style.stroke = (trace.stroke_width > 0.0).then(|| Stroke::new(trace.stroke_width, trace.stroke_color));
+            style.fill = match trace.render_mode {
+                TraceRenderMode::Points => CanvasFill::flat_with_alpha(trace.stroke_color, 1.0),
+                TraceRenderMode::Stroke if trace.fill => CanvasFill::flat_with_alpha(trace.fill_color, trace.fill_alpha),
+                _ => CanvasFill::Stroke,
+            };
+
+            match trace.shading {
+                ShadingPreset::Soft => {
+                    style.path_join = PathJoin::Round;
+                    style.line_cap = PathCap::Round;
+                }
+                ShadingPreset::Hard => {
+                    style.path_join = PathJoin::Bevel;
+                    style.line_cap = PathCap::Square;
+                }
+                ShadingPreset::None => {
+                    style.path_join = PathJoin::Miter;
+                    style.line_cap = PathCap::Butt;
+                }
+            }
+
+            style.blend_mode = trace.blend_mode.unwrap_or(meta.blend_mode);
+            traced_entry.style = style;
+            entries.push(traced_entry);
+        }
+    }
+
+    if entries.is_empty() {
+        doc_clone
+    } else {
+        CanvasDocument { version: doc_clone.version.clone(), canvas_size: doc_clone.canvas_size, entries }
+    }
 }
 
 /// Wrap a prebuilt document into a render payload (no mutation inside orchestrator).

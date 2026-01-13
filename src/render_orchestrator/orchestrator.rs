@@ -8,12 +8,7 @@ use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
-use super::RenderMode;
-use super::globals::BloomStatus;
-use crate::wasm_render::{render_wasm_progressive, ProgressiveMessage};
 use crate::model::layer_meta::LayerMeta;
-#[cfg(target_arch = "wasm32")]
-use super::preview_surface::PreviewSurface;
 
 pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) clock: C,
@@ -25,7 +20,6 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) size: UseStateHandle<RenderSize>,
     pub(crate) domain_mode_state: UseStateHandle<crate::core::DomainMode>,
     pub(crate) include_label: UseStateHandle<bool>,
-    pub(crate) render_mode: UseStateHandle<RenderMode>,
     pub(crate) r_bias_px: UseStateHandle<f64>,
     pub(crate) r_scale_px: UseStateHandle<f64>,
     pub(crate) cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
@@ -39,9 +33,6 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
     pub(crate) on_execute: Option<Callback<crate::RenderArgs>>,
     pending: Option<PendingRender>,
-    pub(crate) on_progressive: Option<Callback<ProgressiveMessage>>,
-    #[cfg(target_arch = "wasm32")]
-    preview_surface: Option<std::rc::Rc<std::cell::RefCell<PreviewSurface>>>,
 }
 
 #[derive(Clone)]
@@ -64,7 +55,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         size: UseStateHandle<RenderSize>,
         domain_mode_state: UseStateHandle<crate::core::DomainMode>,
         include_label: UseStateHandle<bool>,
-        render_mode: UseStateHandle<RenderMode>,
         r_bias_px: UseStateHandle<f64>,
         r_scale_px: UseStateHandle<f64>,
         cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
@@ -77,71 +67,12 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         muted: UseStateHandle<Vec<bool>>,
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
         on_execute: Option<Callback<crate::RenderArgs>>,
-        on_progressive: Option<Callback<ProgressiveMessage>>,
     ) -> std::rc::Rc<std::cell::RefCell<Self>> {
-        let inner = Self::new(
-            clock,
-            debounce_ms,
-            max_wait_ms,
-            doc,
-            metas,
-            preset,
-            size,
-            domain_mode_state,
-            include_label,
-            render_mode,
-            r_bias_px,
-            r_scale_px,
-            cache,
-            decoded_cache,
-            object_url,
-            loading,
-            error,
-            img_decoding,
-            activations,
-            muted,
-            last_completed_id,
-            on_execute,
-            on_progressive,
-        );
-        let rc = std::rc::Rc::new(std::cell::RefCell::new(inner));
-        let weak = std::rc::Rc::downgrade(&rc);
-        rc.borrow_mut().self_weak = Some(weak);
-        rc
-    }
-    pub fn new(
-        clock: C,
-        debounce_ms: u32,
-        max_wait_ms: u32,
-        doc: UseStateHandle<CanvasDocument>,
-        metas: UseStateHandle<Vec<LayerMeta>>,
-        preset: UseStateHandle<PfSynthPreset>,
-        size: UseStateHandle<RenderSize>,
-        domain_mode_state: UseStateHandle<crate::core::DomainMode>,
-        include_label: UseStateHandle<bool>,
-        render_mode: UseStateHandle<RenderMode>,
-        r_bias_px: UseStateHandle<f64>,
-        r_scale_px: UseStateHandle<f64>,
-        cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
-        decoded_cache: std::rc::Rc<std::cell::RefCell<crate::DecodedImageCache>>,
-        object_url: UseStateHandle<Option<String>>,
-        loading: UseStateHandle<bool>,
-        error: UseStateHandle<Option<String>>,
-        img_decoding: UseStateHandle<bool>,
-        activations: UseStateHandle<Vec<f32>>,
-        muted: UseStateHandle<Vec<bool>>,
-        last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
-        on_execute: Option<Callback<crate::RenderArgs>>,
-        on_progressive: Option<Callback<ProgressiveMessage>>,
-    ) -> Self {
-        if max_wait_ms < debounce_ms {
-            log("RenderOrchestrator: max_wait < debounce (clamped)");
-        }
         let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms, max_wait_ms)));
         super::globals::install_core_for_metrics(core.clone());
-        Self {
+        let inner = Self {
             clock,
-            core,
+            core: core.clone(),
             self_weak: None,
             doc,
             metas,
@@ -149,7 +80,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             size,
             domain_mode_state,
             include_label,
-            render_mode,
             r_bias_px,
             r_scale_px,
             cache,
@@ -163,10 +93,10 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             last_completed_id,
             on_execute,
             pending: None,
-            on_progressive,
-            #[cfg(target_arch = "wasm32")]
-            preview_surface: PreviewSurface::new().map(|s| std::rc::Rc::new(std::cell::RefCell::new(s))),
-        }
+        };
+        let rc = std::rc::Rc::new(std::cell::RefCell::new(inner));
+        rc.borrow_mut().self_weak = Some(std::rc::Rc::downgrade(&rc));
+        rc
     }
 
     pub fn set_debounce_ms(&mut self, debounce_ms: u32) {
@@ -242,17 +172,13 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             None => return,
         };
         let trigger = trig.map(|t| format!("{:?}", t));
-        // Force backend-only path to avoid progressive bloom on hot path.
-        let render_mode_val = RenderMode::BackendOnly;
         self.loading.set(true);
         self.error.set(None);
-        initialize_bloom_status(render_mode_val, req_id);
         let pending = match self.pending.take() {
             Some(p) => p,
             None => {
                 self.error.set(Some("payload missing".into()));
                 self.loading.set(false);
-                super::globals::set_bloom_status(None);
                 self.core.borrow_mut().complete(req_id, cache_key.clone(), None);
                 return;
             }
@@ -271,7 +197,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             None => {
                 self.error.set(Some("empty document".into()));
                 self.loading.set(false);
-                super::globals::set_bloom_status(None);
                 return;
             }
         };
@@ -308,49 +233,34 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             ));
         }
 
-        #[cfg(target_arch = "wasm32")]
-        if render_mode_val == RenderMode::WasmBloom {
-            if let Some(surface_rc) = self.preview_surface.as_ref() {
-                let mut surface = surface_rc.borrow_mut();
-                let (w, h) = payload.doc.canvas_size;
-                surface.mark_req(req_id);
-                surface.ensure_size(w, h);
-                surface.clear();
-            }
-        }
-
         let started_ms = self.clock.now_ms();
         let cache_key_tuple = (geom_hash.clone(), style_hash.clone(), payload.size.pixels(), payload.include_label);
-        if render_mode_val == RenderMode::WasmBloom {
-            if let Some(decoded) = self.decoded_cache.borrow_mut().get(&cache_key_tuple) {
-                let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                let stale = self.core.borrow().in_flight_req_id != Some(req_id);
-                self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
-                if !stale {
-                    self.object_url.set(Some(decoded.url.clone()));
-                    super::globals::set_global_last_object_url(Some(decoded.url));
-                    self.img_decoding.set(false);
-                    *self.last_completed_id.borrow_mut() = req_id;
-                    super::globals::set_bloom_status(None);
-                }
-                self.loading.set(false);
-                return;
+        if let Some(decoded) = self.decoded_cache.borrow_mut().get(&cache_key_tuple) {
+            let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+            let stale = self.core.borrow().in_flight_req_id != Some(req_id);
+            self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+            if !stale {
+                self.object_url.set(Some(decoded.url.clone()));
+                super::globals::set_global_last_object_url(Some(decoded.url));
+                self.img_decoding.set(false);
+                *self.last_completed_id.borrow_mut() = req_id;
             }
+            self.loading.set(false);
+            return;
+        }
 
-            if let Some(url) = self.cache.borrow_mut().get(crate::CacheKind::BackendFinal, &cache_key_tuple).cloned() {
-                let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                let stale = self.core.borrow().in_flight_req_id != Some(req_id);
-                self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
-                if !stale {
-                    self.object_url.set(Some(url.clone()));
-                    super::globals::set_global_last_object_url(Some(url));
-                    self.img_decoding.set(false);
-                    *self.last_completed_id.borrow_mut() = req_id;
-                    super::globals::set_bloom_status(None);
-                }
-                self.loading.set(false);
-                return;
+        if let Some(url) = self.cache.borrow_mut().get(crate::CacheKind::BackendFinal, &cache_key_tuple).cloned() {
+            let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+            let stale = self.core.borrow().in_flight_req_id != Some(req_id);
+            self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+            if !stale {
+                self.object_url.set(Some(url.clone()));
+                super::globals::set_global_last_object_url(Some(url));
+                self.img_decoding.set(false);
+                *self.last_completed_id.borrow_mut() = req_id;
             }
+            self.loading.set(false);
+            return;
         }
 
         let cache = self.cache.clone();
@@ -363,8 +273,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let core_rc = self.core.clone();
         let geom_hash_cl = geom_hash.clone();
         let style_hash_cl = style_hash.clone();
-        let progressive_cb = self.on_progressive.clone();
-        let payload_for_progressive = payload.clone();
         let params_for_backend = params.clone();
         let full_hash_for_backend = full_hash.clone();
         let cache_key_for_backend = cache_key_for_complete.clone();
@@ -414,7 +322,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                             super::globals::set_global_last_object_url(Some(decoded.url));
                             img_decoding.set(false);
                             *last_completed_id.borrow_mut() = req_id;
-                            super::globals::set_bloom_status(None);
                         }
                         loading.set(false);
                         return;
@@ -430,7 +337,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                             super::globals::set_global_last_object_url(Some(url));
                             img_decoding.set(false);
                             *last_completed_id.borrow_mut() = req_id;
-                            super::globals::set_bloom_status(None);
                         }
                         loading.set(false);
                         return;
@@ -496,7 +402,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                                 decoded_cache2.borrow_mut().put(key_for_decoded, decoded);
                             });
                             *last_completed_id.borrow_mut() = req_id;
-                            super::globals::set_bloom_status(None);
                             crate::history_ring::push_snapshot(&full_hash_cloned, &url);
                         }
                         Err(e) => {
@@ -507,108 +412,25 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                             }
                             core_rc.borrow_mut().complete(req_id, schedule_key.clone(), None);
                             error.set(Some(format!("request error: {}", e)));
-                            super::globals::set_bloom_status(None);
                         }
                     }
                     loading.set(false);
                 });
             })
         };
-
-        match render_mode_val {
-            RenderMode::BackendOnly => {
-                backend_launcher.clone()();
-            }
-            RenderMode::WasmBloom => {
-                backend_launcher.clone()();
-                let core_for_latest = self.core.clone();
-                let last_completed_id_for_bloom = last_completed_id.clone();
-                #[cfg(target_arch = "wasm32")]
-                let preview_surface = self.preview_surface.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    log(&format!(
-                        "orchestrator: spawn progressive req_id={} size={}x{}",
-                        req_id, payload_for_progressive.doc.canvas_size.0, payload_for_progressive.doc.canvas_size.1
-                    ));
-                    let core_for_latest_for_latest = core_for_latest.clone();
-                    let core_for_latest_for_send = core_for_latest.clone();
-                    let latest_req_id = move || {
-                        let c = core_for_latest_for_latest.borrow();
-                        c.in_flight_req_id.unwrap_or_else(|| c.next_req_id.saturating_sub(1))
-                    };
-                    let send = move |msg: ProgressiveMessage| {
-                        let still_current = core_for_latest_for_send.borrow().in_flight_req_id == Some(req_id);
-                        if let Some(cb) = progressive_cb.as_ref() {
-                            cb.emit(msg.clone());
-                        }
-                        if let ProgressiveMessage::Frame(ref frame) = msg {
-                            if !still_current || frame.req_id != req_id {
-                                return Ok(());
-                            }
-                            #[cfg(target_arch = "wasm32")]
-                            if let Some(surface_rc) = preview_surface.as_ref() {
-                                let _ = surface_rc.borrow_mut().blit_rgba(frame.req_id, frame.width, frame.height, frame.rgba.as_slice());
-                            }
-                        }
-                        if let Some(bs) = classify_progressive(&msg, req_id, still_current) {
-                            if bs.complete {
-                                *last_completed_id_for_bloom.borrow_mut() = req_id;
-                            }
-                            super::globals::set_bloom_status(Some(bs));
-                        } else {
-                            super::globals::set_bloom_status(None);
-                        }
-                        Ok(())
-                    };
-                    if let Err(e) = render_wasm_progressive(payload_for_progressive, req_id, latest_req_id, send).await {
-                        log(&format!("wasm render error: {}", e));
-                        let still_current = core_for_latest.borrow().in_flight_req_id == Some(req_id);
-                        if still_current {
-                            super::globals::set_bloom_status(None);
-                        }
-                    }
-                });
-            }
-        }
+        backend_launcher.clone()();
 
         self.core.borrow_mut().metrics.last_trigger_kind = trigger;
     }
     pub fn metrics_snapshot(&self) -> super::core::OrchestratorMetrics {
         self.core.borrow().metrics.clone()
     }
-
-    #[cfg(target_arch = "wasm32")]
-    pub fn preview_canvas(&self) -> Option<web_sys::HtmlCanvasElement> {
-        self.preview_surface.as_ref().map(|rc| rc.borrow().canvas())
-    }
-}
-
-// Classify progressive worker messages for bloom status handling only.
-// Bloom no longer gates backend; backend is started immediately in bloom mode.
-fn classify_progressive(msg: &ProgressiveMessage, current_req: u64, still_current: bool) -> Option<BloomStatus> {
-    if !still_current {
-        return None;
-    }
-    match msg {
-        ProgressiveMessage::Frame(frame) if frame.req_id == current_req => Some(BloomStatus { req_id: current_req, pass: Some(frame.pass), complete: false }),
-        ProgressiveMessage::Complete { req_id } if *req_id == current_req => Some(BloomStatus { req_id: current_req, pass: Some(6), complete: true }),
-        _ => None,
-    }
-}
-
-fn initialize_bloom_status(render_mode: RenderMode, req_id: u64) {
-    match render_mode {
-        RenderMode::WasmBloom => super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false })),
-        RenderMode::BackendOnly => super::globals::set_bloom_status(None),
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
     use crate::render_orchestrator::clock;
-    use futures::executor::block_on;
     use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
     use south_north::pf_synth::core::PfSynthArgs;
 
@@ -678,201 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_progressive_updates_status_only() {
-        let req_id = 7;
-        let status = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 2, width: 0, height: 0, rgba: vec![] }),
-            req_id,
-            true,
-        );
-        assert!(matches!(status, Some(BloomStatus { req_id: 7, pass: Some(2), complete: false })), "frame should publish pass status");
-
-        let status = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, true);
-        assert!(matches!(status, Some(BloomStatus { req_id: 7, pass: Some(6), complete: true })), "complete should mark final pass");
-
-        let status = classify_progressive(&ProgressiveMessage::Error { req_id, error: "x".into() }, req_id, true);
-        assert!(status.is_none(), "errors should clear status");
-
-        let status = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, false);
-        assert!(status.is_none(), "stale messages should not publish status");
-    }
-
-    #[test]
-    fn classify_progressive_demands_matching_req_id() {
-        let current = 10;
-
-        let status = classify_progressive(&ProgressiveMessage::Complete { req_id: current + 1 }, current, true);
-        assert!(status.is_none(), "complete with different req_id must be ignored");
-
-        let status = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current + 1, pass: 6, width: 0, height: 0, rgba: vec![] }),
-            current,
-            true,
-        );
-        assert!(status.is_none(), "frame with mismatched req_id must be dropped");
-    }
-
-    #[test]
-    fn classify_progressive_emits_pass_on_frames() {
-        let current = 3;
-        for pass in 0u8..=6 {
-            let status = classify_progressive(
-                &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass, width: 0, height: 0, rgba: vec![] }),
-                current,
-                true,
-            );
-            match status {
-                Some(bs) => {
-                    assert_eq!(Some(pass), bs.pass);
-                    assert!(!bs.complete);
-                }
-                None => panic!("frame status missing for pass {}", pass),
-            }
-        }
-    }
-
-    #[test]
-    fn backend_only_initializes_bloom_status_to_none() {
-        super::super::globals::set_bloom_status(Some(BloomStatus { req_id: 1, pass: Some(1), complete: false }));
-        initialize_bloom_status(RenderMode::BackendOnly, 42);
-        assert!(super::super::globals::global_bloom_status().is_none(), "backend-only should clear bloom status");
-        super::super::globals::set_bloom_status(None);
-    }
-
-    #[test]
-    fn wasm_bloom_initializes_pending_status() {
-        initialize_bloom_status(RenderMode::WasmBloom, 9);
-        assert_eq!(
-            super::super::globals::global_bloom_status(),
-            Some(BloomStatus { req_id: 9, pass: None, complete: false }),
-            "bloom mode should publish pending status"
-        );
-        super::super::globals::set_bloom_status(None);
-    }
-
-    #[test]
-    fn stale_progressive_frames_and_complete_are_dropped() {
-        let req_id = 5;
-        let status_frame = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 1, width: 0, height: 0, rgba: vec![] }),
-            req_id,
-            false,
-        );
-        assert!(status_frame.is_none());
-
-        let status_complete = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, false);
-        assert!(status_complete.is_none());
-    }
-
-    #[test]
-    fn cancel_before_final_pass_clears_status() {
-        let req_id = 8;
-        let status = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 3, width: 0, height: 0, rgba: vec![] }),
-            req_id,
-            false,
-        );
-        assert!(status.is_none());
-    }
-
-    #[test]
-    fn last_completed_id_updates_only_on_current_complete() {
-        let current = 15;
-        let last_completed = Cell::new(0u64);
-
-        let mut apply = |msg: ProgressiveMessage, still_current: bool| {
-            let status = classify_progressive(&msg, current, still_current);
-            if let Some(bs) = status.as_ref() {
-                if bs.complete {
-                    last_completed.set(bs.req_id);
-                }
-            }
-            status
-        };
-
-        let status_frame =
-            apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass: 2, width: 0, height: 0, rgba: vec![] }), true);
-        assert!(status_frame.is_some());
-        assert!(!status_frame.unwrap().complete);
-        assert_eq!(last_completed.get(), 0);
-
-        let _status_complete = apply(ProgressiveMessage::Complete { req_id: current }, true);
-        assert_eq!(last_completed.get(), current, "current complete should update last_completed_id");
-
-        let _stale_status = apply(ProgressiveMessage::Complete { req_id: current }, false);
-        assert_eq!(last_completed.get(), current, "stale complete must not overwrite last_completed_id");
-
-        let _mismatched_status =
-            apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current + 1, pass: 1, width: 0, height: 0, rgba: vec![] }), true);
-        assert_eq!(last_completed.get(), current, "different req_id must not change last_completed_id");
-    }
-
-    #[test]
-    fn backend_not_started_when_preempted_status_only() {
-        super::super::globals::set_bloom_status(None);
-        let req_id = 33;
-
-        let status_complete = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, false);
-        assert!(status_complete.is_none(), "preempted complete should not publish status");
-
-        let status_error = classify_progressive(&ProgressiveMessage::Error { req_id, error: "boom".into() }, req_id, false);
-        assert!(status_error.is_none(), "preempted error should be dropped");
-        assert!(super::super::globals::global_bloom_status().is_none(), "preemption should leave bloom status cleared");
-    }
-
-    #[test]
-    fn backend_swap_clears_preview_surface() {
-        // Use bloom status as a proxy for preview surface since the canvas is wasm-only.
-        super::super::globals::set_bloom_status(Some(BloomStatus { req_id: 1, pass: Some(3), complete: false }));
-
-        let status_complete = classify_progressive(&ProgressiveMessage::Complete { req_id: 1 }, 1, true);
-        if let Some(bs) = status_complete {
-            super::super::globals::set_bloom_status(Some(bs));
-        }
-        assert_eq!(
-            super::super::globals::global_bloom_status(),
-            Some(BloomStatus { req_id: 1, pass: Some(6), complete: true }),
-            "complete should publish final bloom pass"
-        );
-
-        // Backend completion clears bloom status, preventing stale preview bleed-through into next render.
-        super::super::globals::set_bloom_status(None);
-        assert!(super::super::globals::global_bloom_status().is_none());
-
-        initialize_bloom_status(RenderMode::WasmBloom, 2);
-        assert_eq!(
-            super::super::globals::global_bloom_status(),
-            Some(BloomStatus { req_id: 2, pass: None, complete: false }),
-            "next render should start with a clean preview surface"
-        );
-
-        super::super::globals::set_bloom_status(None);
-    }
-
-    #[test]
-    fn progressive_does_not_push_history() {
-        crate::history_ring::set_global_capacity(1);
-        let baseline_id = crate::history_ring::push_snapshot("progressive-seed", "url://seed");
-        let before = crate::history_ring::get_visible_owned(4);
-        assert_eq!(before.len(), 1, "baseline entry should exist after reset");
-        assert_eq!(before[0].id, baseline_id, "baseline entry should be newest");
-
-        let req_id = baseline_id + 1;
-        let _status_frame = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 0, width: 0, height: 0, rgba: vec![] }),
-            req_id,
-            true,
-        );
-        let _status_complete = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, true);
-
-        let after = crate::history_ring::get_visible_owned(4);
-        assert_eq!(after.len(), 1, "progressive stage should not append history entries");
-        assert_eq!(after[0].id, baseline_id, "history should remain at baseline until backend completes");
-    }
-
-    #[test]
     fn backend_pushes_single_history_entry() {
-        // Collapse ring to a single known entry, then expand to capture backend push without legacy entries.
         crate::history_ring::set_global_capacity(1);
         let baseline_id = crate::history_ring::push_snapshot("baseline-hash", "url://baseline");
         crate::history_ring::set_global_capacity(2);
@@ -892,54 +520,5 @@ mod tests {
         assert_eq!(entries[0].url.as_deref(), Some(backend_url));
         assert_eq!(entries[1].id, baseline_id, "baseline should be retained as previous entry");
         assert!(new_id > baseline_id, "history id should advance exactly once for backend push");
-    }
-
-    #[test]
-    fn progressive_never_sets_object_url() {
-        super::super::globals::set_global_last_object_url(Some("sentinel://keep".into()));
-
-        let req_id = 77;
-        let _ = classify_progressive(
-            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 1, width: 2, height: 2, rgba: vec![0; 16] }),
-            req_id,
-            true,
-        );
-        let _ = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, true);
-
-        assert_eq!(
-            super::super::globals::global_last_object_url(),
-            Some("sentinel://keep".into()),
-            "progressive frames/complete must not touch object URL state"
-        );
-
-        super::super::globals::set_global_last_object_url(None);
-    }
-
-    #[test]
-    fn progressive_never_creates_blob_url() {
-        super::super::globals::set_global_last_object_url(None);
-
-        let req_id = 88;
-        let mut frames = 0;
-        let mut completes = 0;
-        let payload = base_payload();
-        let res = block_on(render_wasm_progressive(
-            payload,
-            req_id,
-            || req_id,
-            |msg| {
-                match msg {
-                    ProgressiveMessage::Frame(_) => frames += 1,
-                    ProgressiveMessage::Complete { .. } => completes += 1,
-                    ProgressiveMessage::Error { .. } => {}
-                }
-                Ok(())
-            },
-        ));
-
-        assert!(res.is_ok(), "progressive render should succeed");
-        assert!(frames > 0, "progressive path should emit frames");
-        assert_eq!(completes, 1, "progressive path should emit a single complete");
-        assert!(super::super::globals::global_last_object_url().is_none(), "progressive path must not create object URLs");
     }
 }

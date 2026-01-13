@@ -1,7 +1,6 @@
 use yew::prelude::*;
 use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
-use crate::render_orchestrator::RenderMode;
 use crate::components::history_strip::HistoryStrip;
 use crate::snapshots::{SnapshotEntry, SnapshotParams};
 use crate::components::easel_runtime_header::EaselRuntimeHeader;
@@ -106,7 +105,7 @@ pub fn split_layout() -> Html {
     let orchestrator_snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
     let live_preview_url = orchestrator_snapshot.as_ref().and_then(|s| s.object_url.clone());
     #[cfg(target_arch = "wasm32")]
-    let live_preview_canvas: Option<HtmlCanvasElement> = orchestrator_snapshot.as_ref().and_then(|s| s.preview_canvas.clone());
+    let live_preview_canvas: Option<HtmlCanvasElement> = None;
     #[cfg(not(target_arch = "wasm32"))]
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
 
@@ -520,9 +519,6 @@ pub fn split_layout() -> Html {
             let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
             let last_url = snapshot.as_ref().and_then(|s| s.object_url.clone());
             let error_message = snapshot.as_ref().and_then(|s| s.error_message.clone());
-            let bloom_status = snapshot.as_ref().and_then(|s| s.bloom_status.clone());
-            let backend_in_flight = snapshot.as_ref().map(|s| s.backend_in_flight).unwrap_or(false);
-            let render_mode = snapshot.as_ref().map(|s| s.render_mode).unwrap_or_default();
             let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
             let on_render_now = {
                 let render_trigger = render_trigger.clone();
@@ -532,19 +528,6 @@ pub fn split_layout() -> Html {
                 })
             };
             let on_download_btn = on_download_mouse.clone();
-            let on_toggle_render_mode = {
-                let orchestrator_service = orchestrator_service.clone();
-                Callback::from(move |e: web_sys::MouseEvent| {
-                    let _ = e;
-                    if let Some(svc) = orchestrator_service.as_ref() {
-                        let next = match render_mode {
-                            RenderMode::WasmBloom => RenderMode::BackendOnly,
-                            RenderMode::BackendOnly => RenderMode::WasmBloom,
-                        };
-                        svc.set_render_mode(next);
-                    }
-                })
-            };
             html! {
                 <div data-testid="panel-export" class="stack-col">
                     <crate::components::canvas_settings_section::CanvasSettingsSection
@@ -563,14 +546,10 @@ pub fn split_layout() -> Html {
                         error_message={error_message}
                         width_px={*width_px_state}
                         height_px={*height_px_state}
-                        bloom_status={bloom_status}
-                        backend_in_flight={backend_in_flight}
-                        render_mode={render_mode}
                         can_manual_render={can_manual}
                         on_render_now={on_render_now}
                         on_download_png={on_download_btn}
                         on_download_json={on_download_json.clone()}
-                        on_toggle_render_mode={on_toggle_render_mode}
                     />
                 </div>
             }

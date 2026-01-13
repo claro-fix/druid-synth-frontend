@@ -1,5 +1,5 @@
 # bloom-live-preview — Bloom + backend live previews
-Status: in review (implementation merged locally)
+Status: deprecated — bloom preview removed; backend-only rendering active
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: AGENTS.md → render pipeline; docs/design/02_wasm_render_pipeline.md; south_north/docs/synth_multiresolution_bloom.md; docs/design/05_frontend_gapfill.md
@@ -9,9 +9,7 @@ Branch: bloom-live-preview
 Task file: tasks/bloom-live-preview.md
 Outcome file (on completion): task-outcomes/bloom-live-preview.md
 Next:
-- Optional: add deeper integration/WASM coverage for bloom frame vs backend swap paths if routing changes again.
-- Monitor buffer pool sizing and swap badges during future orchestrator tweaks.
-- Keep design doc/README entries in sync if render routing is updated.
+- None; task archived after retiring bloom preview. If preview returns, open a new task with updated scope.
 
 ## Purpose
 Deliver live previews via WASM bloom progressive frames while keeping backend as the final source. Ensure style-only updates reuse cached geometry, avoid redundant backend renders, and maintain deterministic latest-wins orchestration.

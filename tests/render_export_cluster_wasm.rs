@@ -4,7 +4,6 @@ use wasm_bindgen_test::*;
 use yew::prelude::*;
 use web_sys::{window, Document};
 use pf_synth_preset_editor::{PublicRenderExportCluster, PublicRenderExportClusterProps};
-use pf_synth_preset_editor::render_orchestrator::RenderMode;
 use pf_synth_preset_editor::persistence::{set_render_trigger_policy, RenderTriggerPolicy};
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -24,14 +23,10 @@ fn cluster_manual_policy_shows_render_button_and_status_line() {
         error_message: None,
         width_px: 1400,
         height_px: 1400,
-        bloom_status: None,
-        backend_in_flight: false,
-        render_mode: RenderMode::WasmBloom,
         can_manual_render: true,
         on_render_now: Callback::from(|_| {}),
         on_download_png: Callback::from(|_| {}),
         on_download_json: Callback::from(|_| {}),
-        on_toggle_render_mode: Callback::from(|_| {}),
     };
     yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
     let render_btn = container.query_selector("[data-testid=render-now]").unwrap();
@@ -53,14 +48,10 @@ fn cluster_auto_policy_hides_render_button() {
         error_message: None,
         width_px: 1920,
         height_px: 1080,
-        bloom_status: None,
-        backend_in_flight: false,
-        render_mode: RenderMode::WasmBloom,
         can_manual_render: false,
         on_render_now: Callback::from(|_| {}),
         on_download_png: Callback::from(|_| {}),
         on_download_json: Callback::from(|_| {}),
-        on_toggle_render_mode: Callback::from(|_| {}),
     };
     yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
     let render_btn = container.query_selector("[data-testid=render-now]").unwrap();
@@ -82,14 +73,10 @@ fn download_button_enables_when_url_present() {
         error_message: None,
         width_px: 1920,
         height_px: 1080,
-        bloom_status: None,
-        backend_in_flight: false,
-        render_mode: RenderMode::WasmBloom,
         can_manual_render: false,
         on_render_now: Callback::from(|_| {}),
         on_download_png: Callback::from(|_| {}),
         on_download_json: Callback::from(|_| {}),
-        on_toggle_render_mode: Callback::from(|_| {}),
     };
     yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
     let download_btn = container.query_selector("[data-testid=download-png]").unwrap().unwrap();

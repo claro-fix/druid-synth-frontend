@@ -27,7 +27,6 @@ mod primes;
 pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
 pub mod ui_constants;
-pub mod wasm_render;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
@@ -120,7 +119,6 @@ pub(crate) fn is_url_retained(url: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CacheKind {
-    BloomFinal,
     BackendFinal,
 }
 
@@ -186,31 +184,26 @@ impl CachePartition {
 }
 
 pub struct LruCache {
-    bloom: CachePartition,
     backend: CachePartition,
 }
 
 impl LruCache {
     pub fn new(cap: usize) -> Self {
-        Self::with_caps(cap, cap)
+        Self::with_cap(cap)
     }
 
-    pub fn with_caps(bloom_cap: usize, backend_cap: usize) -> Self {
-        Self { bloom: CachePartition::new(bloom_cap), backend: CachePartition::new(backend_cap) }
+    pub fn with_cap(backend_cap: usize) -> Self {
+        Self { backend: CachePartition::new(backend_cap) }
     }
 
     pub fn get(&mut self, kind: CacheKind, k: &CacheKeyT) -> Option<&String> {
-        match kind {
-            CacheKind::BloomFinal => self.bloom.get(k),
-            CacheKind::BackendFinal => self.backend.get(k),
-        }
+        let _ = kind;
+        self.backend.get(k)
     }
 
     pub fn put(&mut self, kind: CacheKind, k: CacheKeyT, v: String) {
-        match kind {
-            CacheKind::BloomFinal => self.bloom.put(k, v),
-            CacheKind::BackendFinal => self.backend.put(k, v),
-        }
+        let _ = kind;
+        self.backend.put(k, v)
     }
 }
 
@@ -288,18 +281,14 @@ mod cache_tests {
     use super::*;
 
     #[test]
-    fn cache_partitions_backend_and_bloom() {
-        let mut cache = LruCache::with_caps(1, 1);
+    fn cache_stores_backend_entries() {
+        let mut cache = LruCache::with_cap(1);
         let key_backend = ("g1".into(), "s1".into(), 256, true);
-        let key_bloom = ("g2".into(), "s2".into(), 256, true);
         cache.put(CacheKind::BackendFinal, key_backend.clone(), "url-backend".into());
-        cache.put(CacheKind::BloomFinal, key_bloom.clone(), "url-bloom".into());
         assert_eq!(cache.get(CacheKind::BackendFinal, &key_backend).cloned(), Some("url-backend".into()));
-        assert_eq!(cache.get(CacheKind::BloomFinal, &key_bloom).cloned(), Some("url-bloom".into()));
 
         cache.put(CacheKind::BackendFinal, ("g3".into(), "s3".into(), 256, true), "url-backend-2".into());
         assert!(cache.get(CacheKind::BackendFinal, &key_backend).is_none(), "backend entry should evict when over cap");
-        assert_eq!(cache.get(CacheKind::BloomFinal, &key_bloom).cloned(), Some("url-bloom".into()));
     }
 
     #[test]
