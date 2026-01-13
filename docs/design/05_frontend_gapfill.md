@@ -95,7 +95,7 @@ Stage 1 — Types & payloads
 
 Stage 2 — Layer stack shell
 - Layer list UI: add/duplicate/delete/reorder/rename/visibility; selected-layer context.
-- Render hookup: debounced preview + full render, latest-wins req_id, URL revoke on swap.
+- Render hookup: debounced preview + full render, latest-wins req_id, drop stale responses. Bloom previews paint into a single persistent RGBA canvas surface (no data/Blob URLs); blob revocation remains for backend/history URLs. Ensure surface reuse per size and clear/yield on cancel/size change.
 - Tests: interaction unit tests for add/dup/delete/reorder; wasm test to assert latest-wins render (optional smoke).
 
 **Code touch map**

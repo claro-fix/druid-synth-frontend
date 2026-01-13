@@ -395,7 +395,7 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 // Budget guard: if large polyline took too long end-to-end so far, switch to fast points renderer
                 // The outer HTTP timeout is cfg.render_timeout_ms (~20s); we bail much sooner.
                 {
-                    let budget_ms = 800u128;
+                    let _budget_ms = 800u128;
                     // We don't have the exact timing for upstream work here beyond the render call; rely on logged time.
                     // As a coarse guard, if the raster frame has too many zero-alphas (suggesting huge off-canvas extents), fall back.
                     let mut nonzero_alpha = 0usize;

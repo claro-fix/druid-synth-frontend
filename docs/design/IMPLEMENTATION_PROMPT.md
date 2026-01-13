@@ -1,66 +1,73 @@
-# Implementation Prompt: Sidebar & FX Rail Delivery (Code Session)
+# Audit Prompt – Bloom Preview Hang and Incorrect Point Rendering
 
-**Role:** Expert Rust/Yew/WASM engineer delivering production-quality, maintainable code for the sidebar and effect rail. Follow Rust conventions, small focused modules, and deterministic behavior.
+## Product quick facts
+- App: PF Synth Preset Editor (Rust + Yew + WASM) for authoring PF Synth presets and rendering previews.
+- Backend: Axum service (`pf-synth-backend`) provides final PNG renders; frontend also runs a WASM “bloom preview” path for progressive frames.
+- Frontend entry: `src/lib.rs` (Yew); split layout shell at `src/components/split_layout.rs`; render orchestration at `src/render_orchestrator/*`; progressive renderer at `src/wasm_render.rs`.
+- Canvas/UI: `PrimaryCanvasRow` displays the current image; history ring holds backend snapshots; render/export status lives in `RenderExportCluster`.
+- Current render status (timeline): bloom preview added; live_url now feeds the canvas. Target is a single persistent RGBA surface with direct blits; current code still converts frames to data URLs, which may block the main thread.
+- Feature flags: persistence is optional (`persist` feature). We run without extra flags in the default trunk serve.
+- Date of issue context: 2026-01-12.
 
-**Focus for this session**
-- Implement the wrap-up items: sidebar sizing/dock/hide, Creator vs Export split, PfSynthArgs/stroke mirroring, layer card stack, effect rail contract, and Exhibit A fixture.
-- Deliver high-quality Rust + CSS with tests where practical; keep code modular (no god components).
+## Intended usage and user stories
+- As a user, I edit activations, evolution, yarn, and theta/window parameters and expect a fast, progressive preview in the right canvas while backend work finishes.
+- As renders occur, the status line/badges should show bloom passes, backend swap, and final readiness; the canvas should update per pass, then swap to backend final without blocking the UI.
+- Persisted settings (when `persist` feature is on) should not affect determinism; no wall-clock values should enter render outputs.
+- Visual correctness: PF Synth “point” render mode should show discrete point clouds (no connected paths) when style demands points. Path render mode should only connect when explicitly set.
+- Performance expectation: first progressive frame within ~1s, UI responsive, no browser “slow script” warning; backend final swaps in without jank.
 
-## Required Reading (refresh)
-1) `AGENTS.md`
-2) `docs/design/creator_sidebar_design.md`
-3) `docs/design/layer_effect_toolbar_design.md`
-4) `docs/design/visual_synthesis_toolchian.md` (CanvasPayload + Exhibit A)
-5) `docs/design/wrapup_sidebar_fx.md`
-6) `LLM_CONTEXT.md`
+## Current broken user story (to reproduce)
+1) Open the webapp (Creator view). The page hangs for ~10 seconds (Firefox “page slowing” warning).
+2) After the hang, a few frames appear, but they show **connected paths** instead of the expected **point cloud** (PF Synth point mode should render discrete dots, not connected strokes).
+3) The app then “reopens”/recovers; progressive intent is defeated, and the UI was blocked during the passes.
 
-## Targets to implement
+Additional observed behavior:
+- Initial load sometimes stalls before any render; after stall, a burst of frames appears, then the app reloads/re-covers.
+- Network panel shows backend request only after bloom complete; no incremental network errors observed during stall.
+- live_url wiring exists, but the progressive path still does full-frame toDataURL conversions per pass.
 
-- Sidebar shell
-  - Desktop min width = 360 px (cannot shrink below); expandable wider.
-  - Mobile: dock sidebar to bottom (full-width dock) instead of hiding; add hide/show tab/handle.
-  - Update clamps/constants: `ui_constants::MIN_LEFT_PX` → 360.0; CSS `--pfse-left-width`, `.splitlayout-left` min width; adjust grid template and clamping logic in `SplitLayout`.
-  - Replace @media hide rule in `style/splitlayout.css` with bottom-dock layout.
+## Suspected areas to audit
+- Progressive pipeline: `src/wasm_render.rs` (dyadic passes, renderer mode, layer construction) and its integration in the `RenderOrchestrator` send handler (should stream RGBA/ImageBitmap into a persistent canvas surface; current data URL conversion is the suspected blocker).
+- Canvas binding: `PrimaryCanvasRow` shows `live_url` from orchestrator snapshots; ensure progressive frames really flow there and not just backend finals.
+- Render mode fidelity: Verify point mode vs path mode selection when composing layers (see `render_entry_with_geo` in `wasm_render.rs`).
+- Long-task sources: data URL conversion (`toDataURL`), full-frame copies per pass, lack of yielding between passes, and any missing `requestAnimationFrame` / async breaks.
+- History interaction: progressive frames are not pushed into history; only backend final is. Ensure live preview does not depend on history ring entries.
+- Caches: `LruCache` and decoded cache may be bypassed for progressive frames; check if cache lookup/eviction causes extra work.
+- Global status: bloom status lives in `globals`; ensure it is cleared/updated correctly to avoid stale UI or runaway work.
 
-- Creator vs Export modes
-  - In `SplitLayout` (or routed shell), Creator omits canvas/export cards; Export mode hosts canvas size + render/export controls.
-  - Clear toggle between modes; ensure Creator shows only layer authoring stack.
+## What “good” should feel like
+- Immediate first-pass preview (low-detail dots) within a frame or two; no browser slow-script warnings; UI remains responsive while passes refine.
+- Correct visual mode: point cloud (no connected strokes) for PF Synth point renders.
+- Backend final swaps in seamlessly; history ring still records backend snapshots only.
+- Progressive frames should paint directly into the canvas (or via ImageBitmap transfer) without data URL/base64 conversions and with short yields between passes.
 
-- PfSynthArgs / stroke mirroring
-  - Set `r_bias_px` default to 0.0; remove UI for bias.
-  - Stroke value is one source of truth in PfSynthArgs; Style card mirrors the same value (read-only or linked). No divergent stroke inputs.
+## Ask to the audit engineer
+Please trace the full path (trigger → orchestrator → WASM progressive renderer → frame transport → canvas painting) and identify why:
+1) The main thread blocks on initial load/renders.
+2) Progressive frames render with connected paths instead of point clouds.
+3) Progressive frames are not smoothly shown in the canvas before backend completion.
 
-- Layer stack & effect rail placement
-  - Layer tabs at top. Active layer card contains sub-cards in order: PfSynthArgs → Traces/Slices → Style & Shading → Cartesian Xform → Effect Toolbar.
-  - Effect rail lives inside the active layer card; no global strip.
+## Architectural breadcrumbs
+- Triggers: activation changes emit `RenderTrigger::SettingsChanged` (see `split_layout.rs` render_trigger wiring); manual render is `ExplicitUserRequest`.
+- Orchestrator debounce: 250 ms; latest-wins; backend gated until bloom Complete.
+- Progressive send handler (orchestrator, target): receive RGBA/ImageBitmap frames, blit onto a single persistent canvas surface (no Blob/data URLs), update bloom status, and start backend on Complete. Current implementation still does RGBA → data URL via offscreen canvas and likely causes main-thread stalls.
+- Display surface: `PrimaryCanvasRow` prefers `live_url` (from orchestrator snapshot) over history URLs; history comes from backend completion only.
+- Renderer: `render_wasm_progressive` re-renders full frame per dyadic sample count and sends complete RGBA per pass; no incremental delta painting.
+- Point vs path: `render_entry_with_geo` chooses RenderMode::Points vs RenderMode::Path based on entry style. Verify the style in the composed document matches expected point mode.
 
-- Effect rail contract (no drag)
-  - Single Replicator at fx_chain[0]; add slots head/mid/tail; inline arrow-based reorder; bypass/off keeps boxes.
-  - Use panel chrome (style/components.css), 8–12 px spacing, keyboard focus rings on controls.
+## Environment and constraints
+- Default trunk serve, no custom features enabled (persist off by default).
+- Target browser: Firefox observed; slow-script warnings appear during progressive passes.
+- Codebase is Rust 2021; Yew 0.21; wasm-bindgen 0.2.100; web-sys features include CanvasRenderingContext2d and ImageData.
 
-- Exhibit A fixture
-  - After CanvasPayload schema lands, add a fixture (examples/exhibit_a.rs or JSON) instantiating the three-layer still (L1 grayscale line [-SD, SD]; L2 red points 512 over [-π/2, π/2]; L3 line with K=7, +20px·k X offset, k·π/4 rotation, hue shift (360/7)·k). Wire Export mode to download for validation.
+## Data to collect during audit
+- Timeline of progressive frames: timestamps per pass, paint duration, whether paints hit the persistent surface, and any long tasks overlapping paint.
+- Render mode per entry: confirm whether points or paths are requested in payload and in worker.
+- Main-thread long tasks overlapping progressive passes (Performance tab).
+- Any console errors during stall/recovery.
 
-## Quality & conventions
-- Must pass: `cargo check --quiet` (workspace) and relevant tests you add.
-- Deterministic: no wall-clock in payloads/renders; revoke object URLs when replaced.
-- Small modules, clear ownership; prefer pure helpers.
-- Rust style: idiomatic ownership/borrows, no unwrap in UI flows; use Result/Option handling gracefully.
-- CSS: reuse tokens, respect spacing (16/12/8 px), focus-visible, responsive bottom dock.
+## Desired deliverable
+- Root-cause(s) for hang and wrong visual mode.
+- Minimal fixes to restore smooth, correct progressive previews: adopt the persistent RGBA surface (direct blits or ImageBitmap), add yields between passes, and correct point rendering mode.
 
-## Suggested sequence
-1) Update constants/CSS for 360 px min, bottom dock, hide/show tab; clamp logic in SplitLayout.
-2) Split Creator vs Export surfaces; move canvas/export controls to Export mode.
-3) PfSynthArgs stroke/bias fixes; ensure Style mirrors stroke only.
-4) Sidebar stack and effect rail placement; implement rail controls (arrows, bypass, add slots).
-5) Add Exhibit A fixture hook (stub if payload not yet in code; gated behind feature or example).
-6) Smoke: `cargo check --quiet`; add unit tests for clamps/reorder helper if added.
-
-## Definition of done (this session)
-- Sidebar respects 360 px min on desktop; bottom-docks on mobile with hide/show tab.
-- Creator mode shows only authoring stack; Export mode holds canvas/render/export.
-- r_bias_px fixed to 0 and hidden; stroke mirrored between Args and Style (single source).
-- Effect rail inline in layer card with Replicator head, arrow reorder, bypass, add slots.
-- Exhibit A fixture path identified or stubbed (ready to wire once payload types are in code).
-
-Keep commits tight and readable. Prioritize maintainability and clarity over shortcuts.
+Deliver findings and minimal fixes to restore smooth, correct progressive previews.

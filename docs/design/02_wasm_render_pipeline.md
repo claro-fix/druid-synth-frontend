@@ -1,10 +1,10 @@
 # WASM Render Pipeline & Architecture
 
-Status: Draft (needs implementation)
+Status: Transitioning to persistent RGBA surface (bloom preview + backend fallback)
 Related: `docs/ui_canvas_render_spec.md`, `src/render_orchestrator/orchestrator.rs`, `src/render_orchestrator/payload.rs`, `south_north/docs/synth_multiresolution_bloom.md`
 
 ## Overview
-Goal: power the multiresolution bloom experience. WASM exists to deliver progressive, dyadic frames in a worker while the backend remains the source for final downloads. No user-facing mode dropdown.
+Goal: power the multiresolution bloom experience. WASM delivers progressive, dyadic frames in a worker while the backend remains the source for final downloads. No user-facing mode dropdown; a single toggle switches Bloom preview vs backend-only. Target model: a single persistent RGBA surface that is repainted per pass—no data URLs or Blob indirection on the preview path.
 
 Single source of truth:
 - `CanvasDocument` (from `pf-synth-shared`) carries canvas_size + ordered entries. Layer visibility lives in `LayerMeta` and must be applied before hashing/dispatch.
@@ -31,73 +31,25 @@ south_north = { path = "../south_north", default-features = false }
 **Do NOT enable** the `prime_lut` feature for WASM builds. The rest of `south_north` compiles cleanly to `wasm32-unknown-unknown` without any modifications needed.
 
 ## 2. WasmRenderer Module (bloom-focused)
-- New module `src/wasm_render.rs` exporting worker-facing entry points to drive progressive bloom:
-    - `render_wasm_progressive(doc: CanvasDocument, size_px: (u32, u32), include_label: bool, req_id: u64, hash: String)`.
+- Module `src/wasm_render.rs` exports `render_wasm_progressive(doc, size_px, include_label, req_id, hash)` and streams dyadic passes from a worker.
 - Worker message contract:
-    - Frame: `{ req_id, pass, width, height, rgba }` (RGBA length = width*height*4), latest-wins on req_id.
-    - Complete: `{ req_id, complete: true }` when the final pass matches backend fidelity.
-    - Error: `{ req_id, error }`.
-- Implementation steps (no deviation):
-    1) Convert `CanvasDocument` -> `south_north::canvas::Canvas` with `global_size = size_px`; apply `placement.output_size` and provided theta (no resample).
-    2) Run dyadic progressive sampling (see synth_multiresolution_bloom) with preallocated buffers; fill only missing indices per pass.
-    3) After each pass, paint into a reusable RGBA surface and post a Frame message.
-    4) On final pass, post Complete; the final frame must be pixel-identical to backend render for the same payload.
-    5) Planner: clone per request to avoid contention and ensure determinism.
-    6) Buffer reuse: reuse RGBA/frame buffers, span scratch, and mask buffers across passes and across requests when `(width,height)` match; keep a reusable backend PNG decode scratch to avoid repeated allocations.
+    - Frame: `{ req_id, pass, width, height, rgba }` (RGBA length = width*height*4); stale frames (req_id < latest) are dropped by the main thread.
+    - Complete: `{ req_id, complete: true }` when pass 7 (1+2+4+8+16+32+64 samples) finishes.
+    - Error: `{ req_id, error }` surfaced inline in the UI when no render URL exists.
+- Execution details (target state — persistent surface):
+    1) Convert `CanvasDocument` -> `south_north::canvas::Canvas` with `global_size = size_px`; placement/output_size honored; theta applied without resample.
+    2) Run dyadic progressive sampling with per-(width,height) buffer pools (RGBA/frame/mask). Buffers persist across requests of the same dimensions to avoid reallocations.
+    3) Each pass paints into the pooled RGBA surface; the worker posts the RGBA slice (or ImageBitmap) to the main thread, which blits into a single persistent canvas surface (no toDataURL/Blob hops).
+    4) Pass 7 marks `BloomStatus { pass, complete: true }`; backend dispatch may follow (see gating below). The final bloom frame matches backend fidelity for the same payload.
+    5) Planner clones per request for determinism; shared mutable state is limited to per-size buffer pools, and the main thread owns the lone preview surface.
 
-## 3. Orchestrator Refactor: From State-Pulling to Payload-Driven
-
-### Current Limitations (observed in code)
-- `RenderOrchestrator::snapshot_payload` rewrites only the first entry args.v and filters entries by `LayerMeta.visible`; it then always calls `api::render_png_params` (backend).
-- Cache key currently equals (hash, pixels, include_label); hash excludes style/blend because the payload builder uses a single-entry doc.
-- There is no WASM path and no preview badge/state in the UI; the Render button triggers backend only (see `RenderExportCluster`).
-
-### New Architecture: Payload-Driven Orchestrator
-
-#### Core change (must implement)
-- `RenderOrchestrator::request` must accept a fully assembled `RenderPayload` (doc + size + include_label), not pull args from UI handles. `CanvasStore` is responsible for updating the doc before calling request.
-- Extend hash to include: doc (all entries, theta, style, placement), canvas_size, include_label. This makes cache invalidation respond to style/blend/visibility/z-order changes.
-- Hashing fast path: maintain incremental doc hashing with separate geometry-hash (placement + theta + geometry-affecting args) and style-hash (stroke/fill/blend/z/visibility/background). Style-only changes reuse geometry-hash to skip resample and full hash recompute.
-- Add render mode enum inside orchestrator: `RenderMode::WasmBloom`, `RenderMode::BackendOnly` (force backend). Bloom mode always runs in a worker.
-
-#### Render Routing (bloom-focused)
-- Default: always run bloom in WASM worker; complexity can choose k (max depth) but does not skip bloom.
-- Force backend toggle: bypass bloom; run backend only.
-
-### Auto Render Policy (fixed behaviors)
-- Debounce remains 250 ms. Explicit render bypasses debounce but still runs latest-wins.
-- No mode dropdown; routing is internal:
-    - Bloom → WASM worker progressive frames.
-    - Force backend setting → backend-only.
-- UI badges follow the bloom experience doc.
-
-### New State Machine (must match code)
-
-Phase 1: payload assembly
-- CanvasStore updates `CanvasDocument` and applies `LayerMeta.visible` before dispatch.
-- Caller passes `RenderPayload { doc, size, include_label }` to `RenderOrchestrator::request(trigger, payload)`.
-
-Phase 2: routing
-- Orchestrator assigns req_id and computes hash (doc + size + include_label).
-- Decide mode: Force backend → BackendOnly; else Bloom.
-    - Backend gating: when bloom and backend are both enabled, defer backend dispatch until bloom completes 7 passes (1 + 2 + 4 + 8 + 16 + 32 + 64 samples) to reduce redundant backend cancels.
-
-Phase 3: execution
-- Bloom path: post payload to WASM worker; worker streams frames. Main thread paints frames to canvas; no object URLs per pass.
-- Backend path: call existing `api::render_png_params` with full doc/params + theta_min/max; reuse retry/backoff.
-    - Style-only changes (stroke/fill/blend/z/visibility/background): reuse cached geometry per entry and re-compose in worker without resampling PF Synth.
-
-Phase 4: result handling (latest-wins)
-- If result.req_id < current, drop frames; revoke any URLs if used.
-- If accepted bloom frame, paint canvas and update history pointer; if backend later arrives, swap to backend image and cache it.
-- Clear loading when bloom completes and, if applicable, backend has either completed or been bypassed.
-
-Phase 5: cache
-- Cache key stays (hash, pixels, include_label). Store bloom final and backend final separately; prefer backend when present. Cache hits reuse decoded images.
-
-Phase 6: object URL hygiene
-- Per-pass frames avoid URLs; final backend PNG uses URL and must revoke when superseded.
-- Audit: keep a small LRU of decoded backend images keyed by payload hash; revoke URLs on eviction/supersede. Ensure worker-to-main transfers never create Blob URLs for bloom frames.
+## 3. Orchestrator: Payload-Driven Routing (current behavior → target surface model)
+- `RenderOrchestrator::request` accepts a fully assembled `RenderPayload` (doc + size + include_label); callers apply `LayerMeta.visible` before dispatch. There is no UI-side mutation of payload internals once dispatched.
+- Hashing and cache keys include the full document (geometry + style), canvas size, and include_label flag. Geometry vs style hashes are tracked to let style-only edits reuse geometry caches while still invalidating style-dependent outputs.
+- Render modes: `RenderMode::WasmBloom` (default) streams progressive frames; `RenderMode::BackendOnly` bypasses the worker. The mode toggle lives in the UI and feeds directly into orchestrator routing.
+- Backend gating: in Bloom mode the backend request is deferred until bloom completes 7 passes. If a newer request preempts bloom, the backend dispatch is skipped for the canceled request.
+- Latest-wins: monotonic req_id tags both worker frames and backend responses. Anything older than the current req_id is dropped without touching UI state. Accepted backend images replace bloom frames; swap state is surfaced via `BloomStatus` + backend flags.
+- Cache + hygiene: live bloom previews blit into the persistent canvas surface (no object URLs). Backend images are still stored with revoke-on-evict semantics; decoded image LRU is bounded, and superseded URLs are revoked immediately. Error states surface inline when idle with no URL so the toast channel can remain focused on success/failure toasts. Document the surface lifecycle (create per size, reuse across passes, clear on cancel/size change) alongside URL revocation rules.
 
 ### Why This Is an Improvement
 - Works with multi-layer docs (ordered entries already compose in `south_north::canvas::Canvas`).

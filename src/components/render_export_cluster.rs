@@ -2,7 +2,7 @@ use yew::prelude::*;
 use crate::components::render_status_util::format_status_line;
 use crate::render_orchestrator::{BloomStatus, RenderMode};
 
-// Mode labels are kept in helpers to allow unit testing without rendering.
+/// Human-friendly badge label describing the active render mode.
 fn mode_badge_label(render_mode: RenderMode) -> &'static str {
     match render_mode {
         RenderMode::WasmBloom => "Bloom preview",
@@ -10,6 +10,7 @@ fn mode_badge_label(render_mode: RenderMode) -> &'static str {
     }
 }
 
+/// CTA label for toggling between bloom preview and backend-only rendering.
 fn mode_toggle_label(render_mode: RenderMode) -> &'static str {
     match render_mode {
         RenderMode::WasmBloom => "Force backend",
@@ -17,10 +18,45 @@ fn mode_toggle_label(render_mode: RenderMode) -> &'static str {
     }
 }
 
+/// Returns true when the backend is running after a completed bloom preview.
+fn backend_swap_active(bloom_status: &Option<BloomStatus>, backend_in_flight: bool) -> bool {
+    backend_in_flight && bloom_status.as_ref().map(|b| b.complete).unwrap_or(false)
+}
+
+/// Badge text for the backend when bloom has already completed.
+fn backend_badge_label(bloom_status: &Option<BloomStatus>) -> &'static str {
+    if bloom_status.as_ref().map(|b| b.complete).unwrap_or(false) {
+        "Backend finalizing"
+    } else {
+        "Backend rendering"
+    }
+}
+
+/// Error surfaces only when idle with no rendered URL so the inline message is actionable.
+fn should_show_error(loading: bool, last_object_url: &Option<String>, error_message: &Option<String>) -> bool {
+    error_message.is_some() && !loading && last_object_url.is_none()
+}
+
+/// Prefix string used to keep status text concise while reflecting loading state and bloom progress.
+fn status_prefix(loading: bool, bloom_status: &Option<BloomStatus>, has_url: bool) -> &'static str {
+    if loading {
+        match bloom_status.as_ref() {
+            Some(status) if status.complete => "Finalizing — ",
+            Some(_) => "Blooming — ",
+            None => "Rendering — ",
+        }
+    } else if has_url {
+        "Ready — "
+    } else {
+        ""
+    }
+}
+
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderExportClusterProps {
     pub loading: bool,
     pub last_object_url: Option<String>,
+    pub error_message: Option<String>,
     pub width_px: u32,
     pub height_px: u32,
     pub bloom_status: Option<BloomStatus>,
@@ -42,21 +78,13 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
     let render_px = props.width_px.min(props.height_px);
     let status_core = format_status_line(props.width_px, props.height_px, render_px, &policy, debounce_ms);
-    let prefix = if props.loading {
-        match props.bloom_status.as_ref() {
-            Some(status) if status.complete => "Finalizing — ",
-            Some(_) => "Blooming — ",
-            None => "Rendering — ",
-        }
-    } else if props.last_object_url.is_some() {
-        "Ready — "
-    } else {
-        ""
-    };
+    let prefix = status_prefix(props.loading, &props.bloom_status, props.last_object_url.is_some());
     let status_line = format!("{}{}", prefix, status_core);
 
     let mode_badge = mode_badge_label(props.render_mode);
     let mode_toggle_label = mode_toggle_label(props.render_mode);
+
+    let backend_swap = backend_swap_active(&props.bloom_status, props.backend_in_flight);
 
     // Inline badges for bloom progress and backend swap status.
     let bloom_badge = props.bloom_status.as_ref().map(|status| {
@@ -65,14 +93,17 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
         html! { <span class="layer-pill" data-testid="bloom-badge">{ label }</span> }
     });
     let backend_badge = if props.backend_in_flight {
-        let label = if props.bloom_status.as_ref().map(|b| b.complete).unwrap_or(false) { "Backend finalizing" } else { "Backend rendering" };
+        let label = backend_badge_label(&props.bloom_status);
         Some(html! { <span class="layer-pill layer-pill--ghost" data-testid="backend-badge">{ label }</span> })
     } else {
         None
     };
-    let show_badges = bloom_badge.is_some() || backend_badge.is_some();
+    let backend_swap_badge =
+        if backend_swap { Some(html! { <span class="layer-pill layer-pill--ghost" data-testid="backend-swap">{"Backend swap"}</span> }) } else { None };
+    let show_badges = bloom_badge.is_some() || backend_badge.is_some() || backend_swap_badge.is_some();
     let bloom_badge_node = bloom_badge.unwrap_or_else(|| html! {});
     let backend_badge_node = backend_badge.unwrap_or_else(|| html! {});
+    let backend_swap_badge_node = backend_swap_badge.unwrap_or_else(|| html! {});
     // Wire success toast when loading transitions to ready with a URL
     {
         let toast_api = toast_api.clone();
@@ -136,11 +167,17 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                 } else { html! {} } }
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
             </div>
+            { if let Some(msg) = props.error_message.as_ref().filter(|_| should_show_error(props.loading, &props.last_object_url, &props.error_message)) {
+                html! {
+                    <div class="hint text-error" data-testid="render-error" role="alert" aria-live="polite">{ msg.clone() }</div>
+                }
+            } else { html! {} } }
             { if show_badges {
                 html! {
                     <div class="row gap-2 items-center" data-testid="render-status-badges" aria-live="polite" role="status">
                         { bloom_badge_node.clone() }
                         { backend_badge_node.clone() }
+                        { backend_swap_badge_node.clone() }
                         <span class="layer-pill layer-pill--ghost" data-testid="render-mode-badge">{ mode_badge }</span>
                     </div>
                 }
@@ -171,5 +208,44 @@ mod tests {
         assert_eq!(mode_badge_label(RenderMode::BackendOnly), "Backend only");
         assert_eq!(mode_toggle_label(RenderMode::WasmBloom), "Force backend");
         assert_eq!(mode_toggle_label(RenderMode::BackendOnly), "Use bloom preview");
+    }
+
+    #[test]
+    fn backend_swap_only_when_bloom_complete_and_backend_in_flight() {
+        let bloom_incomplete = Some(BloomStatus { req_id: 1, pass: Some(2), complete: false });
+        let bloom_complete = Some(BloomStatus { req_id: 1, pass: Some(6), complete: true });
+        assert!(!backend_swap_active(&None, true));
+        assert!(!backend_swap_active(&bloom_incomplete, true));
+        assert!(backend_swap_active(&bloom_complete, true));
+        assert!(!backend_swap_active(&bloom_complete, false));
+    }
+
+    #[test]
+    fn backend_badge_label_reflects_completion() {
+        let bloom_incomplete = Some(BloomStatus { req_id: 1, pass: Some(2), complete: false });
+        let bloom_complete = Some(BloomStatus { req_id: 1, pass: Some(6), complete: true });
+        assert_eq!(backend_badge_label(&None), "Backend rendering");
+        assert_eq!(backend_badge_label(&bloom_incomplete), "Backend rendering");
+        assert_eq!(backend_badge_label(&bloom_complete), "Backend finalizing");
+    }
+
+    #[test]
+    fn error_shown_only_when_present_and_not_loading_and_no_url() {
+        let err = Some("boom".to_string());
+        assert!(should_show_error(false, &None, &err));
+        assert!(!should_show_error(true, &None, &err));
+        assert!(!should_show_error(false, &Some("url".into()), &err));
+        assert!(!should_show_error(false, &None, &None));
+    }
+
+    #[test]
+    fn status_prefix_reflects_loading_and_completion() {
+        let bloom_incomplete = Some(BloomStatus { req_id: 1, pass: Some(2), complete: false });
+        let bloom_complete = Some(BloomStatus { req_id: 1, pass: Some(6), complete: true });
+        assert_eq!(status_prefix(true, &None, false), "Rendering — ");
+        assert_eq!(status_prefix(true, &bloom_incomplete, false), "Blooming — ");
+        assert_eq!(status_prefix(true, &bloom_complete, false), "Finalizing — ");
+        assert_eq!(status_prefix(false, &bloom_incomplete, true), "Ready — ");
+        assert_eq!(status_prefix(false, &bloom_incomplete, false), "");
     }
 }

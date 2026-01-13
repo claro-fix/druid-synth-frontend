@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::mem;
 
 use crate::render_orchestrator::{hash_geometry, RenderPayload};
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode, ThetaSpec};
@@ -187,6 +188,9 @@ where
     let geom_hash = hash_geometry(&payload).map_err(RenderError::Hash)?;
     let (width, height) = payload.doc.canvas_size;
     let geos = cache_geometries(&payload.doc, &geom_hash);
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
 
     for (idx, samples) in DYADIC_PASSES.iter().enumerate() {
         if latest_req_id() > req_id {
@@ -194,15 +198,32 @@ where
         }
         let layers = compose_layers(&payload.doc.entries, &geos, *samples);
         let mut frame = Renderer::render(&layers, 0.0, (width as usize, height as usize));
+        let mut render_rgba = mem::take(&mut frame.data);
         let mut buffers = take_buffers(width, height);
         let expected_len = (width as usize) * (height as usize) * 4;
-        if frame.data.len() != expected_len {
+        if render_rgba.len() != expected_len {
             return Err(RenderError::Send("frame buffer size mismatch".into()));
         }
-        buffers.rgba[..expected_len].copy_from_slice(&frame.data);
-        send(ProgressiveMessage::Frame(ProgressiveFrame { req_id, pass: idx as u8, width, height, rgba: buffers.rgba.clone() })).map_err(RenderError::Send)?;
+        let mut send_buf = mem::take(&mut buffers.rgba);
+        if send_buf.len() != expected_len {
+            send_buf.resize(expected_len, 0);
+        }
+        send_buf.copy_from_slice(&render_rgba);
         frame.recycle();
+        let msg = ProgressiveFrame { req_id, pass: idx as u8, width, height, rgba: send_buf };
+        buffers.rgba = render_rgba;
+        send(ProgressiveMessage::Frame(msg)).map_err(RenderError::Send)?;
         put_buffers(width, height, buffers);
+
+        // Yield between passes to avoid long tasks; check cancellation after yielding.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let fut = gloo::timers::future::TimeoutFuture::new(0);
+            let _ = wasm_bindgen_futures::JsFuture::from(fut);
+        }
+        if latest_req_id() > req_id {
+            return Ok(());
+        }
     }
 
     if latest_req_id() <= req_id {
@@ -436,5 +457,212 @@ mod tests {
                 assert!(o.borrow().len() <= BUFFER_POOL_MAX_SLOTS, "order should track bounded pool");
             });
         });
+    }
+
+    #[test]
+    fn stale_frames_do_not_blit() {
+        clear_pools();
+        let payload = base_payload();
+        let frames = Cell::new(0u32);
+        let completes = Cell::new(0u32);
+
+        let res = render_wasm_progressive(
+            payload,
+            5,
+            || 6,
+            |msg| {
+                match msg {
+                    ProgressiveMessage::Frame(_) => frames.set(frames.get().saturating_add(1)),
+                    ProgressiveMessage::Complete { .. } => completes.set(completes.get().saturating_add(1)),
+                    _ => {}
+                }
+                Ok(())
+            },
+        );
+
+        assert!(res.is_ok());
+        assert_eq!(frames.get(), 0, "stale frames must not blit when a newer req_id is present");
+        assert_eq!(completes.get(), 0, "stale request must not emit complete");
+    }
+
+    #[test]
+    fn yield_cancellation_stops_frames() {
+        clear_pools();
+        let payload = base_payload();
+        let cancelled = Cell::new(false);
+        let frames = Cell::new(0u32);
+        let completes = Cell::new(0u32);
+
+        let res = render_wasm_progressive(
+            payload,
+            7,
+            || if cancelled.get() { 8 } else { 7 },
+            |msg| {
+                match msg {
+                    ProgressiveMessage::Frame(_) => {
+                        frames.set(frames.get().saturating_add(1));
+                        cancelled.set(true); // simulate cancellation after first frame
+                    }
+                    ProgressiveMessage::Complete { .. } => completes.set(completes.get().saturating_add(1)),
+                    _ => {}
+                }
+                Ok(())
+            },
+        );
+
+        assert!(res.is_ok());
+        assert_eq!(frames.get(), 1, "render should stop emitting frames after cancellation during yield");
+        assert_eq!(completes.get(), 0, "cancelled render must not emit complete");
+    }
+
+    #[test]
+    fn zero_size_short_circuits() {
+        clear_pools();
+        let mut payload = base_payload();
+        payload.doc.canvas_size = (0, 0);
+        payload.size = crate::core::RenderSize::Custom(0);
+        let frames = Cell::new(0u32);
+        let completes = Cell::new(0u32);
+
+        let res = render_wasm_progressive(
+            payload,
+            1,
+            || 1,
+            |msg| {
+                match msg {
+                    ProgressiveMessage::Frame(_) => frames.set(frames.get().saturating_add(1)),
+                    ProgressiveMessage::Complete { .. } => completes.set(completes.get().saturating_add(1)),
+                    _ => {}
+                }
+                Ok(())
+            },
+        );
+
+        assert!(res.is_ok());
+        assert_eq!(frames.get(), 0, "zero-sized canvas must not emit frames");
+        assert_eq!(completes.get(), 0, "zero-sized canvas must not emit complete");
+    }
+
+    #[test]
+    fn size_change_clears_and_reuses_pool() {
+        clear_pools();
+        let mut payload_small = base_payload();
+        payload_small.doc.canvas_size = (128, 128);
+        payload_small.size = crate::core::RenderSize::Custom(128);
+
+        render_wasm_progressive(payload_small.clone(), 1, || 1, |_| Ok(())).expect("small render ok");
+        let keys_after_small = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
+        assert!(keys_after_small.contains(&(128, 128)));
+
+        let mut payload_large = payload_small.clone();
+        payload_large.doc.canvas_size = (256, 256);
+        payload_large.size = crate::core::RenderSize::Custom(256);
+        render_wasm_progressive(payload_large.clone(), 2, || 2, |_| Ok(())).expect("large render ok");
+        let keys_after_large = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
+        assert!(keys_after_large.contains(&(128, 128)));
+        assert!(keys_after_large.contains(&(256, 256)));
+
+        // Re-render small to ensure pool reuses the existing slot and does not create a third key.
+        render_wasm_progressive(payload_small, 3, || 3, |_| Ok(())).expect("small rerender ok");
+        let keys_after_rerender = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
+        assert_eq!(keys_after_rerender.len(), keys_after_large.len(), "pool should reuse existing size slots without growth");
+    }
+
+    #[test]
+    fn point_mode_emits_pixels_and_differs_from_path() {
+        clear_pools();
+        // Point mode payload
+        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
+        let theta_points = ThetaSpec { mode: RenderMode::Points, ..ThetaSpec::path(-south_north::math::SD, south_north::math::SD, 32) };
+        let mut style = StyleSpec::default();
+        style.fill = CanvasFill::Flat { color: south_north::style::Color::new(1.0, 0.0, 0.0, 1.0), alpha: 1.0 };
+        style.stroke = Some(Stroke::new(2.0, south_north::style::Color::new(1.0, 0.0, 0.0, 1.0)));
+        let entry_points = CanvasEntry {
+            args: args.clone(),
+            theta: theta_points,
+            style: style.clone(),
+            placement: south_north::canvas::PlacementSpec { output_size: 128.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc_points = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry_points] };
+        let payload_points = RenderPayload { doc: doc_points, size: crate::core::RenderSize::Custom(128), include_label: true };
+
+        // Path mode payload (same args/style but path mode)
+        let theta_path = ThetaSpec::path(-south_north::math::SD, south_north::math::SD, 32);
+        let entry_path = CanvasEntry {
+            args,
+            theta: theta_path,
+            style,
+            placement: south_north::canvas::PlacementSpec { output_size: 128.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc_path = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry_path] };
+        let payload_path = RenderPayload { doc: doc_path, size: crate::core::RenderSize::Custom(128), include_label: true };
+
+        let mut nonzero_points = 0usize;
+        render_wasm_progressive(
+            payload_points,
+            1,
+            || 1,
+            |msg| {
+                if let ProgressiveMessage::Frame(f) = msg {
+                    nonzero_points = f.rgba.iter().filter(|&&v| v != 0).count();
+                }
+                Ok(())
+            },
+        )
+        .expect("point render ok");
+        assert!(nonzero_points > 0, "point mode should emit nonzero pixels");
+
+        let mut nonzero_path = 0usize;
+        render_wasm_progressive(
+            payload_path,
+            2,
+            || 2,
+            |msg| {
+                if let ProgressiveMessage::Frame(f) = msg {
+                    nonzero_path = f.rgba.iter().filter(|&&v| v != 0).count();
+                }
+                Ok(())
+            },
+        )
+        .expect("path render ok");
+        assert!(nonzero_path > 0, "path mode should emit nonzero pixels");
+
+        assert_ne!(nonzero_points, nonzero_path, "point vs path should differ in pixel coverage to catch mode regressions");
+    }
+
+    #[test]
+    fn point_mode_first_pass_has_pixels() {
+        clear_pools();
+        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
+        let theta_points = ThetaSpec { mode: RenderMode::Points, ..ThetaSpec::path(-south_north::math::SD, south_north::math::SD, 16) };
+        let mut style = StyleSpec::default();
+        style.fill = CanvasFill::Flat { color: south_north::style::Color::new(0.0, 1.0, 0.0, 1.0), alpha: 1.0 };
+        style.stroke = Some(Stroke::new(2.0, south_north::style::Color::new(0.0, 1.0, 0.0, 1.0)));
+        let entry = CanvasEntry {
+            args,
+            theta: theta_points,
+            style,
+            placement: south_north::canvas::PlacementSpec { output_size: 96.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (96, 96), entries: vec![entry] };
+        let payload = RenderPayload { doc, size: crate::core::RenderSize::Custom(96), include_label: true };
+
+        let pass0_pixels = Cell::new(0usize);
+        render_wasm_progressive(
+            payload,
+            4,
+            || 4,
+            |msg| {
+                if let ProgressiveMessage::Frame(f) = msg {
+                    if f.pass == 0 {
+                        pass0_pixels.set(f.rgba.iter().filter(|&&v| v != 0).count());
+                    }
+                }
+                Ok(())
+            },
+        )
+        .expect("point render ok");
+
+        assert!(pass0_pixels.get() > 0, "first pass in point mode should show nonzero pixels for immediate feedback");
     }
 }

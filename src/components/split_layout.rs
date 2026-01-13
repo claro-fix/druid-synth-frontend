@@ -5,7 +5,7 @@ use crate::render_orchestrator::RenderMode;
 use crate::components::history_strip::HistoryStrip;
 use crate::snapshots::{SnapshotEntry, SnapshotParams};
 use crate::components::easel_runtime_header::EaselRuntimeHeader;
-use web_sys::{WheelEvent, KeyboardEvent, MouseEvent};
+use web_sys::{HtmlCanvasElement, KeyboardEvent, MouseEvent, WheelEvent};
 use wasm_bindgen::JsCast;
 
 const MIN_ZOOM: f64 = 0.25;
@@ -102,6 +102,13 @@ pub fn split_layout() -> Html {
     let label_handle = use_state(|| preset.label.clone());
     // Mirror of scale_px_state as floating value for radius calculations
     let r_scale_px = use_state(|| (*width_px_state).min(*height_px_state) as f64);
+    // Snapshot of orchestrator state (live image URL, status) shared across panels.
+    let orchestrator_snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
+    let live_preview_url = orchestrator_snapshot.as_ref().and_then(|s| s.object_url.clone());
+    #[cfg(target_arch = "wasm32")]
+    let live_preview_canvas: Option<HtmlCanvasElement> = orchestrator_snapshot.as_ref().and_then(|s| s.preview_canvas.clone());
+    #[cfg(not(target_arch = "wasm32"))]
+    let live_preview_canvas: Option<HtmlCanvasElement> = None;
 
     // Keep CanvasDocument canvas_size and placement output sizes in sync with UI dimensions.
     {
@@ -192,7 +199,6 @@ pub fn split_layout() -> Html {
     // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.
     {
         let activations = activations.clone();
-        let page = page.clone();
         let render_trigger_cb = render_trigger.clone();
         let prev_hash = use_mut_ref(|| 0_u64);
         use_effect_with((*activations).clone(), move |acts: &Vec<f32>| {
@@ -208,8 +214,9 @@ pub fn split_layout() -> Html {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             F32Bits(acts.as_slice()).hash(&mut hasher);
             let h = hasher.finish();
-            if h != *prev_hash.borrow() && matches!(*page, PageKind::Export) {
+            if h != *prev_hash.borrow() {
                 *prev_hash.borrow_mut() = h;
+                crate::log("SplitLayout: activations changed -> render trigger");
                 render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
             }
             || ()
@@ -494,9 +501,10 @@ pub fn split_layout() -> Html {
         PageKind::Export => {
             crate::log("SplitLayout: building Export left_content (render/export stack)");
             // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
-            let snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
+            let snapshot = orchestrator_snapshot.clone();
             let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
             let last_url = snapshot.as_ref().and_then(|s| s.object_url.clone());
+            let error_message = snapshot.as_ref().and_then(|s| s.error_message.clone());
             let bloom_status = snapshot.as_ref().and_then(|s| s.bloom_status.clone());
             let backend_in_flight = snapshot.as_ref().map(|s| s.backend_in_flight).unwrap_or(false);
             let render_mode = snapshot.as_ref().map(|s| s.render_mode).unwrap_or_default();
@@ -537,6 +545,7 @@ pub fn split_layout() -> Html {
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}
+                        error_message={error_message}
                         width_px={*width_px_state}
                         height_px={*height_px_state}
                         bloom_status={bloom_status}
@@ -1273,7 +1282,9 @@ pub fn split_layout() -> Html {
                     { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
                         <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
-                            show_recent={recent_enabled} />
+                            show_recent={recent_enabled}
+                                live_url={live_preview_url.clone()}
+                                preview_canvas={live_preview_canvas.clone()} />
                     } } else { html!{} } }
                 </div>
                 { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }

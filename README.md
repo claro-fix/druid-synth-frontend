@@ -71,6 +71,11 @@ Key modules (frontend):
 ### Snapshots consolidation and accessibility
 
 ### Export Status & Live Update
+Bloom live preview runs in a WASM worker and streams dyadic passes before the backend final frame. UI signals:
+- Status line prefixes: "Blooming" while passes stream, "Finalizing" while backend replaces bloom, "Ready" when a URL is available.
+- Badges: bloom pass (1–7) or "Bloom complete", backend state (rendering/finalizing), backend swap indicator when backend overtakes a completed bloom frame, and the active render mode badge (Bloom preview vs Backend only). Data test ids: `bloom-badge`, `backend-badge`, `backend-swap`, `render-mode-badge`.
+- Render mode toggle: switches between Bloom preview and Backend only (force backend). Bloom path delays backend dispatch until pass 7 completes to avoid redundant cancels; latest-wins request ids guard against stale swaps.
+- Errors: inline message appears only when idle and no render URL exists, keeping the toast surface free for actionable success/error toasts.
 ## Accessibility (A11y) Norm Reference
 The project maintains a deterministic accessibility standard documented in `docs/a11y/norm.md`.
 Key guarantees:

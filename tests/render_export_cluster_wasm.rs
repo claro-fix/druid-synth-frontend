@@ -1,3 +1,5 @@
+#![cfg(target_arch = "wasm32")]
+
 use wasm_bindgen_test::*;
 use yew::prelude::*;
 use web_sys::{window, Document};
@@ -19,6 +21,7 @@ fn cluster_manual_policy_shows_render_button_and_status_line() {
     let props = PublicRenderExportClusterProps {
         loading: false,
         last_object_url: None,
+        error_message: None,
         width_px: 1400,
         height_px: 1400,
         bloom_status: None,
@@ -47,6 +50,7 @@ fn cluster_auto_policy_hides_render_button() {
     let props = PublicRenderExportClusterProps {
         loading: false,
         last_object_url: None,
+        error_message: None,
         width_px: 1920,
         height_px: 1080,
         bloom_status: None,
@@ -75,6 +79,7 @@ fn download_button_enables_when_url_present() {
     let props = PublicRenderExportClusterProps {
         loading: false,
         last_object_url: Some("blob:test-url".to_string()),
+        error_message: None,
         width_px: 1920,
         height_px: 1080,
         bloom_status: None,

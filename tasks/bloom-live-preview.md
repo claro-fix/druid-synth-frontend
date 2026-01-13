@@ -1,5 +1,5 @@
 # bloom-live-preview — Bloom + backend live previews
-Status: planned
+Status: in review (implementation merged locally)
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: AGENTS.md → render pipeline; docs/design/02_wasm_render_pipeline.md; south_north/docs/synth_multiresolution_bloom.md; docs/design/05_frontend_gapfill.md
@@ -9,11 +9,9 @@ Branch: bloom-live-preview
 Task file: tasks/bloom-live-preview.md
 Outcome file (on completion): task-outcomes/bloom-live-preview.md
 Next:
-- Finalize orchestrator payload+hash split (geometry-hash vs style-hash) and cache policy using existing hashing entry points.
-- Implement WASM worker progressive bloom path with buffer reuse and backend gating (7 passes) before backend dispatch.
-- Wire UI badges/state for bloom → backend swap and latest-wins handling in the Yew surface.
-- Add tests (unit + wasm) covering style-only reuse, buffer reuse, backend gating, and object URL hygiene.
-- Document rollout in README/CHANGELOG and add outcome summary.
+- Optional: add deeper integration/WASM coverage for bloom frame vs backend swap paths if routing changes again.
+- Monitor buffer pool sizing and swap badges during future orchestrator tweaks.
+- Keep design doc/README entries in sync if render routing is updated.
 
 ## Purpose
 Deliver live previews via WASM bloom progressive frames while keeping backend as the final source. Ensure style-only updates reuse cached geometry, avoid redundant backend renders, and maintain deterministic latest-wins orchestration.
@@ -105,10 +103,10 @@ fer reuse observed across passes.
 - Backend failure while bloom succeeds — keep bloom frame, surface error, allow retry.
 
 ## Quality gates (to be filled before merge)
-- Build: cargo check — PASS/FAIL
-- Examples (only when touched): cargo check --examples — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no (justify allows)
+- Build: cargo check — PASS
+- Examples (only when touched): cargo check --examples — not run
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? not checked (CI)
 
 ## Risks & mitigations
 - Worker/main desync → enforce req_id and drop stale frames; add tests.
