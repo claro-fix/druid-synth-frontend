@@ -274,10 +274,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     // Render interactive canvas element for the current slot, with image content when available
     // Prefer live preview when provided; otherwise fall back to the current snapshot URL.
     let preview_canvas = props.preview_canvas.clone();
-    let current_img = props
-        .live_url
-        .clone()
-        .or_else(|| props.current.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) }));
+    let current_img = props.live_url.clone().or_else(|| props.current.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) }));
     let current_view: Html = if let Some(canvas) = preview_canvas {
         Html::VRef(canvas.into())
     } else if let Some(url) = current_img.as_ref() {

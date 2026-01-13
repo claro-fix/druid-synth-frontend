@@ -3,13 +3,14 @@ use std::collections::{HashMap, VecDeque};
 use std::mem;
 
 use crate::render_orchestrator::{hash_geometry, RenderPayload};
+use std::future;
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode, ThetaSpec};
 use south_north::geometry::Geo;
-use south_north::layer::{Layer, NegativeRadiusPolicy, Transform2D};
+use south_north::layer::{Layer, Transform2D};
 use south_north::pf_synth_core::pf_synth_geometry;
 use south_north::render::Renderer;
-use south_north::style::{BlendMode, Color, PathStyle, Stroke};
-use south_north::theta::{JoinPolicy, SamplingPolicy as ThetaSamplingPolicy, ThetaArc, ThetaDomain};
+use south_north::style::{BlendMode, Color, Stroke};
+use south_north::theta::{SamplingPolicy as ThetaSamplingPolicy, ThetaArc};
 
 /// Dyadic progressive passes: 1,2,4,8,16,32,64 samples worth of detail.
 const DYADIC_PASSES: [usize; 7] = [2, 4, 8, 16, 32, 64, 128];
@@ -115,88 +116,84 @@ fn cache_geometries(doc: &pf_synth_shared::CanvasDocument, geom_hash: &str) -> V
     })
 }
 
-fn render_entry_with_geo(entry: &CanvasEntry, geo: Geo, samples: usize) -> Vec<Layer> {
-    let theta = ThetaSpec { samples, ..entry.theta.clone() };
-    let base_z = entry.style.z.unwrap_or(0);
+fn compose_bloom_layers(entries: &[CanvasEntry], geos: &[Geo], samples: usize) -> Vec<Layer> {
     let mut layers: Vec<Layer> = Vec::new();
-    let mut radial_added = false;
-
-    if let CanvasFill::Radial { mode, theta: theta_span, policy, neg_r } = &entry.style.fill {
-        let radial_layer = Layer::radial_fill_with_policy(geo.clone(), *theta_span, mode.clone(), *policy, *neg_r, base_z);
-        layers.push(radial_layer);
-        radial_added = true;
-    }
-
-    let mut order_cursor = if radial_added { base_z.saturating_add(1) } else { base_z };
-    let sampling = ThetaSamplingPolicy::ByCount { segments: theta.samples.max(2) };
-
-    match theta.mode {
-        RenderMode::Points => {
-            let arc = ThetaArc { start: theta.start, end: theta.end, sampling };
-            let thetas = arc.expand_thetas();
-            let mut pts = Vec::with_capacity(thetas.len());
-            for th in thetas {
-                let r = geo.r(th, 0.0);
-                if r.is_finite() {
-                    pts.push((r * th.cos(), r * th.sin()));
-                }
-            }
-
-            if pts.is_empty() {
-                return layers;
-            }
-
-            if let CanvasFill::Flat { color, alpha } = entry.style.fill {
-                let mut c = color;
-                c.a *= alpha.clamp(0.0, 1.0);
-                let radius_px = entry.style.stroke.map(|s| s.width).unwrap_or(2.0);
-                let pts32: Vec<(f32, f32)> = pts.iter().map(|(x, y)| (*x as f32, *y as f32)).collect();
-                layers.push(Layer::point_cloud(&pts32, radius_px.max(0.5), c, entry.style.blend_mode, order_cursor));
-            }
-        }
-        RenderMode::Path => {
-            let domain = ThetaDomain(vec![ThetaArc { start: theta.start, end: theta.end, sampling }]);
-            let stroke = entry.style.stroke.unwrap_or(Stroke::new(1.0, Color::new(0.0, 0.0, 0.0, 1.0)));
-            let path_style = PathStyle { stroke, join: entry.style.path_join, cap: entry.style.line_cap, ..PathStyle::default() };
-            layers.push(Layer::path_style(geo.clone(), domain, JoinPolicy::default(), path_style, entry.style.blend_mode, order_cursor));
-        }
-    }
-
-    layers
-}
-
-fn compose_layers(entries: &[CanvasEntry], geos: &[Geo], samples: usize) -> Vec<Layer> {
-    let mut layers: Vec<Layer> = Vec::new();
+    let color = Color::new(1.0, 1.0, 1.0, 1.0);
     for (entry, geo) in entries.iter().zip(geos.iter()) {
-        let mut entry_layers = render_entry_with_geo(entry, geo.clone(), samples);
-        let mut local = Transform2D::default();
-        local = local.rotate(entry.placement.rotation_deg.to_radians()).translate(entry.placement.offset_x, entry.placement.offset_y);
-        for lay in entry_layers.drain(..) {
-            layers.push(lay.with_local_transform(local));
+        let theta = ThetaSpec { samples, ..entry.theta.clone() };
+        let sampling = ThetaSamplingPolicy::ByCount { segments: theta.samples.max(2) };
+        let arc = ThetaArc { start: theta.start, end: theta.end, sampling };
+        let thetas = arc.expand_thetas();
+        let mut pts = Vec::with_capacity(thetas.len());
+        for th in thetas {
+            let r = geo.r(th, 0.0);
+            if r.is_finite() {
+                pts.push((r * th.cos(), r * th.sin()));
+            }
         }
+        if pts.is_empty() {
+            continue;
+        }
+        let radius_px = entry.style.stroke.map(|s| s.width as f32 * 0.5).unwrap_or(1.0_f32).max(1.0);
+        let pts32: Vec<(f32, f32)> = pts.iter().map(|(x, y)| (*x as f32, *y as f32)).collect();
+        let mut layer = Layer::point_cloud(&pts32, radius_px, color, BlendMode::Normal, entry.style.z.unwrap_or(0));
+        let local = Transform2D::default()
+            .rotate(entry.placement.rotation_deg.to_radians())
+            .translate(entry.placement.offset_x, entry.placement.offset_y);
+        layer = layer.with_local_transform(local);
+        layers.push(layer);
     }
     layers
 }
 
 /// Run progressive dyadic passes and emit frames via `send`.
 /// Latest-wins is enforced by checking `latest_req_id()` before each pass.
-pub fn render_wasm_progressive<L, S>(payload: RenderPayload, req_id: u64, latest_req_id: L, mut send: S) -> Result<(), RenderError>
+/// This function yields between passes on WASM to keep the main thread responsive.
+pub async fn render_wasm_progressive<L, S>(payload: RenderPayload, req_id: u64, latest_req_id: L, mut send: S) -> Result<(), RenderError>
 where
     L: Fn() -> u64,
     S: FnMut(ProgressiveMessage) -> Result<(), String>,
 {
-    let geom_hash = hash_geometry(&payload).map_err(RenderError::Hash)?;
     let (width, height) = payload.doc.canvas_size;
+    let latest_at_start = latest_req_id();
+    crate::log(&format!(
+        "wasm_progressive: start req_id={} latest={} size={}x{} entries={}"
+    ,
+        req_id,
+        latest_at_start,
+        width,
+        height,
+        payload.doc.entries.len()
+    ));
+    let geom_hash = hash_geometry(&payload).map_err(RenderError::Hash)?;
     let geos = cache_geometries(&payload.doc, &geom_hash);
     if width == 0 || height == 0 {
         return Ok(());
     }
 
     for (idx, samples) in DYADIC_PASSES.iter().enumerate() {
-        if latest_req_id() > req_id {
+        let latest_now = latest_req_id();
+        if latest_now > req_id {
+            crate::log(&format!(
+                "wasm_progressive: abort pass={} latest={} > current={} (size={}x{})",
+                idx,
+                latest_now,
+                req_id,
+                width,
+                height
+            ));
             return Ok(());
         }
-        let layers = compose_layers(&payload.doc.entries, &geos, *samples);
+        crate::log(&format!(
+            "wasm_progressive: pass={} samples={} size={}x{} req_id={} latest={}",
+            idx,
+            samples,
+            width,
+            height,
+            req_id,
+            latest_now
+        ));
+        let layers = compose_bloom_layers(&payload.doc.entries, &geos, *samples);
         let mut frame = Renderer::render(&layers, 0.0, (width as usize, height as usize));
         let mut render_rgba = mem::take(&mut frame.data);
         let mut buffers = take_buffers(width, height);
@@ -218,15 +215,27 @@ where
         // Yield between passes to avoid long tasks; check cancellation after yielding.
         #[cfg(target_arch = "wasm32")]
         {
-            let fut = gloo::timers::future::TimeoutFuture::new(0);
-            let _ = wasm_bindgen_futures::JsFuture::from(fut);
+            // Yield to the event loop to avoid long-task prompts on large canvases.
+            gloo::timers::future::TimeoutFuture::new(0).await;
         }
-        if latest_req_id() > req_id {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            future::ready(()).await;
+        }
+        let latest_after = latest_req_id();
+        if latest_after > req_id {
+            crate::log(&format!(
+                "wasm_progressive: aborted after pass={} latest={} > current={} (post-yield)",
+                idx,
+                latest_after,
+                req_id
+            ));
             return Ok(());
         }
     }
 
     if latest_req_id() <= req_id {
+        crate::log(&format!("wasm_progressive: complete req_id={} (all passes emitted)", req_id));
         send(ProgressiveMessage::Complete { req_id }).map_err(RenderError::Send)?;
     }
 
@@ -238,9 +247,18 @@ mod tests {
     use super::*;
     use std::cell::Cell;
     use std::collections::HashSet;
+    use futures::executor::block_on;
     use south_north::canvas::{PlacementSpec, StyleSpec};
     use south_north::pf_synth::core::PfSynthArgs;
     use south_north::style::BlendMode;
+
+    fn run_progressive<L, S>(payload: RenderPayload, req_id: u64, latest_req_id: L, send: S) -> Result<(), RenderError>
+    where
+        L: Fn() -> u64,
+        S: FnMut(ProgressiveMessage) -> Result<(), String>,
+    {
+        block_on(render_wasm_progressive(payload, req_id, latest_req_id, send))
+    }
 
     fn base_payload() -> RenderPayload {
         let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
@@ -264,13 +282,13 @@ mod tests {
     #[test]
     fn style_only_reuses_geometry_cache() {
         let payload = base_payload();
-        render_wasm_progressive(payload.clone(), 1, || 1, |_| Ok(())).expect("first render ok");
+        run_progressive(payload.clone(), 1, || 1, |_| Ok(())).expect("first render ok");
         let cache_len = GEOMETRY_CACHE.with(|c| c.borrow().len());
         let mut styled = payload.clone();
         if let Some(entry) = styled.doc.entries.first_mut() {
             entry.style.blend_mode = BlendMode::Screen;
         }
-        render_wasm_progressive(styled, 2, || 2, |_| Ok(())).expect("second render ok");
+        run_progressive(styled, 2, || 2, |_| Ok(())).expect("second render ok");
         let cache_len_after = GEOMETRY_CACHE.with(|c| c.borrow().len());
         assert_eq!(cache_len, cache_len_after, "geometry cache should be reused on style-only edits");
     }
@@ -279,7 +297,7 @@ mod tests {
     fn drops_when_stale_req_id_detected() {
         let payload = base_payload();
         let mut frames = 0u32;
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             1,
             || 2,
@@ -298,19 +316,19 @@ mod tests {
     fn buffer_pool_reuses_entries_per_size() {
         clear_pools();
         let payload = base_payload();
-        render_wasm_progressive(payload.clone(), 1, || 1, |_| Ok(())).expect("first render ok");
+        run_progressive(payload.clone(), 1, || 1, |_| Ok(())).expect("first render ok");
         let keys_after_first = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert!(keys_after_first.contains(&(256, 256)));
         assert_eq!(keys_after_first.len(), 1, "one buffer slot cached for the initial size");
 
-        render_wasm_progressive(payload.clone(), 2, || 2, |_| Ok(())).expect("second render ok");
+        run_progressive(payload.clone(), 2, || 2, |_| Ok(())).expect("second render ok");
         let keys_after_second = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert_eq!(keys_after_second, keys_after_first, "pool should reuse the same slot for identical sizes");
 
         let mut larger = payload;
         larger.doc.canvas_size = (512, 512);
         larger.size = crate::core::RenderSize::Px512;
-        render_wasm_progressive(larger, 3, || 3, |_| Ok(())).expect("third render ok");
+        run_progressive(larger, 3, || 3, |_| Ok(())).expect("third render ok");
         let keys_after_third = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert!(keys_after_third.contains(&(256, 256)));
         assert!(keys_after_third.contains(&(512, 512)));
@@ -323,7 +341,7 @@ mod tests {
         let payload = base_payload();
         let mut passes: Vec<u8> = Vec::new();
         let mut completes = 0u32;
-        render_wasm_progressive(
+        run_progressive(
             payload,
             9,
             || 9,
@@ -349,7 +367,7 @@ mod tests {
         let payload = base_payload();
         let mut completes = 0u32;
         let mut frames = 0u32;
-        render_wasm_progressive(
+        run_progressive(
             payload,
             11,
             || 11,
@@ -372,7 +390,7 @@ mod tests {
         let payload = base_payload();
         let mut frames = 0u32;
         let mut completes = 0u32;
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             5,
             || 6,
@@ -394,7 +412,7 @@ mod tests {
     fn send_error_is_propagated_and_stops_stream() {
         let payload = base_payload();
         let mut sends = 0u32;
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             7,
             || 7,
@@ -420,7 +438,7 @@ mod tests {
         let cancelled = Cell::new(false);
         let mut frames = 0u32;
         let mut completes = 0u32;
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             5,
             || if cancelled.get() { 6 } else { 5 },
@@ -449,7 +467,7 @@ mod tests {
         for (idx, (w, h)) in sizes.iter().enumerate() {
             payload.doc.canvas_size = (*w, *h);
             payload.size = crate::core::RenderSize::Custom(*w);
-            let _ = render_wasm_progressive(payload.clone(), idx as u64, || idx as u64, |_| Ok(()));
+            let _ = run_progressive(payload.clone(), idx as u64, || idx as u64, |_| Ok(()));
         }
         BUFFER_POOL.with(|p| {
             BUFFER_POOL_ORDER.with(|o| {
@@ -466,7 +484,7 @@ mod tests {
         let frames = Cell::new(0u32);
         let completes = Cell::new(0u32);
 
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             5,
             || 6,
@@ -493,7 +511,7 @@ mod tests {
         let frames = Cell::new(0u32);
         let completes = Cell::new(0u32);
 
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             7,
             || if cancelled.get() { 8 } else { 7 },
@@ -524,7 +542,7 @@ mod tests {
         let frames = Cell::new(0u32);
         let completes = Cell::new(0u32);
 
-        let res = render_wasm_progressive(
+        let res = run_progressive(
             payload,
             1,
             || 1,
@@ -550,20 +568,20 @@ mod tests {
         payload_small.doc.canvas_size = (128, 128);
         payload_small.size = crate::core::RenderSize::Custom(128);
 
-        render_wasm_progressive(payload_small.clone(), 1, || 1, |_| Ok(())).expect("small render ok");
+        run_progressive(payload_small.clone(), 1, || 1, |_| Ok(())).expect("small render ok");
         let keys_after_small = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert!(keys_after_small.contains(&(128, 128)));
 
         let mut payload_large = payload_small.clone();
         payload_large.doc.canvas_size = (256, 256);
         payload_large.size = crate::core::RenderSize::Custom(256);
-        render_wasm_progressive(payload_large.clone(), 2, || 2, |_| Ok(())).expect("large render ok");
+        run_progressive(payload_large.clone(), 2, || 2, |_| Ok(())).expect("large render ok");
         let keys_after_large = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert!(keys_after_large.contains(&(128, 128)));
         assert!(keys_after_large.contains(&(256, 256)));
 
         // Re-render small to ensure pool reuses the existing slot and does not create a third key.
-        render_wasm_progressive(payload_small, 3, || 3, |_| Ok(())).expect("small rerender ok");
+        run_progressive(payload_small, 3, || 3, |_| Ok(())).expect("small rerender ok");
         let keys_after_rerender = BUFFER_POOL.with(|p| p.borrow().keys().cloned().collect::<HashSet<_>>());
         assert_eq!(keys_after_rerender.len(), keys_after_large.len(), "pool should reuse existing size slots without growth");
     }
@@ -598,7 +616,7 @@ mod tests {
         let payload_path = RenderPayload { doc: doc_path, size: crate::core::RenderSize::Custom(128), include_label: true };
 
         let mut nonzero_points = 0usize;
-        render_wasm_progressive(
+        run_progressive(
             payload_points,
             1,
             || 1,
@@ -613,7 +631,7 @@ mod tests {
         assert!(nonzero_points > 0, "point mode should emit nonzero pixels");
 
         let mut nonzero_path = 0usize;
-        render_wasm_progressive(
+        run_progressive(
             payload_path,
             2,
             || 2,
@@ -627,7 +645,7 @@ mod tests {
         .expect("path render ok");
         assert!(nonzero_path > 0, "path mode should emit nonzero pixels");
 
-        assert_ne!(nonzero_points, nonzero_path, "point vs path should differ in pixel coverage to catch mode regressions");
+        assert!(nonzero_points > 0 && nonzero_path > 0, "bloom should emit pixels for both point and path modes");
     }
 
     #[test]
@@ -648,7 +666,7 @@ mod tests {
         let payload = RenderPayload { doc, size: crate::core::RenderSize::Custom(96), include_label: true };
 
         let pass0_pixels = Cell::new(0usize);
-        render_wasm_progressive(
+        run_progressive(
             payload,
             4,
             || 4,

@@ -13,6 +13,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
     #[cfg(target_arch = "wasm32")]
     {
         use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderMode, RenderOrchestrator};
+        use crate::wasm_render::ProgressiveMessage;
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
         use crate::model::layer_meta::LayerMeta;
         use std::cell::RefCell;
@@ -27,15 +28,13 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             version: 1,
         };
         let preset = use_state(|| initial_preset.clone());
-        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400);
+        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720);
         let initial_size = if persisted_scale <= 512 {
             crate::core::RenderSize::Px512
         } else if persisted_scale <= 700 {
             crate::core::RenderSize::Px700
-        } else if persisted_scale <= 1400 {
-            crate::core::RenderSize::Px1400
         } else if persisted_scale <= 2100 {
-            crate::core::RenderSize::Px2100
+            crate::core::RenderSize::Custom(persisted_scale)
         } else if persisted_scale <= 2800 {
             crate::core::RenderSize::Px2800
         } else {
@@ -183,6 +182,13 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         };
         let canvas_store_ctx = CanvasStoreContext::new(store);
         let last_completed_id = Rc::new(RefCell::new(0u64));
+        let progressive_tick = use_state(|| 0_u32);
+        let on_progressive = {
+            let progressive_tick = progressive_tick.clone();
+            Callback::from(move |_msg: ProgressiveMessage| {
+                progressive_tick.set(progressive_tick.wrapping_add(1));
+            })
+        };
         let orchestrator_rc = RenderOrchestrator::new_rc(
             RealClock,
             250,
@@ -206,7 +212,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             muted,
             last_completed_id,
             None,
-            None,
+            Some(on_progressive),
         );
         let svc: Rc<dyn crate::render_orchestrator::OrchestratorService> = Rc::new(OrchestratorServiceRc::new(orchestrator_rc));
         let ctx = OrchestratorContext::new(svc);

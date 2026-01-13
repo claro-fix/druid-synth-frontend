@@ -6,10 +6,10 @@ mod core;
 mod globals;
 mod metrics;
 mod mode;
-#[cfg(target_arch = "wasm32")]
-mod preview_surface;
 mod orchestrator;
 mod payload;
+#[cfg(target_arch = "wasm32")]
+mod preview_surface;
 mod service;
 
 // Public surface (unchanged paths for existing callers)

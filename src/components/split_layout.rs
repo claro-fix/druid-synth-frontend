@@ -87,8 +87,8 @@ pub fn split_layout() -> Html {
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
-    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
-    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 1400));
+    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
+    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
     let scale_px_state = use_state(|| (*width_px_state).min(*height_px_state));
     let checkerboard = use_state(|| false);
     let canvas_store = crate::components::canvas_store::use_canvas_store();
@@ -97,7 +97,7 @@ pub fn split_layout() -> Html {
     // Recent render args log (for dev inspection)
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     // Current render size tier derived from scale_px_state
-    let render_size = use_state(|| crate::core::RenderSize::Px1400);
+    let render_size = use_state(|| crate::core::RenderSize::Custom(720));
     // Shared label state for panels
     let label_handle = use_state(|| preset.label.clone());
     // Mirror of scale_px_state as floating value for radius calculations
@@ -160,8 +160,7 @@ pub fn split_layout() -> Html {
             let rs = match min_dim {
                 v if v <= 512 => crate::core::RenderSize::Px512,
                 v if v <= 700 => crate::core::RenderSize::Px700,
-                v if v <= 1400 => crate::core::RenderSize::Px1400,
-                v if v <= 2100 => crate::core::RenderSize::Px2100,
+                v if v <= 2100 => crate::core::RenderSize::Custom(v),
                 v if v <= 2800 => crate::core::RenderSize::Px2800,
                 v if v <= 5600 => crate::core::RenderSize::Px5600,
                 v => crate::core::RenderSize::Custom(v),
