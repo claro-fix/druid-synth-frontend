@@ -1,5 +1,5 @@
 use yew::prelude::*;
-use web_sys::{KeyboardEvent, MouseEvent, WheelEvent};
+use web_sys::{HtmlCanvasElement, KeyboardEvent, MouseEvent, WheelEvent};
 use crate::snapshots::SnapshotEntry;
 
 // Deterministic threshold (px) for enabling side-by-side recent canvas when show_recent=true
@@ -10,11 +10,25 @@ const MAX_ZOOM: f64 = 6.0;
 const CONTENT_W: f64 = 1000.0;
 const CONTENT_H: f64 = 1000.0;
 
-#[derive(Properties, PartialEq)]
+#[derive(Properties, Clone)]
 pub struct PrimaryCanvasRowProps {
     pub current: Option<SnapshotEntry>,
     pub previous: Option<SnapshotEntry>,
     pub show_recent: bool,
+    /// Live preview URL (e.g., bloom progressive frame) shown when available.
+    pub live_url: Option<String>,
+    /// Live preview canvas surface (persistent per size) when available.
+    pub preview_canvas: Option<HtmlCanvasElement>,
+}
+
+impl PartialEq for PrimaryCanvasRowProps {
+    fn eq(&self, other: &Self) -> bool {
+        self.current == other.current
+            && self.previous == other.previous
+            && self.show_recent == other.show_recent
+            && self.live_url == other.live_url
+            && self.preview_canvas.is_some() == other.preview_canvas.is_some()
+    }
 }
 
 #[function_component(PrimaryCanvasRow)]
@@ -258,7 +272,16 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     }
 
     // Render interactive canvas element for the current slot, with image content when available
-    let current_img = props.current.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) });
+    // Prefer live preview when provided; otherwise fall back to the current snapshot URL.
+    let preview_canvas = props.preview_canvas.clone();
+    let current_img = props.live_url.clone().or_else(|| props.current.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) }));
+    let current_view: Html = if let Some(canvas) = preview_canvas {
+        Html::VRef(canvas.into())
+    } else if let Some(url) = current_img.as_ref() {
+        html! { <img src={url.clone()} alt={current_label.clone()} class="canvas-image" /> }
+    } else {
+        html! {}
+    };
     let prev_img = props.previous.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) });
     let canvas_el = html! {
         <div
@@ -279,7 +302,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             onmouseup={end_drag.clone()}
             onmouseleave={end_drag}
         >
-            { if let Some(url) = current_img.as_ref() { html!{ <img src={url.clone()} alt={current_label.clone()} class="canvas-image" /> } } else { html!{} } }
+            { current_view }
         </div>
     };
     // When no current snapshot, show a gentle CTA overlay in the right pane to guide first render

@@ -1,15 +1,16 @@
-use super::core::{OrchestratorMetrics};
+use super::core::OrchestratorMetrics;
 use crate::core::RenderSize;
 use super::metrics::average_latency;
 use yew::hook;
 
 /// Immutable read model for UI consumption.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug)]
 pub struct Snapshot {
     pub object_url: Option<String>,
     pub loading: bool,
     pub error_message: Option<String>,
     pub metrics: OrchestratorMetrics,
+    pub backend_in_flight: bool,
 }
 impl Snapshot {
     pub fn avg_latency(&self) -> Option<f32> {
@@ -17,9 +18,43 @@ impl Snapshot {
     }
 }
 
+impl Clone for Snapshot {
+    fn clone(&self) -> Self {
+        Self {
+            object_url: self.object_url.clone(),
+            loading: self.loading,
+            error_message: self.error_message.clone(),
+            metrics: self.metrics.clone(),
+            backend_in_flight: self.backend_in_flight,
+        }
+    }
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            object_url: None,
+            loading: false,
+            error_message: None,
+            metrics: OrchestratorMetrics::default(),
+            backend_in_flight: false,
+        }
+    }
+}
+
+impl PartialEq for Snapshot {
+    fn eq(&self, other: &Self) -> bool {
+        self.object_url == other.object_url
+            && self.loading == other.loading
+            && self.error_message == other.error_message
+            && self.metrics == other.metrics
+            && self.backend_in_flight == other.backend_in_flight
+    }
+}
+
 /// Minimal service API exposed to UI via context.
 pub trait OrchestratorService {
-    fn request(&self, trigger: super::core::RenderTrigger);
+    fn request(&self, trigger: super::core::RenderTrigger, payload: super::payload::RenderPayload);
     fn set_debounce(&self, ms: u32);
     fn snapshot(&self) -> Snapshot;
     fn set_size(&self, size: RenderSize);
@@ -71,9 +106,9 @@ impl<C: super::clock::Clock> OrchestratorServiceRc<C> {
     }
 }
 impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
-    fn request(&self, trigger: super::core::RenderTrigger) {
+    fn request(&self, trigger: super::core::RenderTrigger, payload: super::payload::RenderPayload) {
         if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
-            borrow.request(trigger);
+            borrow.request(trigger, payload);
         }
     }
     fn set_debounce(&self, ms: u32) {
@@ -82,9 +117,18 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
         }
     }
     fn snapshot(&self) -> Snapshot {
-        let metrics = self.inner.borrow().metrics_snapshot();
+        let inner = self.inner.borrow();
+        let metrics = inner.metrics_snapshot();
         let object_url = super::globals::global_last_object_url();
-        Snapshot { object_url, loading: metrics.in_flight, error_message: metrics.last_error_message.clone(), metrics }
+        let backend_in_flight = metrics.in_flight;
+        let error_message = metrics.last_error_message.clone();
+        Snapshot {
+            object_url,
+            loading: backend_in_flight,
+            error_message,
+            metrics,
+            backend_in_flight,
+        }
     }
     fn set_size(&self, size: RenderSize) {
         if let Some(borrow) = self.inner.try_borrow().ok() {

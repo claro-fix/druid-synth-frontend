@@ -9,6 +9,7 @@ pub use api2 as api;
 pub mod a11y;
 mod a11y_audio_help;
 pub mod audio_cues;
+pub mod color_utils;
 mod components;
 mod core;
 mod events;
@@ -18,13 +19,14 @@ pub mod history_helpers;
 mod history_items;
 pub mod history_ring;
 mod history_service;
+pub mod model;
 mod pages;
 pub mod params_validation;
 pub mod persistence;
 mod primes;
 pub mod render_orchestrator;
-pub mod ui_constants;
 pub mod scale_validation; // Task 63: render size validation helpers
+pub mod ui_constants;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
@@ -40,6 +42,9 @@ pub struct RenderArgs {
 }
 pub mod activation_layout;
 mod app_provider;
+pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
+pub mod granularity; // Task 61: slider granularity & snapping helpers
+pub mod layer_validation;
 mod settings;
 mod shortcuts;
 #[path = "snapshots/mod.rs"]
@@ -47,8 +52,6 @@ mod snapshots;
 mod status_strings;
 pub mod theta; // theta presets and Shadow Domain helpers
 pub mod validation; // Task 60: theta domain validation helpers
-pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
-pub mod granularity; // Task 61: slider granularity & snapping helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
 
@@ -114,18 +117,26 @@ pub(crate) fn is_url_retained(url: &str) -> bool {
     }
 }
 
-type CacheKeyT = (String, u32, bool);
-pub struct LruCache {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CacheKind {
+    BackendFinal,
+}
+
+type CacheKeyT = (String, String, u32, bool);
+
+#[derive(Default)]
+struct CachePartition {
     cap: usize,
     map: HashMap<CacheKeyT, String>,
     order: VecDeque<CacheKeyT>,
 }
 
-impl LruCache {
-    pub fn new(cap: usize) -> Self {
-        Self { cap, map: HashMap::new(), order: VecDeque::new() }
+impl CachePartition {
+    fn new(cap: usize) -> Self {
+        Self { cap, ..Default::default() }
     }
-    pub fn get(&mut self, k: &CacheKeyT) -> Option<&String> {
+
+    fn get(&mut self, k: &CacheKeyT) -> Option<&String> {
         if self.map.contains_key(k) {
             if let Some(pos) = self.order.iter().position(|x| x == k) {
                 let key = self.order.remove(pos).unwrap();
@@ -136,7 +147,8 @@ impl LruCache {
             None
         }
     }
-    pub fn put(&mut self, k: CacheKeyT, v: String) {
+
+    fn put(&mut self, k: CacheKeyT, v: String) {
         if let Some(old) = self.map.get_mut(&k) {
             #[cfg(target_arch = "wasm32")]
             {
@@ -151,22 +163,148 @@ impl LruCache {
             } else {
                 self.order.push_back(k.clone());
             }
-        } else {
-            self.map.insert(k.clone(), v);
-            self.order.push_back(k.clone());
-            if self.order.len() > self.cap {
-                if let Some(lru_key) = self.order.pop_front() {
-                    if let Some(_url) = self.map.remove(&lru_key) {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            if !crate::is_url_retained(&_url) {
-                                let _ = web_sys::Url::revoke_object_url(&_url);
-                            }
+            return;
+        }
+
+        self.map.insert(k.clone(), v);
+        self.order.push_back(k.clone());
+        if self.order.len() > self.cap {
+            if let Some(lru_key) = self.order.pop_front() {
+                if let Some(old_url) = self.map.remove(&lru_key) {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        if !crate::is_url_retained(&old_url) {
+                            let _ = web_sys::Url::revoke_object_url(&old_url);
                         }
                     }
                 }
             }
         }
+    }
+}
+
+pub struct LruCache {
+    backend: CachePartition,
+}
+
+impl LruCache {
+    pub fn new(cap: usize) -> Self {
+        Self::with_cap(cap)
+    }
+
+    pub fn with_cap(backend_cap: usize) -> Self {
+        Self { backend: CachePartition::new(backend_cap) }
+    }
+
+    pub fn get(&mut self, kind: CacheKind, k: &CacheKeyT) -> Option<&String> {
+        let _ = kind;
+        self.backend.get(k)
+    }
+
+    pub fn put(&mut self, kind: CacheKind, k: CacheKeyT, v: String) {
+        let _ = kind;
+        self.backend.put(k, v)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone)]
+pub struct DecodedImage {
+    pub url: String,
+    pub image: web_sys::HtmlImageElement,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct DecodedImage {
+    pub url: String,
+}
+
+pub struct DecodedImageCache {
+    cap: usize,
+    map: HashMap<CacheKeyT, DecodedImage>,
+    order: VecDeque<CacheKeyT>,
+}
+
+impl DecodedImageCache {
+    pub fn new(cap: usize) -> Self {
+        Self { cap, map: HashMap::new(), order: VecDeque::new() }
+    }
+
+    pub fn get(&mut self, k: &CacheKeyT) -> Option<DecodedImage> {
+        if self.map.contains_key(k) {
+            if let Some(pos) = self.order.iter().position(|x| x == k) {
+                let key = self.order.remove(pos).unwrap();
+                self.order.push_back(key);
+            }
+            return self.map.get(k).cloned();
+        }
+        None
+    }
+
+    pub fn put(&mut self, k: CacheKeyT, v: DecodedImage) {
+        if let Some(old) = self.map.get_mut(&k) {
+            #[cfg(target_arch = "wasm32")]
+            {
+                if !crate::is_url_retained(&old.url) {
+                    let _ = web_sys::Url::revoke_object_url(&old.url);
+                }
+            }
+            *old = v;
+            if let Some(pos) = self.order.iter().position(|x| x == &k) {
+                let key = self.order.remove(pos).unwrap();
+                self.order.push_back(key);
+            } else {
+                self.order.push_back(k.clone());
+            }
+            return;
+        }
+        self.map.insert(k.clone(), v);
+        self.order.push_back(k.clone());
+        if self.order.len() > self.cap {
+            if let Some(lru_key) = self.order.pop_front() {
+                if let Some(evicted) = self.map.remove(&lru_key) {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        if !crate::is_url_retained(&evicted.url) {
+                            let _ = web_sys::Url::revoke_object_url(&evicted.url);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn cache_stores_backend_entries() {
+        let mut cache = LruCache::with_cap(1);
+        let key_backend = ("g1".into(), "s1".into(), 256, true);
+        cache.put(CacheKind::BackendFinal, key_backend.clone(), "url-backend".into());
+        assert_eq!(cache.get(CacheKind::BackendFinal, &key_backend).cloned(), Some("url-backend".into()));
+
+        cache.put(CacheKind::BackendFinal, ("g3".into(), "s3".into(), 256, true), "url-backend-2".into());
+        assert!(cache.get(CacheKind::BackendFinal, &key_backend).is_none(), "backend entry should evict when over cap");
+    }
+
+    #[test]
+    fn decoded_image_cache_reorders_and_evicts() {
+        let mut cache = DecodedImageCache::new(2);
+        let k1 = ("g1".into(), "s1".into(), 256, true);
+        let k2 = ("g2".into(), "s2".into(), 256, true);
+        let k3 = ("g3".into(), "s3".into(), 256, true);
+        cache.put(k1.clone(), DecodedImage { url: "u1".into() });
+        cache.put(k2.clone(), DecodedImage { url: "u2".into() });
+        assert_eq!(cache.get(&k1).unwrap().url, "u1");
+        let _ = cache.get(&k1);
+        cache.put(k3.clone(), DecodedImage { url: "u3".into() });
+        assert!(cache.get(&k2).is_none(), "least recently used should be evicted");
+        assert_eq!(cache.get(&k1).unwrap().url, "u1");
+        assert_eq!(cache.get(&k3).unwrap().url, "u3");
     }
 }
 

@@ -1,130 +1,107 @@
 # Activation Grid Design Spec
 
-_Last updated: 2025-11-22_
+_Last updated: 2026-01-11_
 
 ## Purpose
-Defines the authoritative visual + interaction specification for the activation grid Yew components (`ActivationsGrid`, `ActivationCard`). Six cells per page (2 columns × 3 rows), minimalist spacious design emphasizing per-cell weight.
+Defines the authoritative visual + interaction specification for the activation grid Yew components (`ActivationsGrid`, `ActivationCard`). Six cells per page (2 columns × 3 rows). Index is strictly monotonic (+1 per slot), value is the prime-at-index (including literal 1 at index 1).
 
-## Layout Summary
-Current implementation (four-row design, enforced 6-card page):
-- Page layout: fixed slice of 6 activation cards (2 columns × 3 rows) – paging replaces any scroll virtualization.
-- Grid container: inline style `grid-template-columns: repeat(2, minmax(160px, 1fr)); gap:10px;` (TODO migrate to a class `.activation-grid-container`).
-- Card internal layout v3 (Four Rows):
-  1. Row Top: Index box + Prime box (two equal flex items).
-  2. Row Coeff: Single coefficient numeric input.
-  3. Row Inc/Dec: Two large emoji buttons (➕, ➖).
-  4. Row Mute/Clear: Two large emoji buttons (🔊/🔇 toggling mute, ❌ clear).
-
-```
-+--------------------------------------------------+
-| [ 12 ] [ 37 ]                                    |  row-top (index / prime)
-| [  1.234  ]                                      |  row-coeff (input)
-| [  ➕  ] [  ➖  ]                                  |  row-incdec
-| [ 🔊 / 🔇 ] [  ❌  ]                               |  row-mute-clear
-+--------------------------------------------------+
-```
+## Layout Summary (v4 compact)
+- Page layout: fixed slice of 6 activation cards (2 columns × 3 rows) — paging instead of scroll.
+- Grid container: `grid-template-columns: repeat(2, minmax(160px, 1fr)); gap: var(--pfse-spacing-3);` (class: `.activation-grid-container`).
+- Card layout (three zones):
+  1) Identity row: two equal pills — left `<index>` (monotonic), right `<value>` (prime-at-index including 1). Mute tint applies to both.
+  2) Value row (primary): centered numeric input chip with inline +/- buttons. Input uses the Theta Window style (`tw-input` family) for rounded/material feel. Optional text “Value” caption above on focus. No dedicated “0” button; clamping/typing covers reset.
+  3) Controls row: single speaker toggle (mute/unmute) aligned right; no tile-click-to-mute, no clear button.
 
 ## Spacing & Sizing
-- Card padding: 10px (outer), 8–12px internal element padding.
-- Index box: 56×44 px, centered text.
-- Buttons: min-height 34 px, flex: 1 1 0 to distribute evenly.
-- Gaps: 8px between top-row elements; 12px between action clusters; 8px between buttons in cluster.
+- Card padding: `var(--pfse-spacing-3)` outer; internal gap `var(--pfse-spacing-2)`.
+- Pills: height ~32–36px; equal flex width; radius `var(--pfse-radius-md)`; padding `6px 10px`.
+- Value row: input min-width 120px; +/- buttons compact (min-height 34px) and share height with input. Inline gap `var(--pfse-spacing-2)`.
+- Controls row: single icon button sized to match +/- height; align end.
 
-## Selector & Token Map (Current v3)
+## Selector & Token Map (v4)
 | Selector | Role | Key Properties |
 |----------|------|----------------|
-| `.activations-grid-card` | Outer region container | Card surface, border, padding, column flex stack |
-| `.activation-card.activation-card--grid` | Card root (value state classes applied here) | `display:flex; flex-direction:column; gap:8px; padding:4px; border-radius:10px` |
-| `.activation-grid-rows` | Internal vertical stack | `display:flex; flex-direction:column; gap:8px` |
-| `.row-top` | Index + prime | `display:flex; gap:8px; align-items:center` |
-| `.cell-index`, `.cell-prime` | Index / prime boxes | Shared: background primary surface, border, radius 6px, padding `10px 0`, center text, font-size 15px, font-weight 600 |
-| `.row-coeff` | Coefficient input row | `display:flex` |
-| `.coeff-input` | Numeric input | Monospace font, 16px, padding `10px 14px`, background primary surface |
-| `.row-incdec`, `.row-mute-clear` | Action button rows | `display:flex; gap:10px` |
-| `.btn-activ` | Action button | Flex grow 1, min-height 46px, font-size 20px, emoji content centered |
-| `.btn-activ[aria-pressed="true"]` | Active mute state | Danger-tinted background mix |
-| `.cell--active` | Nonzero value state | Success-tinted background |
-| `.cell--inactive` | Zero value state | Neutral background |
-| `.cell--muted` | Muted state | Dimmed + opacity 0.55 |
-| `.cell--focused` | Keyboard focus ring | Inset 2px accent primary ring |
-| `.cell--selected` | Selection highlight | Outline accent primary |
-| `.pager-shell` / `.pager-row-main` | Pager container & row | Centered layout for page controls |
-| `.pager-input` / `.pager-caption` | Page entry + caption | Input width 60px, monospace sizing, caption 12px muted |
-| `.activations-grid-help` | Collapsible help `<details>` | Text-shadow, muted color, bullet list styling |
-| `.btn-clear-grey` | Clear button variant | Grayscale filter for neutral emphasis |
+| `.activation-card.activation-card--grid` | Card root | Flex column, gap `var(--pfse-spacing-2)`, padding `var(--pfse-spacing-3)`, radius `var(--pfse-radius-lg)`, subtle outline on selection |
+| `.activation-card-head` | Identity row | `display:flex; gap:var(--pfse-spacing-2); align-items:center` |
+| `.activation-pill` | Base pill | Surface primary, border, radius md, padding `6px 10px`, semi-bold text |
+| `.activation-pill--index` | Index pill | Text “#<index>”; optional neutral hue |
+| `.activation-pill--prime` | Prime pill | Text `p=<value>`; optional mild hue by group |
+| `.activation-value-row` | Value row container | `display:flex; gap:var(--pfse-spacing-2); align-items:center; justify-content:center` |
+| `.activation-value-input` | Numeric input chip | Uses `tw-input` visual rules (rounded, primary surface, accent focus ring) |
+| `.activation-btn` | Icon/text buttons (+/–/mute) | Shared padding, radius md, focus ring consistent with app accent |
+| `.activation-btn--inc`, `.activation-btn--dec` | Inc/dec buttons | Compact width; align to input height |
+| `.activation-btn--mute` | Mute toggle | Right-aligned control with `aria-pressed` styling |
+| `.activation-card-body` | Optional container wrapping value + controls | Column with gap if needed |
+| `.cell--muted` | Muted state | Desaturate pills/input/buttons; reduce opacity ~0.55 |
+| `.cell--selected` | Selection | Outline/glow using accent primary |
+| `.cell--focused` | Keyboard focus ring | Inset ring using accent primary |
+| `.pager-shell` / `.pager-row-main` | Pager container & row | Unchanged |
+| `.pager-input` / `.pager-caption` | Pager fields | Unchanged |
 
-Deprecated (previous spec, now removed in code): `.top-row`, `.prime-row`, `.actions-row`, `.actions-left`, `.actions-right`, `.value-input`, `.card-grid--v2`.
+Deprecated (remove in code + CSS): `.row-top`, `.row-coeff`, `.row-incdec`, `.row-mute-clear`, `.cell-index`, `.cell-prime`, `.coeff-input`, `.btn-activ`, `.btn-clear-grey`, emoji-specific styling.
 
 ## Typography
-- Coefficient input: monospace, 16px, 3-decimal formatting enforced upstream via `format_weight` (display layer uses `.coeff-input`).
-- Index / prime boxes: 15px, semi-bold numeric text, letter-spacing 0.4px for stability.
-- Action buttons: Emoji content only (semantic labels via `aria-label`); font-size 20px for touch/clarity.
-- Pager input: 15px; caption: 12px.
+- Pills: 14–15px, semi-bold, slight letter-spacing (~0.3–0.4px) for numeric stability.
+- Value input: monospace 15–16px, right-aligned or centered; formatted upstream (3 decimals). Labels/captions use `caption text-dim` style.
+- Buttons: 15–16px icon/text size; avoid emoji dependency — use SVG/icon font if available; otherwise keep emoji wrapped in `aria-hidden` spans.
+- Pager: unchanged (15px input, 12px caption).
 
 ## Color Tokens (refer to `UI_TOKENS_CATALOG.md`)
-- Background: `--surface-2` card, `--surface` element boxes.
-- Border: `--border-2` card outer, `--border` inner elements.
-- Focus ring: `--ring` (outline 2px, offset 2px).
-- Value state coloring (applied to card weight or future indicators):
-  - Positive: `--success`
-  - Negative: `--danger`
-  - Muted: reduced opacity (.45) + `filter: saturate(.3)`.
+- Card surface: `--pfse-surface-secondary`; outline uses `--pfse-accent-primary` on selection.
+- Pills/input/buttons: `--pfse-surface-primary` + `--pfse-border-secondary`; focus ring `--pfse-accent-primary` (2px shadow).
+- Muted: apply `opacity: 0.55` + `filter: saturate(.35)`.
+- Optional prime hue: light tint per prime group; keep WCAG contrast on text.
 
 ## Interaction & Accessibility
-- Card: role `spinbutton`; ARIA: `aria-valuemin=-12`, `aria-valuemax=12`, `aria-valuenow`, `aria-valuetext` (3 decimals), plus dynamic `aria-label` combining prime, index, value, muted/selected state.
-- Selection: `aria-selected` on root; single selection enables undo/redo (toolbar controls, keyboard shortcuts: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y).
-- Focus: Managed via `tabindex` (0 on focused, -1 others). Navigation keys: Arrow (horizontal/vertical), PageUp/PageDown (page navigation), Home/End (bounds), Ctrl+Home/End (first/last page).
-- Emoji buttons: Each now has descriptive `aria-label` and wraps emoji in `<span aria-hidden="true">` for assistive tech clarity.
-- Mute toggle: `aria-pressed` reflects state; label switches between “Mute coefficient N” and “Unmute coefficient N”.
-- Help details: `<details>` with `open={true}` initial state; summary provides accessible heading; list items succinct.
-- Live regions: `aria-live=polite` containers (`#aria-status-render`, `#aria-status-zoom`) for render status and paging announcements; hidden visually via `.sr-only`.
-- Clear button: Announces reset action and target index/value.
-- Future: Add `.visually-hidden` utility if richer hidden labels required (currently `.sr-only` exists in `a11y.css`).
+- Card role: `spinbutton`; ARIA: `aria-valuemin`, `aria-valuemax`, `aria-valuenow`, `aria-valuetext` (formatted string), `aria-label` combining prime, index, value, muted/selected state.
+- Selection: `aria-selected` on root; outline only, not used for mute.
+- Focus: `tabindex=0` on focused card, -1 others; arrow keys navigate grid; PageUp/PageDown page the grid; Home/End to bounds; Ctrl+Home/End first/last page.
+- Value edit: input supports click-to-type; focus ring shows; optional `aria-label="Activation value for prime <value> at index <index>"`.
+- Increment/decrement: buttons fire single-step changes; long-press/auto-repeat allowed if implemented; clamp to zero (no dedicated clear/zero button).
+- Mute: single speaker toggle with `aria-pressed`; label “Mute activation <index> (prime <value>)” / “Unmute …”. No other surface toggles mute.
+- Help details, live regions, pager ARIA: unchanged. Keep `.sr-only` for live regions.
 
 ## States & Variants
-- Active (nonzero) vs inactive (zero) vs muted mapped to `.cell--active`, `.cell--inactive`, `.cell--muted` (value sign no longer styled separately; negative values allowed but color uniform for simplicity). Future sign-based styling can reintroduce `.cell--pos`/`.cell--neg` if needed.
-- Focused vs selected separated: `.cell--focused` (inset ring), `.cell--selected` (outline). Solo state merges both when only one cell visible (optional future refinement).
-- Input disabled state not used (all cells editable; modes removed).
+- Active vs zero: visual emphasis may remain neutral; state conveyed via value itself and selection. Muted uses `.cell--muted` desaturation.
+- Focused vs selected: keep distinct — inset ring for focus, outline for selection; combine only when both apply.
+- Disabled state: not used; all cells editable.
 
 ## Minimalist Principles Applied
-- Reduction of visual noise: removed batch action clusters and mode toggles.
-- Hierarchy: Index + Value aligned horizontally for rapid scanning; prime moved to secondary row.
-- White space: Increased gaps and padding while preserving compact page density (6 cells).
-- Typography clarity: monospace for numeric stability; slight letter-spacing for meta labels.
+- Hierarchy: Identity pills pair index (monotonic) with prime-at-index to reinforce mapping; value edit sits center stage as primary control.
+- Reduced redundancy: Removed dedicated zero/clear button and tile-click mute; single mute control only.
+- Consistency: Inputs/buttons follow Theta Window form language (rounded/material, accent focus).
 
 ## Performance Considerations
-- No virtualization for the 6-card page; deterministic slice reduces layout thrash.
-- Avoid unnecessary re-renders: input changes trigger parent callback (debounce externally if needed).
+- Still no virtualization for 6-card page; deterministic slice to avoid thrash.
+- Debounce external to card; card emits value changes immediately.
 
 ## Future Extensions (Non-blocking)
-- Optional state indicator badge (e.g., muted icon) adjacent to index box.
-- Hover tooltips for prime details (factorization, etc.).
-- Feature flag gating for experimental overlays (metrics) inside actions row.
+- Optional badge for “Muted” beside pills.
+- Tooltip for prime details (factorization) on the prime pill.
+- Long-press repeat for +/- if not yet implemented.
 
 ## Dev-only Elements
-- Any instructional tips (e.g., keyboard shortcut hints like Alt+A for audio cues) must be wrapped:
-  - Rust conditional: `if cfg!(debug_assertions) { html!{ <div class="dev-tip">{"Tip: Alt+A toggles cues"}</div> } }`.
-  - Or a Cargo feature `dev_overlay` to compile out of release builds.
+- Any instructional tips must remain debug-only (`cfg!(debug_assertions)` or `dev_overlay` feature) and absent in release.
 
-## Test IDs (Current v3)
-- `activation-row-top-<index>` (row-top container)
-- `activation-index-<index>` (index box)
-- `activation-prime-<index>` (prime box)
-- `activation-coeff-<index>` (coefficient input row)
-- `activation-incdec-<index>` (inc/dec row)
-- `activation-muteclear-<index>` (mute/clear row)
-- `cell-inc-<prime>` / `cell-dec-<prime>` / `cell-mute-<prime>` / `cell-clear-<prime>` (buttons)
+## Test IDs (v4)
+- `activation-pill-index-<index>` (index pill)
+- `activation-pill-prime-<index>` (prime pill)
+- `activation-value-row-<index>` (value row container)
+- `activation-value-input-<index>` (numeric input)
+- `activation-inc-<index>` / `activation-dec-<index>` (buttons)
+- `activation-mute-<index>` (mute toggle)
 - Pager: `pager-prev`, `pager-input`, `pager-label`, `pager-next`
 
 ## Accessibility Checklist
 - [x] Proper roles/value ranges on cards.
-- [x] Descriptive `aria-label` per button & dynamic mute label.
-- [x] Emoji wrapped in `aria-hidden` spans to avoid redundancy.
+- [x] Descriptive `aria-label` per control; `aria-pressed` on mute.
+- [x] Non-emoji labels or emoji wrapped in `aria-hidden` spans.
 - [x] Focus and selection visually distinct.
 - [x] Live regions present & isolated.
 - [x] Paging feedback surfaced via live region.
-- [x] Clear action descriptive (reset wording).
-- [ ] Future: Sign-based styling revalidation for contrast if reintroduced.
+- [x] No tile-click side effects (mute/clear removed).
+- [ ] Revalidate contrast if prime hue tints are applied.
 
 ## Source of Truth
 Implementation lives in:
@@ -135,10 +112,7 @@ Implementation lives in:
 Changes to any of the above affecting public layout must update this spec.
 
 ## Migration Notes
-- Inline grid style → introduce `.activation-grid-container` class (pending).
-- Tokenize any raw pixel gaps (current rows use 8px / 10px in CSS; convert to `var(--pfse-spacing-*)`).
-- Consider re-adding sign-state classes for negative values with accessible color contrast.
-- Verify light theme contrast for success-tint and danger-tint backgrounds.
-- Provide `.visually-hidden` utility alias if needed (currently `.sr-only` defined).
-- Document page size constant (6) and test for any accidental drift.
-- Ensure undo/redo tests align with new test IDs.
+- Remove legacy rows/actions (`row-incdec`, `row-mute-clear`, clear/zero buttons) from code and CSS; adopt v4 selectors above.
+- Ensure grid container class is applied (`.activation-grid-container`).
+- Tokenize gaps with `var(--pfse-spacing-*)`; radius and focus ring match Theta Window inputs.
+- Update ARIA/test IDs per v4 list.

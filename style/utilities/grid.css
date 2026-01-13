@@ -11,6 +11,7 @@
 .flex-1 { flex: 1 1 auto; }
 .minw-0 { min-width: 0; }
 .push-right { margin-left: auto; }
+.swatch-row { display: flex; align-items: center; gap: var(--pfse-spacing-1); flex-wrap: nowrap; max-width: 140px; }
 
 /* Grid helpers */
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--pfse-spacing-3); }
@@ -24,5 +25,3 @@
 	.row-1fr-auto { grid-template-columns: 1fr; }
 	.row-1fr-auto > *:last-child { margin-top: var(--pfse-spacing-2); }
 }
-
-.list-vert { display: flex; flex-direction: column; gap: var(--pfse-spacing-1); max-height: 240px; overflow: auto; }

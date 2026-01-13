@@ -26,7 +26,7 @@ Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render
 The Theta Window section validates custom bounds before committing:
 - Rule: min < max (strict). Equal or inverted entries rejected with inline error.
 - Parse: non-numeric interim text marks inputs invalid until corrected.
-- Period: normalization (swap + clamp) maps to canonical Shadow Domain [-SD, SD] where SD = 2·π³; validation focuses on ordering not magnitude.
+- Period: normalization (swap + clamp) maps to canonical Shadow Domain [-SD, SD] where SD = 8·π; validation focuses on ordering not magnitude.
 - Gating: SettingsChanged render triggers only fire when validation passes; invalid edits never queue renders.
 Styles: `.input-invalid` (danger border) and `.field-error` (inline message) use token colors (no raw hex). Any real theta value conceptually allowed; clamping is a UI affordance.
 
@@ -71,6 +71,11 @@ Key modules (frontend):
 ### Snapshots consolidation and accessibility
 
 ### Export Status & Live Update
+Bloom live preview runs in a WASM worker and streams dyadic passes before the backend final frame. UI signals:
+- Status line prefixes: "Blooming" while passes stream, "Finalizing" while backend replaces bloom, "Ready" when a URL is available.
+- Badges: bloom pass (1–7) or "Bloom complete", backend state (rendering/finalizing), backend swap indicator when backend overtakes a completed bloom frame, and the active render mode badge (Bloom preview vs Backend only). Data test ids: `bloom-badge`, `backend-badge`, `backend-swap`, `render-mode-badge`.
+- Render mode toggle: switches between Bloom preview and Backend only (force backend). Bloom path delays backend dispatch until pass 7 completes to avoid redundant cancels; latest-wins request ids guard against stale swaps.
+- Errors: inline message appears only when idle and no render URL exists, keeping the toast surface free for actionable success/error toasts.
 ## Accessibility (A11y) Norm Reference
 The project maintains a deterministic accessibility standard documented in `docs/a11y/norm.md`.
 Key guarantees:
@@ -117,7 +122,7 @@ Tests: a wasm test asserts exactly K items render when history length ≥ K and 
 
 ### Evolution & Yarn controls (Task 11 — evolyarn)
 The Easel panel exposes four sliders for evolution and yarn pairs: Eα, Eβ, Yα, Yβ.
-- Range: each value must be within [0, 1].
+- Range: each value must be within [0, infinity).
 - No clamping: attempting to set an out-of-range value results in an error and the value is rejected.
 - Debounced renders: changes are coalesced across all four sliders with a 250 ms debounce and trigger a SettingsChanged render (policy-respecting).
 
@@ -129,13 +134,13 @@ Render policy and debounce
 Optional WebAudio cues can play short tones on render start/complete/error/manual events when enabled. Toggle with Alt+A (polite toast confirms). The provider `NotificationBoundary` reads settings from `SettingsProvider`; audio is wasm-only and respects browser autoplay policies. Defaults: disabled; decay ≈ e^{-5 t}.
 
 ### Evol/Yarn panel (Task 11)
-The Easel left panel exposes four parameters in [0, 1]:
+The Easel left panel exposes four parameters in [0,infinity). The maximum value can be edited to anything and defaults to 1. 
 - Evolution: Eα (e_alpha), Eβ (e_beta)
 - Yarn: Yα (y_alpha), Yβ (y_beta)
 
 Rules
 - Defaults: all four are 1.0.
-- Validation: values must be in [0, 1]. No clamping; out-of-range edits are rejected with an error toast and state is unchanged.
+- Validation: values must be in [0, infinity). No clamping; out-of-range edits are rejected with an error toast and state is unchanged.
 - Rendering: edits are debounced (250 ms); moving across multiple sliders coalesces into a single SettingsChanged render trigger.
 
 ### Slider Granularity & Manual Override (Task 61)
@@ -155,7 +160,7 @@ Persistence:
 
 Manual Override:
 - Clicking a value cell opens an inline text box (one per parameter) pre-filled with the formatted value.
-- Enter commits if the parsed value is a valid f32 in [0,1]; Esc cancels (reverts) with no change.
+- Enter commits if the parsed value is a valid f32 in [0,infinity); Esc cancels (reverts) with no change.
 - Invalid interim text sets `aria-invalid="true"` and `data-invalid="true"` on the textbox; committing invalid values emits an error toast and ignores the change.
 - Formatting uses the global `format_compact_f32` (max 4 decimals; trims trailing zeros, normalizes -0).
 

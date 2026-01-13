@@ -202,25 +202,29 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
     };
 
     html! {
-        <div class="panel column" aria-label="Presets" data-testid="presets-panel">
-            <div class="toolbar">
-                <strong>{"Presets"}</strong>
-                <span class="spacer"></span>
-                <label class="inline label-sm">
-                    <input type="checkbox" checked={*strict} oninput={{
-                        let strict = strict.clone();
-                        Callback::from(move |e: InputEvent| {
-                            let target = e.target_dyn_into::<web_sys::HtmlInputElement>();
-                            if let Some(inp) = target { strict.set(inp.checked()); }
-                        })
-                    }} />
-                    {"Strict (fail on conflict)"}
-                </label>
-                <button class={classes!("btn", if *loading {"disabled"} else {""})} onclick={refresh.clone()} aria-busy={(*loading).to_string()} disabled={*loading}>{ if *loading {"Refreshing…"} else {"Refresh"} }</button>
-                <button class="btn" onclick={on_save} aria-label="Save current as preset">{"Save"}</button>
-                <button class="btn" onclick={on_delete} aria-label="Delete selected preset" disabled={(*selected).is_none()}> {"Delete"} </button>
+        <div class="rail-card rail-card--stack" aria-label="Presets" data-testid="presets-panel">
+            <div class="rail-header">
+                <div class="rail-title">{"Presets"}</div>
+                <div class="rail-actions">
+                    <label class="rail-chip" aria-label="Strict (fail on conflict)">
+                        <input type="checkbox" checked={*strict} oninput={{
+                            let strict = strict.clone();
+                            Callback::from(move |e: InputEvent| {
+                                let target = e.target_dyn_into::<web_sys::HtmlInputElement>();
+                                if let Some(inp) = target { strict.set(inp.checked()); }
+                            })
+                        }} />
+                        <span>{"Strict"}</span>
+                    </label>
+                    <button class="rail-btn" onclick={refresh.clone()} aria-busy={(*loading).to_string()} disabled={*loading}>
+                        { if *loading {"Refreshing…"} else {"Refresh"} }
+                    </button>
+                    <button class="rail-btn rail-btn--primary" onclick={on_save} aria-label="Save current as preset">{"Save"}</button>
+                    <button class="rail-btn" onclick={on_delete} aria-label="Delete selected preset" disabled={(*selected).is_none()}> {"Delete"} </button>
+                </div>
             </div>
-            <div role="listbox" aria-label="Preset list" class="list-vert">
+            <div class="rail-meta">{format!("{} preset{}", entries.len(), if entries.len() == 1 { "" } else { "s" })}</div>
+            <div role="listbox" aria-label="Preset list" class="rail-list">
                 { for entries.iter().map(|e| {
                     let is_sel = (*selected).as_ref().map(|h| h==&e.hash).unwrap_or(false);
                     let cb = {
@@ -229,9 +233,9 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                         Callback::from(move |_| on_select_entry.emit(hash.clone()))
                     };
                     html!{
-                        <button class={classes!("list-item", if is_sel {"selected"} else {""})} role="option" aria-selected={is_sel.to_string()} onclick={cb} title={format!("{} — #{}", e.name, &e.hash[..8])}>
-                            {format!("{}", e.name)}
-                            <span class="monospace dim push-right">{format!("#{}", &e.hash[..8])}</span>
+                        <button class={classes!("rail-list-item", if is_sel {"selected"} else {""})} role="option" aria-selected={is_sel.to_string()} onclick={cb} title={format!("{} — #{}", e.name, &e.hash[..8])}>
+                            <span class="rail-item-name">{format!("{}", e.name)}</span>
+                            <span class="rail-pill">{format!("#{}", &e.hash[..8])}</span>
                         </button>
                     }
                 }) }

@@ -1,14 +1,34 @@
 //! Theta window presets and Shadow Domain helpers.
-//! SD (Shadow Domain) magnitude is defined as SD = 2 * pi^3.
+//! SD (Shadow Domain) magnitude is defined as SD = 8 * pi.
 
-/// Compute Shadow Domain magnitude SD = 2 * pi^3 as f64.
+/// Compute Shadow Domain magnitude SD = 8 * pi as f64.
 pub fn sd_f64() -> f64 {
-    2.0_f64 * std::f64::consts::PI.powi(3)
+    8.0_f64 * std::f64::consts::PI
 }
 
 /// SD as f32 convenience.
 pub fn sd_f32() -> f32 {
     sd_f64() as f32
+}
+
+/// Match a theta range to a preset within an absolute tolerance `eps`.
+/// Returns `ThetaWindow::Custom` when no preset matches.
+pub fn match_theta_window(minv: f64, maxv: f64, eps: f64) -> ThetaWindow {
+    let sd = sd_f64();
+    let candidates: &[(ThetaWindow, (f64, f64))] = &[
+        (ThetaWindow::HalfSdLeft, (-sd * 0.5, 0.0)),
+        (ThetaWindow::HalfSdFull, (-sd * 0.5, sd * 0.5)),
+        (ThetaWindow::HalfSdRight, (0.0, sd * 0.5)),
+        (ThetaWindow::FullSdLeft, (-sd, 0.0)),
+        (ThetaWindow::FullSdFull, (-sd, sd)),
+        (ThetaWindow::FullSdRight, (0.0, sd)),
+    ];
+    for (mode, (a, b)) in candidates {
+        if (minv - *a).abs() <= eps && (maxv - *b).abs() <= eps {
+            return *mode;
+        }
+    }
+    ThetaWindow::Custom
 }
 
 /// Theta window presets. Codes mirror SettingsPanel values.
@@ -127,5 +147,32 @@ mod tests {
         let ((a2, b2), _s, c2) = normalize_custom_bounds(-10.0 * sd, 10.0 * sd);
         assert!(c2);
         assert!((a2 + sd).abs() < 1e-3 && (b2 - sd).abs() < 1e-3);
+    }
+
+    #[test]
+    fn match_theta_window_canonical() {
+        let sd = sd_f64();
+        let eps = 1e-3;
+        assert_eq!(match_theta_window(-sd, sd, eps), ThetaWindow::FullSdFull);
+        assert_eq!(match_theta_window(-sd, 0.0, eps), ThetaWindow::FullSdLeft);
+        assert_eq!(match_theta_window(0.0, sd, eps), ThetaWindow::FullSdRight);
+        assert_eq!(match_theta_window(-sd * 0.5, sd * 0.5, eps), ThetaWindow::HalfSdFull);
+        assert_eq!(match_theta_window(-sd * 0.5, 0.0, eps), ThetaWindow::HalfSdLeft);
+        assert_eq!(match_theta_window(0.0, sd * 0.5, eps), ThetaWindow::HalfSdRight);
+    }
+
+    #[test]
+    fn match_theta_window_tolerance() {
+        let sd = sd_f64();
+        let eps = 1e-3;
+        assert_eq!(match_theta_window(-sd + 5e-4, sd - 4e-4, eps), ThetaWindow::FullSdFull);
+        assert_eq!(match_theta_window(-sd * 0.5 - 8e-4, 0.0 + 9e-4, eps), ThetaWindow::HalfSdLeft);
+    }
+
+    #[test]
+    fn match_theta_window_custom_when_no_match() {
+        let eps = 1e-3;
+        assert_eq!(match_theta_window(-1.0, 1.0, eps), ThetaWindow::Custom);
+        assert_eq!(match_theta_window(10.0, -10.0, eps), ThetaWindow::Custom);
     }
 }

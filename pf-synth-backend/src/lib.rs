@@ -100,7 +100,7 @@ struct RenderBody {
     #[serde(default)]
     size_px: Option<u32>,
     /// Optional theta domain in radians; if provided, renderer uses [theta_min, theta_max],
-    /// otherwise defaults to [-SD, SD]. SD is 2*pi^3 in south_north.
+    /// otherwise defaults to [-SD, SD]. SD is 8*pi in south_north.
     #[serde(default)]
     theta_min: Option<f64>,
     #[serde(default)]
@@ -395,7 +395,7 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
                 // Budget guard: if large polyline took too long end-to-end so far, switch to fast points renderer
                 // The outer HTTP timeout is cfg.render_timeout_ms (~20s); we bail much sooner.
                 {
-                    let budget_ms = 800u128;
+                    let _budget_ms = 800u128;
                     // We don't have the exact timing for upstream work here beyond the render call; rely on logged time.
                     // As a coarse guard, if the raster frame has too many zero-alphas (suggesting huge off-canvas extents), fall back.
                     let mut nonzero_alpha = 0usize;
@@ -798,16 +798,4 @@ async fn force_error() -> Result<axum::response::Response, ApiError> {
 
 async fn force_timeout() -> Result<axum::response::Response, ApiError> {
     Err(ApiError::Timeout)
-}
-
-// ───────────────────────────────────────────────────────────────────────────────
-// Example wrapper endpoint: pf_echo_layers_2b → PNG
-// Mirrors south_north/examples/pf_echo_layers_2b.rs behaviour under HTTP.
-// Request body matches our canonical params with optional size.
-
-#[derive(serde::Deserialize)]
-struct ExampleEchoLayers2BBody {
-    params: SnPfSynthArgs,
-    #[serde(default)]
-    size_px: Option<u32>,
 }

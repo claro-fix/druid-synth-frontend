@@ -1,14 +1,33 @@
 use yew::prelude::*;
 use crate::components::render_status_util::format_status_line;
 
+/// Error surfaces only when idle with no rendered URL so the inline message is actionable.
+fn should_show_error(loading: bool, last_object_url: &Option<String>, error_message: &Option<String>) -> bool {
+    error_message.is_some() && !loading && last_object_url.is_none()
+}
+
+/// Prefix string used to keep status text concise while reflecting loading state.
+fn status_prefix(loading: bool, has_url: bool) -> &'static str {
+    if loading {
+        "Rendering — "
+    } else if has_url {
+        "Ready — "
+    } else {
+        ""
+    }
+}
+
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderExportClusterProps {
     pub loading: bool,
     pub last_object_url: Option<String>,
-    pub size_px: u32,
+    pub error_message: Option<String>,
+    pub width_px: u32,
+    pub height_px: u32,
     pub can_manual_render: bool,
     pub on_render_now: Callback<web_sys::MouseEvent>,
-    pub on_download: Callback<web_sys::MouseEvent>,
+    pub on_download_png: Callback<web_sys::MouseEvent>,
+    pub on_download_json: Callback<web_sys::MouseEvent>,
 }
 
 #[function_component(RenderExportCluster)]
@@ -18,14 +37,9 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     let request_toast_id = use_state(|| None::<u64>);
     let policy = crate::persistence::get_render_trigger_policy();
     let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
-    let status_core = format_status_line(props.size_px, &policy, debounce_ms);
-    let prefix = if props.loading {
-        "Rendering — "
-    } else if props.last_object_url.is_some() {
-        "Ready — "
-    } else {
-        ""
-    };
+    let render_px = props.width_px.min(props.height_px);
+    let status_core = format_status_line(props.width_px, props.height_px, render_px, &policy, debounce_ms);
+    let prefix = status_prefix(props.loading, props.last_object_url.is_some());
     let status_line = format!("{}{}", prefix, status_core);
     // Wire success toast when loading transitions to ready with a URL
     {
@@ -64,7 +78,9 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
         let on_render_now = props.on_render_now.clone();
         Callback::from(move |e: web_sys::MouseEvent| {
             if let Some(api) = toast_api.as_ref() {
-                if let Some(id) = *request_toast_id { api.dismiss.emit(id); }
+                if let Some(id) = *request_toast_id {
+                    api.dismiss.emit(id);
+                }
                 let id = (api.add_with_id)(crate::components::toast::ToastRequest {
                     message: "Render requested".into(),
                     action_label: None,
@@ -72,18 +88,30 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                     kind: Some(crate::components::toast::ToastKind::Info),
                     duration_ms: None,
                 });
-                if id != 0 { request_toast_id.set(Some(id)); }
+                if id != 0 {
+                    request_toast_id.set(Some(id));
+                }
             }
             on_render_now.emit(e);
         })
     };
 
     html! {
-        <div class="render-export-cluster" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
+        <div class="render-export-cluster stack-8" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
             <div class="row gap-2 items-center">
-                <button class="btn" data-testid="render-now" aria-label="Render Now" onclick={on_render_click} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button>
-                <button class="btn" data-testid="download-btn" aria-label="Download" onclick={props.on_download.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download"} </button>
+                { if props.can_manual_render {
+                    html! { <button class="btn" data-testid="render-now" aria-label="Render Now" onclick={on_render_click.clone()} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button> }
+                } else { html! {} } }
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
+            </div>
+            { if let Some(msg) = props.error_message.as_ref().filter(|_| should_show_error(props.loading, &props.last_object_url, &props.error_message)) {
+                html! {
+                    <div class="hint text-error" data-testid="render-error" role="alert" aria-live="polite">{ msg.clone() }</div>
+                }
+            } else { html! {} } }
+            <div class="row gap-2 items-center">
+                <button class="btn btn-primary" data-testid="download-png" aria-label="Download PNG" onclick={props.on_download_png.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download PNG"} </button>
+                <button class="btn" data-testid="download-json" aria-label="Download JSON" onclick={props.on_download_json.clone()} disabled={props.loading}> {"Download JSON"} </button>
             </div>
         </div>
     }
@@ -95,6 +123,22 @@ mod tests {
     #[test]
     fn status_line_formats() {
         use crate::persistence::RenderTriggerPolicy as P;
-        assert_eq!(format_status_line(1400, &P::AutoDebounced, 300), "1400 px • Debounced • 300 ms");
+        assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+    }
+
+    #[test]
+    fn error_shown_only_when_present_and_not_loading_and_no_url() {
+        let err = Some("boom".to_string());
+        assert!(should_show_error(false, &None, &err));
+        assert!(!should_show_error(true, &None, &err));
+        assert!(!should_show_error(false, &Some("url".into()), &err));
+        assert!(!should_show_error(false, &None, &None));
+    }
+
+    #[test]
+    fn status_prefix_reflects_loading_and_completion() {
+        assert_eq!(status_prefix(true, false), "Rendering — ");
+        assert_eq!(status_prefix(false, true), "Ready — ");
+        assert_eq!(status_prefix(false, false), "");
     }
 }

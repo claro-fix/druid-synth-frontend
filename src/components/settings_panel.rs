@@ -1,5 +1,6 @@
 use yew::prelude::*;
 
+use crate::components::canvas_store::use_canvas_store;
 use crate::components::toast::{ToastApi, ToastRequest};
 use crate::components::settings::helpers::DEFAULT_ZOOM_SNAPS;
 
@@ -145,18 +146,14 @@ pub fn settings_panel() -> Html {
 
     // Canvas & Navigation reset
     let on_reset_canvas = {
-        let app_ctx = app_ctx.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |_| {
+        Callback::from(move |_: web_sys::MouseEvent| {
             let prev_snaps = crate::persistence::get_f32_array(crate::persistence::keys::ZOOM_SNAPS, DEFAULT_ZOOM_SNAPS);
             crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, DEFAULT_ZOOM_SNAPS);
             if let Some(api) = toast_api.clone() {
-                let undo = {
-                    let app_ctx = app_ctx.clone();
-                    Callback::from(move |_: ()| {
-                        crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, &prev_snaps);
-                    })
-                };
+                let undo = Callback::from(move |_: ()| {
+                    crate::persistence::set_f32_array(crate::persistence::keys::ZOOM_SNAPS, &prev_snaps);
+                });
                 api.add.emit(ToastRequest {
                     message: "Canvas & Navigation reset".into(),
                     action_label: Some("Undo"),
@@ -172,7 +169,7 @@ pub fn settings_panel() -> Html {
     let on_reset_history = {
         let app_ctx = app_ctx.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |_| {
+        Callback::from(move |_: web_sys::MouseEvent| {
             let (prev_k, prev_max) = if let Some(ctx) = app_ctx.as_ref() {
                 (ctx.settings.history_k as u32, ctx.settings.max_history as u32)
             } else {
@@ -310,34 +307,59 @@ pub fn settings_panel() -> Html {
 
     // Orchestrator (manual render trigger) acquired before html! macro to avoid parser confusion
     let orchestrator = crate::render_orchestrator::use_render_orchestrator();
+    let activations_handle = orchestrator.as_ref().and_then(|s| s.activations_handle());
+    let muted_handle = orchestrator.as_ref().and_then(|s| s.muted_handle());
+    let canvas_store = use_canvas_store();
     let toast_api_manual = toast_api.clone();
     let on_manual_render = {
         let orchestrator_local = orchestrator.clone();
+        let canvas_store = canvas_store.clone();
+        let activations_handle = activations_handle.clone();
+        let muted_handle = muted_handle.clone();
         Callback::from(move |_: web_sys::MouseEvent| {
-            if let Some(svc) = orchestrator_local.as_ref() {
-                svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
-                if let Some(api) = toast_api_manual.clone() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "Render requested".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info),
-                        duration_ms: Some(1800),
-                    });
-                }
+            let Some(store) = canvas_store.as_ref() else {
+                return;
+            };
+            let Some(svc) = orchestrator_local.as_ref() else {
+                return;
+            };
+            let acts = activations_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
+            let muted = muted_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
+            let min_dim = store.doc.canvas_size.0.min(store.doc.canvas_size.1);
+            let size = crate::core::RenderSize::Custom(min_dim);
+            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
+            let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &acts, &muted);
+            let payload = crate::render_orchestrator::assemble_payload(doc_for_render, size, include_label);
+            svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest, payload);
+            if let Some(api) = toast_api_manual.clone() {
+                api.add.emit(crate::components::toast::ToastRequest {
+                    message: "Render requested".into(),
+                    action_label: None,
+                    on_action: None,
+                    kind: Some(crate::components::toast::ToastKind::Info),
+                    duration_ms: Some(1800),
+                });
             }
         })
     };
 
     // layout
     return html! {
-        <div class="panel" aria-label="Settings">
-            <h3 class="row-between mt-0">{"Settings"}<span class="label-sm dim">{"App Config"}</span></h3>
+        <div class="rail-card rail-card--stack" aria-label="Settings" data-testid="settings-panel">
+            <div class="rail-header">
+                <div class="rail-title">{"Settings"}</div>
+                <div class="rail-actions">
+                    <button class="rail-btn" onclick={on_reset_general.clone()} aria-label="Reset General">{"Reset general"}</button>
+                    <button class="rail-btn" onclick={on_reset_rendering} aria-label="Reset Rendering">{"Reset rendering"}</button>
+                    <button class="rail-btn" onclick={on_reset_canvas} aria-label="Reset Canvas & Navigation">{"Reset canvas"}</button>
+                    <button class="rail-btn" onclick={on_reset_export} aria-label="Reset Export">{"Reset export"}</button>
+                    <button class="rail-btn" onclick={on_reset_audio} aria-label="Reset Audio">{"Reset audio"}</button>
+                </div>
+            </div>
 
-            <section aria-labelledby="settings-general">
+            <section aria-labelledby="settings-general" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-general" class="my-2">{"General"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_general.clone()} aria-label="Reset General">{"Reset section"}</button>
                 </div>
                 <crate::components::settings::ThemeSection />
                 <div class="field">
@@ -346,60 +368,47 @@ pub fn settings_panel() -> Html {
                 </div>
             </section>
 
-            <section aria-labelledby="settings-rendering">
+            <section aria-labelledby="settings-rendering" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-rendering" class="my-2">{"Rendering"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_rendering} aria-label="Reset Rendering">{"Reset section"}</button>
+                    <button class="rail-btn rail-btn--primary" data-testid="render-now-btn" onclick={on_manual_render.clone()} aria-label="Render Now">{"Render now"}</button>
                 </div>
                 <crate::components::settings::RenderPolicySection />
-                <div class="mt-3 render-now-wrap">
-                    <span id="render-now-hint" class="sr-only">{"Immediately triggers a render regardless of debounce or automatic policy."}</span>
-                    <button
-                        class="btn btn-render-now"
-                        data-testid="render-now-btn"
-                        onclick={on_manual_render.clone()}
-                        aria-label="Render Now"
-                        aria-describedby="render-now-hint"
-                    >{"Render Now"}</button>
-                </div>
             </section>
 
-            <section aria-labelledby="settings-canvas">
+            <section aria-labelledby="settings-canvas" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-canvas" class="my-2">{"Canvas & Navigation"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_canvas} aria-label="Reset Canvas & Navigation">{"Reset section"}</button>
                 </div>
                 <crate::components::settings::ZoomSnapsSection />
             </section>
 
-            <section aria-labelledby="settings-history">
+            <section aria-labelledby="settings-history" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-history" class="my-2">{"History"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_history} aria-label="Reset History">{"Reset section"}</button>
+                    <button class="rail-btn" onclick={on_reset_history.clone()} aria-label="Reset History">{"Reset"}</button>
                 </div>
                 <crate::components::settings::HistoryControlsSection />
             </section>
 
-            <section aria-labelledby="settings-theta">
+            <section aria-labelledby="settings-theta" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-theta" class="my-2">{"Theta Defaults"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_theta} aria-label="Reset Theta Defaults">{"Reset defaults"}</button>
+                    <button class="rail-btn" onclick={on_reset_theta} aria-label="Reset Theta Defaults">{"Reset"}</button>
                 </div>
                 <p class="dim text-sm" data-testid="theta-migrated-hint">{"Theta window editing has moved to the PF Synth Controls panel. Use Reset to restore persisted defaults."}</p>
             </section>
 
-            <section aria-labelledby="settings-export">
+            <section aria-labelledby="settings-export" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-export" class="my-2">{"Export"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_export} aria-label="Reset Export">{"Reset section"}</button>
                 </div>
                 <crate::components::settings::ExportSection />
             </section>
 
-            <section aria-labelledby="settings-audio">
+            <section aria-labelledby="settings-audio" class="rail-section">
                 <div class="row-between">
                     <h4 id="settings-audio" class="my-2">{"Audio"}</h4>
-                    <button class="btn btn--ghost" onclick={on_reset_audio} aria-label="Reset Audio">{"Reset section"}</button>
                 </div>
                 <crate::components::settings::AudioCuesSection />
             </section>

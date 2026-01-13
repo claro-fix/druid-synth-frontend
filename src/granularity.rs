@@ -3,7 +3,7 @@
 
 use serde::{Serialize, Deserialize};
 
-pub const GRANULARITY_PRESETS: &[usize] = &[2,3,5,6,7,11,15,35,77,10000];
+pub const GRANULARITY_PRESETS: &[usize] = &[2, 3, 5, 6, 7, 11, 15, 35, 77, 10000];
 pub const GRANULARITY_MAX_CUSTOM: usize = 10000; // soft clamp for performance (supports four decimal places)
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,10 +13,16 @@ pub enum GranularityUnits {
 }
 impl GranularityUnits {
     pub fn to_value(&self) -> usize {
-        match self { Self::Preset(n) | Self::Custom(n) => *n }
+        match self {
+            Self::Preset(n) | Self::Custom(n) => *n,
+        }
     }
     pub fn from_raw(n: usize, custom: bool) -> Self {
-        if custom { GranularityUnits::Custom(n) } else { GranularityUnits::Preset(n) }
+        if custom {
+            GranularityUnits::Custom(n)
+        } else {
+            GranularityUnits::Preset(n)
+        }
     }
     pub fn clamp(self) -> Self {
         match self {
@@ -32,15 +38,23 @@ pub fn compute_breakpoints(n: usize) -> Vec<f32> {
     let inv = 1.0f32 / (n as f32);
     // Preallocate N+1
     let mut v = Vec::with_capacity(n + 1);
-    for i in 0..=n { v.push((i as f32) * inv); }
+    for i in 0..=n {
+        v.push((i as f32) * inv);
+    }
     v
 }
 
 /// Snap value to nearest breakpoint; ties (exact midpoint) round up.
 pub fn snap(value: f32, breakpoints: &[f32]) -> f32 {
-    if breakpoints.is_empty() { return value; }
-    if value <= breakpoints[0] { return breakpoints[0]; }
-    if value >= *breakpoints.last().unwrap() { return *breakpoints.last().unwrap(); }
+    if breakpoints.is_empty() {
+        return value;
+    }
+    if value <= breakpoints[0] {
+        return breakpoints[0];
+    }
+    if value >= *breakpoints.last().unwrap() {
+        return *breakpoints.last().unwrap();
+    }
     // Use binary search for large sets to locate upper bound.
     if breakpoints.len() > 256 {
         // Find first breakpoint >= value
@@ -62,7 +76,8 @@ pub fn snap(value: f32, breakpoints: &[f32]) -> f32 {
     }
     // Small: linear scan
     for w in breakpoints.windows(2) {
-        let a = w[0]; let b = w[1];
+        let a = w[0];
+        let b = w[1];
         if value >= a && value <= b {
             let mid = (a + b) * 0.5;
             return if value < mid { a } else { b }; // ties (>= mid) go up

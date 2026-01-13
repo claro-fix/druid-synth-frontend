@@ -9,6 +9,7 @@ impl Clock for RealClock {
         js_sys::Date::now() as u64
     }
     fn timeout(&self, ms: u32, f: impl FnOnce() + 'static) {
-        let _ = gloo::timers::callback::Timeout::new(ms, f);
+        // gloo timeouts cancel on drop; forget the handle so the callback actually fires.
+        gloo::timers::callback::Timeout::new(ms, f).forget();
     }
 }

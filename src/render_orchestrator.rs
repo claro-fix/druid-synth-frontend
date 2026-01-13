@@ -5,7 +5,9 @@ mod clock;
 mod core;
 mod globals;
 mod metrics;
+mod mode;
 mod orchestrator;
+mod payload;
 mod service;
 
 // Public surface (unchanged paths for existing callers)
@@ -15,3 +17,8 @@ pub use clock::{Clock, RealClock};
 pub use globals::{install_core_for_metrics, set_global_debounce_ms, global_metrics_snapshot, set_global_last_object_url, global_last_object_url};
 pub use service::{Snapshot, OrchestratorService, OrchestratorContext, use_render_orchestrator, use_orchestrator_snapshot, OrchestratorServiceRc};
 pub use orchestrator::RenderOrchestrator;
+pub use payload::{
+    RenderPayload, apply_activations_and_visibility, assemble_payload, build_canvas_document, filter_visible_entries, hash_geometry, hash_render_payload,
+    hash_style, params_from_document,
+};
+pub use mode::RenderMode;

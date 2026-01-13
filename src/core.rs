@@ -10,6 +10,7 @@ pub enum RenderSize {
     Px2100,
     Px2800,
     Px5600,
+    Custom(u32),
 }
 
 impl RenderSize {
@@ -21,6 +22,7 @@ impl RenderSize {
             RenderSize::Px2100 => 2100,
             RenderSize::Px2800 => 2800,
             RenderSize::Px5600 => 5600,
+            RenderSize::Custom(v) => *v,
         }
     }
     pub fn label(&self) -> &'static str {
@@ -31,6 +33,7 @@ impl RenderSize {
             RenderSize::Px2100 => "2100",
             RenderSize::Px2800 => "2800",
             RenderSize::Px5600 => "5600",
+            RenderSize::Custom(_) => "custom",
         }
     }
 }
@@ -95,10 +98,9 @@ pub fn test_parity_params() -> (Params, u32) {
 }
 
 pub const SD: f64 = 2.0 * std::f64::consts::PI * std::f64::consts::PI * std::f64::consts::PI;
-/// Canonical fixed radius bias (pixels). Backend examples and parity tests
-/// assume a static additive bias of 1.0 px to avoid degeneracy at the origin.
-/// This value is injected into render params; UI does not expose editing.
-pub const R_BIAS_PX: f64 = 1.0;
+/// Canonical fixed radius bias (pixels). Keep at zero to avoid silently altering
+/// geometry; UI does not expose editing.
+pub const R_BIAS_PX: f64 = 0.0;
 /// Enable deterministic radius diagnostic sampling when true. Compile-time constant.
 pub const DEBUG_R_STATS: bool = false;
 
@@ -598,7 +600,8 @@ mod tests {
 
     #[test]
     fn canonical_bias_constant_value() {
-        assert!((R_BIAS_PX - 1.0).abs() < 1e-12);
+        // Radius bias is pinned to zero to avoid hidden geometry shifts.
+        assert!((R_BIAS_PX - 0.0).abs() < 1e-12);
     }
 
     #[test]

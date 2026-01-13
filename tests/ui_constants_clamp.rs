@@ -9,14 +9,14 @@ fn clamp_width(viewport_px: f64, desired: f64) -> f64 {
 
 #[test]
 fn constants_expected_values() {
-    assert_eq!(MIN_LEFT_PX, 304.0, "MIN_LEFT_PX drifted");
+    assert_eq!(MIN_LEFT_PX, 360.0, "MIN_LEFT_PX drifted");
     assert!((MAX_LEFT_FRACTION - 0.5).abs() < f64::EPSILON, "MAX_LEFT_FRACTION drifted");
 }
 
 #[test]
 fn clamp_respects_min_and_fraction() {
     assert_eq!(clamp_width(800.0, 100.0), MIN_LEFT_PX, "below min clamps to MIN_LEFT_PX");
-    assert_eq!(clamp_width(800.0, 350.0), 350.0, "within range accepted");
+    assert_eq!(clamp_width(800.0, 350.0), MIN_LEFT_PX, "below min snaps up to MIN_LEFT_PX");
     assert_eq!(clamp_width(800.0, 1000.0), 400.0, "above fraction clamps to half viewport");
 }
 

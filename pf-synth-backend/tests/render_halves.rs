@@ -6,9 +6,8 @@ use tower::ServiceExt;
 // `examples/render_halves.rs`. This test preserves the behavioural invariants only.
 
 fn sd() -> f64 {
-    // SD = 2 * pi^3
-    let pi = std::f64::consts::PI;
-    2.0 * pi * pi * pi
+    // SD = 8 * pi
+    std::f64::consts::PI * 8.0
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -1,35 +1,34 @@
-//! Parameters panel for PF Synth.
+//! PF Synth parameters panel.
 //!
-//! Responsibilities:
-//! - Hosts Evol/Yarn controls (delegated to `EvolYarnPanel`).
-//! - Hosts Render Scale control (delegated to `RenderScaleSection`).
-//! - Exposes an Angular Intensity (formerly Intensity C) numeric input (1..12) that is not part of the preset.
+//! Responsibilities
+//! - Delegates render size selection to `RenderScaleSection`.
+//! - Delegates Evol/Yarn sliders to `EvolYarnPanel`.
+//! - Exposes Angular Intensity (C) input with validation and debounced render scheduling.
 //!
-//! Contract:
-//! - Inputs: preset state handle, scale_px state handle, C value state handle.
-//! - Outputs: debounced render trigger on changes.
-//! - Validation: C input validated via `params_validation::validate_c` before state update.
+//! Contract
+//! - Inputs: preset state, render trigger, render scale state (px), canvas size state (width/height), checkerboard flag, and Angular Intensity state (1..12).
+//! - Behaviour: validates C via `params_validation::validate_c`; schedules `RenderTrigger::SettingsChanged` after 250 ms of idle time.
+
 use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct PfSynthParamsPanelProps {
-    /// Active preset state handle (Evol/Yarn are read by child panels).
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    /// Render trigger callback; invoked in a debounced fashion on C changes.
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
-    /// Render scale in pixels (delegated subpanel controls it; mirrored here for consistency).
     pub scale_px: UseStateHandle<u32>,
-    /// Angular Intensity state (1..12). Not part of the preset; lifted to parent shell.
+    pub width_px: UseStateHandle<u32>,
+    pub height_px: UseStateHandle<u32>,
+    pub checkerboard: UseStateHandle<bool>,
     pub c_value: UseStateHandle<u32>,
+    pub show_canvas_and_render_size: bool,
 }
 
 #[function_component(PfSynthParamsPanel)]
 pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
-    let scale_px = props.scale_px.clone();
     let c_state = props.c_value.clone();
     let toast_api = use_context::<crate::components::toast::ToastApi>();
 
-    // Debounced render trigger used by C input updates
+    // Debounce for Angular Intensity updates to avoid rapid render churn.
     let debounce = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
     let schedule_render = {
         let debounce = debounce.clone();
@@ -39,26 +38,25 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                 t.cancel();
             }
             let rt2 = rt.clone();
-            let handle = gloo::timers::callback::Timeout::new(250, move || {
+            *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
                 rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
-            });
-            *debounce.borrow_mut() = Some(handle);
+            }));
         })
     };
 
-    // Angular Intensity input handler with validation and debounced render
     let on_c_input = {
         let c_state = c_state.clone();
         let toast_api = toast_api.clone();
         let schedule_render = schedule_render.clone();
         Callback::from(move |e: InputEvent| {
-            if let Some(t) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                let raw = t.value();
-                if let Ok(cv) = raw.parse::<u32>() {
-                    match crate::params_validation::validate_c(cv) {
-                        Ok(v) => {
-                            c_state.set(v);
-                            schedule_render.emit(());
+            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                if let Ok(raw) = inp.value().parse::<u32>() {
+                    match crate::params_validation::validate_c(raw) {
+                        Ok(valid) => {
+                            if *c_state != valid {
+                                c_state.set(valid);
+                                schedule_render.emit(());
+                            }
                         }
                         Err(msg) => {
                             if let Some(api) = toast_api.as_ref() {
@@ -67,7 +65,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                                     action_label: None,
                                     on_action: None,
                                     kind: Some(crate::components::toast::ToastKind::Error),
-                                    duration_ms: Some(2500),
+                                    duration_ms: Some(2200),
                                 });
                             }
                         }
@@ -77,46 +75,95 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
         })
     };
 
+    let on_increment = {
+        let c_state = c_state.clone();
+        let schedule_render = schedule_render.clone();
+        Callback::from(move |_| {
+            let cur = *c_state;
+            if cur < 12 {
+                c_state.set(cur + 1);
+                schedule_render.emit(());
+            }
+        })
+    };
+
+    let on_decrement = {
+        let c_state = c_state.clone();
+        let schedule_render = schedule_render.clone();
+        Callback::from(move |_| {
+            let cur = *c_state;
+            if cur > 1 {
+                c_state.set(cur - 1);
+                schedule_render.emit(());
+            }
+        })
+    };
+
     html! {
-    <div class="panel column gap-3" role="region" aria-label="Parameters">
-            <div class="row gap-8 items-center" aria-label="Render scale" role="group">
-                <crate::components::render_scale_section::RenderScaleSection scale_px={scale_px.clone()} render_trigger={props.render_trigger.clone()} />
-            </div>
+        <div class="stack-12" data-testid="pf-synth-params-panel" aria-label="PF Synth parameters" role="group">
+            { if props.show_canvas_and_render_size {
+                html! {
+                    <>
+                        <crate::components::canvas_settings_section::CanvasSettingsSection
+                            width_px={props.width_px.clone()}
+                            height_px={props.height_px.clone()}
+                            checkerboard={props.checkerboard.clone()}
+                            render_trigger={props.render_trigger.clone()}
+                        />
+
+                        <crate::components::render_scale_section::RenderScaleSection
+                            scale_px={props.scale_px.clone()}
+                            render_trigger={props.render_trigger.clone()}
+                        />
+                    </>
+                }
+            } else { html!{} } }
+
             <section aria-label="Evolution & Yarn" class="column">
                 <h5 class="my-0">{"Evolution & Yarn"}</h5>
-                <crate::components::evolyarn_panel::EvolYarnPanel preset={props.preset.clone()} render_trigger={props.render_trigger.clone()} />
+                <crate::components::evolyarn_panel::EvolYarnPanel
+                    preset={props.preset.clone()}
+                    render_trigger={props.render_trigger.clone()}
+                />
             </section>
+
             <section aria-label="Angular Intensity" class="column">
                 <h5 class="my-0">{"Angular Intensity"}</h5>
                 <div class="activation-card activation-card--grid" role="group" aria-label="Angular Intensity value editor">
                     <div class="activation-grid-rows">
                         <div class="row-coeff" data-testid="angular-intensity-coeff">
-                            <input aria-label="Angular Intensity value"
-                                   id="param-c"
-                                   data-testid="param-c"
-                                   type="text"
-                                   inputmode="numeric"
-                                   pattern="[0-9]*"
-                                   value={format!("{}", *c_state)}
-                                   oninput={on_c_input.clone()}
-                                   class="coeff-input coeff-input--editable coeff-input--heading" />
+                            <input
+                                aria-label="Angular Intensity value"
+                                id="param-c"
+                                data-testid="param-c"
+                                type="number"
+                                min="1"
+                                max="12"
+                                step="1"
+                                value={format!("{}", *c_state)}
+                                oninput={on_c_input.clone()}
+                                class="coeff-input coeff-input--editable coeff-input--heading"
+                            />
                         </div>
                         <div class="row-incdec" data-testid="angular-intensity-incdec">
-                            <button class="btn btn-lg btn-activ" aria-label="Increase Angular Intensity" onclick={{
-                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
-                                    let cur = *c_state; if cur < 12 { c_state.set(cur + 1); schedule_render.emit(()); }
+                            <button class="btn btn-lg btn-activ" aria-label="Increase Angular Intensity" onclick={on_increment.clone()} data-testid="angular-intensity-inc">
+                                <span aria-hidden="true">{"➕"}</span>
+                            </button>
+                            <button class="btn btn-lg btn-activ" aria-label="Decrease Angular Intensity" onclick={on_decrement.clone()} data-testid="angular-intensity-dec">
+                                <span aria-hidden="true">{"➖"}</span>
+                            </button>
+                            <button class="btn btn-lg btn-activ coeff-zero-btn" aria-label="Reset Angular Intensity to 1" onclick={{
+                                let c_state = c_state.clone();
+                                let schedule_render = schedule_render.clone();
+                                Callback::from(move |_| {
+                                    if *c_state != 1 {
+                                        c_state.set(1);
+                                        schedule_render.emit(());
+                                    }
                                 })
-                            }} data-testid="angular-intensity-inc"><span aria-hidden="true">{"➕"}</span></button>
-                            <button class="btn btn-lg btn-activ" aria-label="Decrease Angular Intensity" onclick={{
-                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
-                                    let cur = *c_state; if cur > 1 { c_state.set(cur - 1); schedule_render.emit(()); }
-                                })
-                            }} data-testid="angular-intensity-dec"><span aria-hidden="true">{"➖"}</span></button>
-                            <button class="btn btn-lg btn-activ coeff-zero-btn" aria-label="Set Angular Intensity to 1" onclick={{
-                                let c_state = c_state.clone(); let schedule_render = schedule_render.clone(); Callback::from(move |_| {
-                                    if *c_state != 1 { c_state.set(1); schedule_render.emit(()); }
-                                })
-                            }} data-testid="angular-intensity-one"><span aria-hidden="true">{"1"}</span></button>
+                            }} data-testid="angular-intensity-one">
+                                <span aria-hidden="true">{"1"}</span>
+                            </button>
                         </div>
                     </div>
                 </div>

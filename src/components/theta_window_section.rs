@@ -205,7 +205,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
             <div id={error_id} class={classes!("tw-error", if error_state.is_some() {"visible"} else {""})} role="alert" aria-live="polite">
                 { if let Some(err) = &*error_state { err.clone() } else { String::new() } }
             </div>
-            <div class="tw-hint" aria-live="polite">{"Shadow Domain span SD = 2·π³. Custom bounds normalized on blur."}</div>
+            <div class="tw-hint" aria-live="polite">{"Shadow Domain span SD = 8·π. Custom bounds normalized on blur."}</div>
         </section>
     }
 }

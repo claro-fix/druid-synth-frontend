@@ -1,19 +1,82 @@
-/* Accent render button */
-.btn-render-now{background:linear-gradient(135deg,var(--pfse-accent-primary) 0%,var(--pfse-accent-secondary) 70%); color:var(--pfse-text-on-accent); font-weight:600; letter-spacing:.5px; box-shadow:0 2px 6px rgba(0,0,0,0.35);}
-.btn-render-now:hover{filter:brightness(1.08);}
-.btn-render-now:active{filter:brightness(0.92); transform:translateY(1px);}
-.render-now-wrap{display:flex; justify-content:flex-start;}
 /* Component: Buttons */
 .btn {
   background: var(--pfse-accent-primary);
   color: var(--pfse-bg);
-  border: none;
+  border: 1px solid var(--pfse-accent-primary);
   border-radius: var(--pfse-radius-sm);
   padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
   cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 80ms ease;
 }
+
 .btn:focus { outline: var(--pfse-focus-ring); }
-.btn--ghost { background: transparent; color: var(--pfse-text-high); border: 1px solid var(--pfse-border-primary); }
+
+.btn:hover { background: color-mix(in srgb, var(--pfse-accent-primary) 86%, var(--pfse-surface-primary) 14%); }
+
+.btn:active { transform: scale(.98); }
+
+/* Compact, icon-only swatch button for color picks */
+.btn-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--pfse-border-primary);
+  border-radius: var(--pfse-radius-sm);
+  background: var(--pfse-surface-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+
+.btn-swatch:hover { background: var(--pfse-surface-primary); border-color: var(--pfse-border-secondary); }
+
+.btn-swatch:active { transform: scale(.98); }
+
+.btn-swatch[aria-pressed="true"] {
+  border-color: var(--pfse-accent-primary);
+  background: color-mix(in srgb, var(--pfse-accent-primary) 12%, var(--pfse-surface-primary) 88%);
+}
+
+/* Ghost buttons (neutral off-state). Support both single- and double-dash variants to match markup. */
+.btn-ghost,
+.btn--ghost {
+  background: var(--pfse-surface-primary);
+  color: var(--pfse-text-high);
+  border: 1px solid var(--pfse-border-primary);
+}
+
+.btn-ghost:hover,
+.btn--ghost:hover { background: var(--pfse-surface-secondary); }
+
+/* Explicit primary alias when markup supplies btn-primary */
+.btn-primary {
+  background: var(--pfse-accent-primary);
+  color: var(--pfse-bg);
+  border-color: var(--pfse-accent-primary);
+}
+
+/* Pressed/selected visual for toggle buttons using aria-pressed */
+.btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--pfse-accent-primary) 16%, var(--pfse-surface-primary) 84%);
+  color: var(--pfse-text-high);
+  border-color: var(--pfse-accent-primary);
+}
+
+.btn-ghost[aria-pressed="true"],
+.btn--ghost[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--pfse-accent-primary) 14%, var(--pfse-surface-primary) 86%);
+  color: var(--pfse-text-high);
+  border-color: var(--pfse-accent-primary);
+}
+
+.btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* Outline/danger variants (legacy aliases) */
+.btn-outline { border-color: var(--pfse-accent-primary); color: var(--pfse-accent-primary); background: transparent; }
+
+.btn-danger { border-color: var(--pfse-danger); color: var(--pfse-danger); background: transparent; }
 
 /* Cursor utilities (Task 62) */
 .cursor-pointer { cursor: pointer !important; }

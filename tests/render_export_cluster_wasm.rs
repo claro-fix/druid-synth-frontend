@@ -1,3 +1,5 @@
+#![cfg(target_arch = "wasm32")]
+
 use wasm_bindgen_test::*;
 use yew::prelude::*;
 use web_sys::{window, Document};
@@ -18,17 +20,20 @@ fn cluster_manual_policy_shows_render_button_and_status_line() {
     let props = PublicRenderExportClusterProps {
         loading: false,
         last_object_url: None,
-        size_px: 1400,
+        error_message: None,
+        width_px: 1400,
+        height_px: 1400,
         can_manual_render: true,
         on_render_now: Callback::from(|_| {}),
-        on_download: Callback::from(|_| {}),
+        on_download_png: Callback::from(|_| {}),
+        on_download_json: Callback::from(|_| {}),
     };
     yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
     let render_btn = container.query_selector("[data-testid=render-now]").unwrap();
     assert!(render_btn.is_some(), "Render button should be present under Manual policy");
     let status_line = container.query_selector("[data-testid=status-line]").unwrap().unwrap();
     let text = status_line.text_content().unwrap();
-    assert!(text.contains("1400 px"));
+    assert!(text.contains("1400×1400 px"));
     assert!(text.contains("Manual"));
 }
 
@@ -40,16 +45,44 @@ fn cluster_auto_policy_hides_render_button() {
     let props = PublicRenderExportClusterProps {
         loading: false,
         last_object_url: None,
-        size_px: 800,
+        error_message: None,
+        width_px: 1920,
+        height_px: 1080,
         can_manual_render: false,
         on_render_now: Callback::from(|_| {}),
-        on_download: Callback::from(|_| {}),
+        on_download_png: Callback::from(|_| {}),
+        on_download_json: Callback::from(|_| {}),
     };
     yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
     let render_btn = container.query_selector("[data-testid=render-now]").unwrap();
     assert!(render_btn.is_none(), "Render button should be absent under Auto policy");
-    let download_btn = container.query_selector("[data-testid=download-btn]").unwrap().unwrap();
+    let download_btn = container.query_selector("[data-testid=download-png]").unwrap().unwrap();
     // Disabled because no object URL yet.
     let disabled = download_btn.get_attribute("disabled");
     assert!(disabled.is_some(), "Download button should start disabled without object URL");
+}
+
+#[wasm_bindgen_test]
+fn download_button_enables_when_url_present() {
+    set_render_trigger_policy(&RenderTriggerPolicy::AutoDebounced);
+    let container = doc().create_element("div").unwrap();
+    doc().body().unwrap().append_child(&container).unwrap();
+    let props = PublicRenderExportClusterProps {
+        loading: false,
+        last_object_url: Some("blob:test-url".to_string()),
+        error_message: None,
+        width_px: 1920,
+        height_px: 1080,
+        can_manual_render: false,
+        on_render_now: Callback::from(|_| {}),
+        on_download_png: Callback::from(|_| {}),
+        on_download_json: Callback::from(|_| {}),
+    };
+    yew::Renderer::<PublicRenderExportCluster>::with_root_and_props(container.clone().into(), props).render();
+    let download_btn = container.query_selector("[data-testid=download-png]").unwrap().unwrap();
+    assert!(download_btn.get_attribute("disabled").is_none(), "Download button should enable when object URL exists");
+    let status_line = container.query_selector("[data-testid=status-line]").unwrap().unwrap();
+    let text = status_line.text_content().unwrap();
+    assert!(text.contains("1920×1080"));
+    assert!(text.contains("render 1080"));
 }

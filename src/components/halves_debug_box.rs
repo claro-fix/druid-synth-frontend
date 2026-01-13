@@ -76,7 +76,7 @@ pub fn halves_debug_box() -> Html {
     html! {
         <div style="border:2px solid #888; padding:12px; margin-top:24px;">
             <h3>{"Halves Debug (Test Parity)"}</h3>
-            <p style="font-size:12px; opacity:0.85;">{"Generates three renders using test params (v=[0,1,1], r_bias=1.0, r_scale=100, size=900) for windows: [-SD/2,0], [0,SD/2], [-SD/2,SD/2]. Compare visual differences immediately. Golden assets can be added later."}</p>
+            <p style="font-size:12px; opacity:0.85;">{"Generates three renders using test params (v=[0,1,1], r_bias=0.0, r_scale=100, size=900) for windows: [-SD/2,0], [0,SD/2], [-SD/2,SD/2]. Compare visual differences immediately. Golden assets can be added later."}</p>
             <button onclick={generate.clone()} disabled={*loading}>{ if *loading {"Generating…"} else {"Generate Parity Renders"} }</button>
             { if let Some(err) = &*error { html!{<div style="color:red;">{format!("Error: {}", err)}</div>} } else { html!{} } }
             <div style="display:flex; gap:24px; margin-top:12px;">

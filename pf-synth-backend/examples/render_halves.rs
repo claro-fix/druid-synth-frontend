@@ -1,7 +1,7 @@
 //! Example: render negative and positive halves of the Shadow Domain (SD) range.
 //!
 //! Demonstrates posting to the backend `/api/render` with explicit `theta_min`/`theta_max`
-//! values covering negative, positive, and combined half spans of SD (SD = 2 * pi^3).
+//! values covering negative, positive, and combined half spans of SD (SD = 8 * pi).
 //! Saves PNG artifacts to `outcomes/examples/render_halves/` relative to the backend crate root.
 //!
 //! Run:
@@ -20,9 +20,8 @@ use pf_synth_backend::{build_app, config::Config};
 use tower::ServiceExt;
 
 fn sd() -> f64 {
-    // SD = 2 * pi^3
-    let pi = std::f64::consts::PI;
-    2.0 * pi * pi * pi
+    // SD = 8 * pi
+    std::f64::consts::PI * 8.0
 }
 
 // Minimal PNG RGBA8 decoder (non-interlaced, color type 6, filter=0 scanlines, stored zlib blocks)
