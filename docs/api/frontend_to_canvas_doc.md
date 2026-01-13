@@ -43,7 +43,7 @@ Transform algorithm (deterministic)
    - Preserve `args` (already activation-mutated).
    - Push resulting `CanvasEntry` to the output list.
 4) **Apply toolchain (MVP)**: process the layer’s `fx_chain` in order; currently only Replicator is active:
-   - If `FxBoxState::Replicator { k, ghost }` and `k > 1`: duplicate each entry k times. Replica ordering is stable (0..k-1). If `ghost` is true, drop the fundamental (replica 0); include the fundamental. Future FX boxes are passthrough until implemented.
+    - If `FxBoxState::Replicator { k, ghost, bypass }` is present and not bypassed: clamp `k` to at least 1. When `ghost` is true and `k > 1`, drop the fundamental (replica 0) but keep copies (1..k-1). When `k == 1`, force `ghost = false` so the document never empties. If bypassed or missing, treat as identity (`k = 1`, `ghost = false`). Future FX boxes are passthrough until implemented.
 5) **Ordering**: final entries are ordered by original layer index (top-to-bottom as stored), then trace index within the layer, then replica index. This yields deterministic z-order for south_north composition.
 6) **Assemble document**: `CanvasDocument { version: input.version, canvas_size: input.canvas_size, entries: expanded_entries }`.
 7) **Wrap for render**: `RenderPayload { doc, size: RenderSize, include_label }` and send to a document-aware backend endpoint.
@@ -81,8 +81,20 @@ fn build_canvas_doc(doc: &CanvasDocument, metas: &[LayerMeta], acts: &[f32], mut
     // Replicator pass (MVP)
     let mut replicated = Vec::new();
     for (layer_idx, meta) in metas.iter().enumerate() {
-        let k = meta.fx_chain.iter().find_map(|fx| fx.as_replicator_k()).unwrap_or(1);
-        let ghost = meta.fx_chain.iter().find_map(|fx| fx.as_replicator_ghost()).unwrap_or(false);
+        let (k, ghost) = meta
+            .fx_chain
+            .iter()
+            .find_map(|fx| match fx {
+                FxBoxState::Replicator { k, ghost, bypass } if !*bypass => Some((*k, *ghost)),
+                _ => None,
+            })
+            .map(|(k_raw, ghost_raw)| {
+                let k = k_raw.max(1);
+                let ghost = ghost_raw && k > 1;
+                (k, ghost)
+            })
+            .unwrap_or((1, false));
+
         for (l, t, _, e) in out.iter().filter(|(l, _, _, _)| *l == layer_idx) {
             for r in 0..k {
                 if ghost && r == 0 { continue; }
@@ -106,7 +118,7 @@ Field mapping summary
 - Shading → `StyleSpec.path_join` / `StyleSpec.line_cap`
 - Blend → `StyleSpec.blend_mode` (trace override else layer)
 - Placement → unchanged from source entry
-- Replicator → entry duplication with optional ghost drop
+- Replicator → entry duplication with optional ghost drop (ghost only when `k > 1`, `k` clamped to `>= 1`)
 - Canvas size/version → passthrough
 
 Render ordering

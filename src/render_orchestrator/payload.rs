@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use south_north::canvas::{CanvasFill, ThetaSpec};
 use south_north::pf_synth::core::PfSynthArgs;
 use south_north::style::{PathCap, PathJoin, Stroke};
+use crate::model::fx::FxBoxState;
 use crate::model::layer_meta::LayerMeta;
 use crate::model::trace::{ShadingPreset, TraceRenderMode};
 
@@ -132,7 +133,23 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-/// Expand traces into CanvasEntry list (no Replicator), applying activations, visibility, and style mapping.
+fn resolve_replicator(meta: &LayerMeta) -> (u32, bool) {
+    meta
+        .fx_chain
+        .iter()
+        .find_map(|fx| match fx {
+            FxBoxState::Replicator { k, ghost, bypass } if !*bypass => Some((*k, *ghost)),
+            _ => None,
+        })
+        .map(|(k_raw, ghost_raw)| {
+            let k = k_raw.max(1);
+            let ghost = ghost_raw && k > 1;
+            (k, ghost)
+        })
+        .unwrap_or((1, false))
+}
+
+/// Expand traces into CanvasEntry list, applying activations, visibility, style mapping, and Replicator duplication.
 pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> Vec<south_north::canvas::CanvasEntry> {
     let effective = apply_mute(activations, muted);
     let effective_v: Vec<f64> = effective.iter().map(|&x| x as f64).collect();
@@ -154,6 +171,7 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
             continue;
         }
 
+        let (replica_count, ghost_mode) = resolve_replicator(meta);
         let traces = if meta.traces.is_empty() { LayerMeta::default_traces() } else { meta.traces.clone() };
         for trace in traces {
             let mut traced_entry = base_entry.clone();
@@ -188,7 +206,13 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
 
             style.blend_mode = trace.blend_mode.unwrap_or(meta.blend_mode);
             traced_entry.style = style;
-            entries.push(traced_entry);
+
+            for replica_idx in 0..replica_count {
+                if ghost_mode && replica_idx == 0 {
+                    continue;
+                }
+                entries.push(traced_entry.clone());
+            }
         }
     }
 
@@ -214,6 +238,7 @@ mod tests {
     use south_north::math::SD as SN_SD;
     use south_north::pf_synth::core::PfSynthArgs;
     use south_north::style::{BlendMode, Color, PathCap, PathJoin};
+    use crate::model::fx::FxBoxState;
     use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState};
     use crate::model::layer_meta::LayerMeta;
     use south_north::canvas::CanvasFill;
@@ -390,5 +415,109 @@ mod tests {
         let entries = expand_traces(&doc, &[meta1, meta2], &[1.0], &[false]);
         let starts: Vec<f64> = entries.iter().map(|e| e.theta.start).collect();
         assert_eq!(starts, vec![-1.0, 2.0, 4.0]);
+    }
+
+    #[test]
+    fn replicator_duplicates_entries_k_times() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 96.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (96, 96), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        meta.fx_chain = vec![FxBoxState::Replicator { k: 3, ghost: false, bypass: false }];
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 3, "replicator should duplicate entries when k > 1");
+    }
+
+    #[test]
+    fn ghost_true_applies_expected_style_behavior() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 88.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (88, 88), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        if let Some(trace) = meta.traces.first_mut() {
+            trace.fill = true;
+            trace.fill_color = Color::new(0.2, 0.4, 0.6, 0.5);
+            trace.fill_alpha = 0.75;
+        }
+        meta.fx_chain = vec![FxBoxState::Replicator { k: 4, ghost: true, bypass: false }];
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 3, "ghost=true should drop fundamental only when k>1");
+        for entry in &out.entries {
+            match &entry.style.fill {
+                CanvasFill::Flat { alpha, .. } => {
+                    assert_eq!(*alpha, 0.75, "fill alpha should pass through for replicas");
+                }
+                other => panic!("unexpected fill variant: {:?}", other),
+            }
+        }
+    }
+
+    #[test]
+    fn k1_ghost_policy_is_stable() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 72.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (72, 72), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        meta.fx_chain = vec![FxBoxState::Replicator { k: 1, ghost: true, bypass: false }];
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 1, "ghost should be ignored when k==1 to avoid empty docs");
+    }
+
+    #[test]
+    fn replica_order_is_stable() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 84.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (84, 84), entries: vec![entry.clone(), entry.clone()] };
+
+        let mut meta1 = LayerMeta::new("layer-1", "Layer 1");
+        let mut t1 = TraceState::default();
+        t1.theta_start = -1.0;
+        t1.theta_end = 1.0;
+        meta1.traces = vec![t1];
+        meta1.fx_chain = vec![FxBoxState::Replicator { k: 2, ghost: false, bypass: false }];
+
+        let mut meta2 = LayerMeta::new("layer-2", "Layer 2");
+        let mut t2a = TraceState::default();
+        t2a.theta_start = 2.0;
+        t2a.theta_end = 3.0;
+        let mut t2b = TraceState::default();
+        t2b.theta_start = 4.0;
+        t2b.theta_end = 5.0;
+        meta2.traces = vec![t2a, t2b];
+        meta2.fx_chain = vec![FxBoxState::Replicator { k: 2, ghost: false, bypass: false }];
+
+        let entries = apply_activations_and_visibility(&doc, &[meta1, meta2], &[1.0], &[false]);
+        let starts: Vec<f64> = entries.entries.iter().map(|e| e.theta.start).collect();
+        assert_eq!(starts, vec![-1.0, -1.0, 2.0, 2.0, 4.0, 4.0]);
     }
 }
