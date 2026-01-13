@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use std::sync::{Mutex, OnceLock};
 
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt as _;
@@ -9,6 +10,30 @@ use south_north::math::SD;
 use south_north::pf_synth::core::PfSynthArgs;
 use south_north::style::{BlendMode, Color, Stroke};
 use tower::ServiceExt;
+
+static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+struct EnvVarGuard {
+    key: &'static str,
+    prev: Option<String>,
+}
+
+impl EnvVarGuard {
+    fn set(key: &'static str, value: &str) -> Self {
+        let prev = std::env::var(key).ok();
+        std::env::set_var(key, value);
+        EnvVarGuard { key, prev }
+    }
+}
+
+impl Drop for EnvVarGuard {
+    fn drop(&mut self) {
+        match &self.prev {
+            Some(v) => std::env::set_var(self.key, v),
+            None => std::env::remove_var(self.key),
+        }
+    }
+}
 
 fn test_cfg(max_render_px: u32) -> Config {
     let tmp = tempfile::tempdir().unwrap();
@@ -89,6 +114,7 @@ fn entry_with_color(color: Color, offset_x: f64) -> CanvasEntry {
 async fn render_doc_rejects_empty_entries() {
     let cfg = test_cfg(512);
     let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
     let mut doc = minimal_doc();
     doc.entries.clear();
@@ -116,6 +142,7 @@ async fn render_doc_rejects_empty_entries() {
 async fn render_doc_rejects_oversize_canvas() {
     let cfg = test_cfg(128);
     let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
     let doc = minimal_doc();
     let payload = serde_json::json!({
@@ -141,6 +168,7 @@ async fn render_doc_rejects_oversize_canvas() {
 async fn render_doc_renders_png_and_has_alpha() {
     let cfg = test_cfg(512);
     let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
     let doc = minimal_doc();
     let payload = serde_json::json!({
@@ -169,6 +197,7 @@ async fn render_doc_renders_png_and_has_alpha() {
 async fn render_doc_includes_label_text_chunk() {
     let cfg = test_cfg(512);
     let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
     let doc = minimal_doc();
     let payload = serde_json::json!({
@@ -194,6 +223,7 @@ async fn render_doc_includes_label_text_chunk() {
 async fn render_doc_renders_multiple_entries() {
     let cfg = test_cfg(512);
     let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
     let left = entry_with_color(Color::new(1.0, 0.0, 0.0, 1.0), -24.0);
     let right = entry_with_color(Color::new(0.0, 0.0, 1.0, 1.0), 24.0);
@@ -246,4 +276,89 @@ async fn render_doc_renders_multiple_entries() {
     let alpha_single = nonzero_alpha(&buf_single);
     let alpha_multi = nonzero_alpha(&buf_multi);
     assert!(alpha_multi > alpha_single, "adding a second entry should increase painted pixels");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_doc_returns_400_on_malformed_json() {
+    let cfg = test_cfg(256);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/render_doc")
+        .header("content-type", "application/json")
+        .body(Body::from("not-json"))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v.get("code").unwrap(), "invalid_json");
+    assert_eq!(v.get("message").unwrap(), "malformed JSON body");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_doc_returns_400_on_unknown_blend() {
+    let cfg = test_cfg(256);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+
+    let mut payload = serde_json::json!({
+        "document": minimal_doc(),
+        "size": {"width": 64, "height": 64},
+        "include_label": false
+    });
+    if let Some(entries) = payload["document"]["entries"].as_array_mut() {
+        if let Some(first) = entries.first_mut() {
+            first["style"] = serde_json::json!({"blend_mode": "unknown_mode"});
+        } else {
+            panic!("expected at least one entry");
+        }
+    } else {
+        panic!("expected entries array");
+    }
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/render_doc")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v.get("code").unwrap(), "invalid_json");
+    assert_eq!(v.get("message").unwrap(), "malformed JSON body");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_doc_returns_500_on_render_failure() {
+    let cfg = test_cfg(256);
+    let app = build_app(&cfg);
+
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+    let _guard = EnvVarGuard::set("PFSE_RENDER_DOC_FAIL", "panic");
+
+    let payload = serde_json::json!({
+        "document": minimal_doc(),
+        "size": {"width": 64, "height": 64},
+        "include_label": false
+    });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/render_doc")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v.get("code").unwrap(), "render_failed");
+    assert_eq!(v.get("message").unwrap(), "render failed");
 }

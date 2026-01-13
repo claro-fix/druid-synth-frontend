@@ -14,9 +14,14 @@
    - Response: image/png (bytes)
 - POST /api/render_doc — document-based render (PNG response)
   - Body: { document: CanvasDocument, size: { width: u32, height: u32 }, include_label?: bool }
-  - Validation: width/height > 0 and <= max_render_px (each axis), document.entries non-empty; malformed JSON → 400, oversize → 413
-  - Errors: 400 (`invalid_json`, `size_non_positive`, `empty_document`); 413 (`size_too_large`)
+  - Validation: width/height > 0 and <= max_render_px (each axis); document.entries non-empty
+  - Errors (JSON envelope `{ code, message }`):
+    - 400: `invalid_json` (malformed JSON or unknown enum such as blend_mode), `size_non_positive`, `empty_document`
+    - 413: `size_too_large`
+    - 500: `render_failed` (renderer panic or invalid frame)
   - Response: image/png (bytes); when include_label=true a `tEXt` chunk `pfse:include_label=true` is added
+  - Example:
+    - curl -s -X POST localhost:8080/api/render_doc -H 'Content-Type: application/json' -d '{"document":{...},"size":{"width":640,"height":640},"include_label":false}' -o render_doc.png
  
  ## Dev run
  - From repo root of pf-synth-preset-editor:

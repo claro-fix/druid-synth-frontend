@@ -1,5 +1,5 @@
 # 64c — Backend docs and error surfacing for render_doc
-Status: planned
+Status: in-review
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 64-render-doc-endpoint (epic), 64a-render-doc-endpoint-api, 64b-backend-canvas-render
@@ -9,9 +9,7 @@ Branch: 64c-backend-docs-and-errors
 Task file: tasks/64c-backend-docs-and-errors.md
 Outcome file: task-outcomes/64c-backend-docs-and-errors.md
 Next:
-- Document `/api/render_doc` request/response, limits, and error codes
-- Align error payload shapes and codes between `/api/render` and `/api/render_doc`
-- Add tests for error JSON shapes and status codes
+- Review/merge changes; hand off if further error shapes arise
 
 ## Purpose
 Finalize the documentation and user-visible error surface for the new document-based render endpoint so consumers understand payloads, limits, and failure modes. Ensure errors are consistent, typed, and covered by tests.
@@ -57,10 +55,10 @@ Finalize the documentation and user-visible error surface for the new document-b
 - [ ] CHANGELOG or README updated if user-facing.
 
 ## Tasks
-- [ ] Add/align error types and mapping for `/api/render_doc`.
-- [ ] Write docs section with sample requests/responses and limits.
-- [ ] Add HTTP tests for error cases.
-- [ ] Update CHANGELOG/README if needed.
+- [x] Add/align error types and mapping for `/api/render_doc`.
+- [x] Write docs section with sample requests/responses and limits.
+- [x] Add HTTP tests for error cases.
+- [x] Update CHANGELOG/README if needed.
 
 ## Tests
 - Backend:

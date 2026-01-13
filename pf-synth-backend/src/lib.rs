@@ -769,36 +769,53 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
     let size = (body.size.width as usize, body.size.height as usize);
     let timeout_ms = state.cfg.render_timeout_ms;
 
-    let render_task = tokio::task::spawn_blocking(move || {
+    enum RenderDocFailure {
+        Panic,
+        Encode,
+    }
+
+    let render_task = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, usize, usize), RenderDocFailure> {
+        if std::env::var("PFSE_RENDER_DOC_FAIL").ok().as_deref() == Some("panic") {
+            panic!("forced render_doc panic");
+        }
+
         let mut canvas = south_north::canvas::Canvas::new(size);
         for entry in doc.entries {
             canvas.add(entry);
         }
 
-        // Render the composed canvas with a panic guard to avoid crashing the worker thread.
         let frame = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| canvas.render())) {
             Ok(f) => f,
-            Err(_) => south_north::render::Frame { data: vec![0u8; size.0 * size.1 * 4], width: size.0, height: size.1 },
+            Err(_) => return Err(RenderDocFailure::Panic),
         };
 
-        // Attach a deterministic metadata chunk when requested.
+        if frame.width == 0 || frame.height == 0 || frame.data.len() != frame.width * frame.height * 4 {
+            return Err(RenderDocFailure::Encode);
+        }
+
         let mut text_chunks = Vec::new();
         if include_label {
             text_chunks.push(("pfse:include_label".to_string(), "true".to_string()));
         }
 
         let png_bytes = encode_png_rgba(frame.width, frame.height, &frame.data, &text_chunks);
-        (png_bytes, frame.width, frame.height)
+        Ok((png_bytes, frame.width, frame.height))
     });
 
-    let (png_bytes, w, h) = match tokio::time::timeout(Duration::from_millis(timeout_ms), render_task).await {
+    let (png_bytes, _w, _h) = match tokio::time::timeout(Duration::from_millis(timeout_ms), render_task).await {
         Err(_elapsed) => return Err(ApiError::Timeout),
-        Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
+        Ok(joined) => match joined {
+            Ok(Ok(res)) => res,
+            Ok(Err(RenderDocFailure::Panic)) => return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() }),
+            Ok(Err(RenderDocFailure::Encode)) => return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() }),
+            Err(e) => {
+                if e.is_panic() {
+                    return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() });
+                }
+                return Err(ApiError::Internal { detail: Some(format!("render task join error: {}", e)) });
+            }
+        },
     };
-
-    if w == 0 || h == 0 {
-        return Err(ApiError::Internal { detail: Some("render produced empty frame".into()) });
-    }
 
     let resp = axum::http::Response::builder()
         .status(axum::http::StatusCode::OK)
