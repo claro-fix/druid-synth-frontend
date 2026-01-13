@@ -12,6 +12,11 @@
  - POST /api/render — render PNG from params payload
    - Body: { params: PfSynthArgs, size_px?: number, theta_min?: f64, theta_max?: f64, style?: { stroke_hex?, stroke_width?, fill_hex?, fill_alpha?, background? } }
    - Response: image/png (bytes)
+- POST /api/render_doc — document-based render (stubbed: validates and returns 501 until 64b lands)
+  - Body: { document: CanvasDocument, size: { width: u32, height: u32 }, include_label?: bool }
+  - Validation: width/height > 0 and <= max_render_px (each axis), document.entries non-empty; malformed JSON → 400, oversize → 413
+  - Errors: 400 (`invalid_json`, `size_non_positive`, `empty_document`); 413 (`size_too_large`)
+  - Response (current): 501 { code: "not_implemented" }
  
  ## Dev run
  - From repo root of pf-synth-preset-editor:

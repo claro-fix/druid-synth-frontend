@@ -32,13 +32,7 @@ impl Clone for Snapshot {
 
 impl Default for Snapshot {
     fn default() -> Self {
-        Self {
-            object_url: None,
-            loading: false,
-            error_message: None,
-            metrics: OrchestratorMetrics::default(),
-            backend_in_flight: false,
-        }
+        Self { object_url: None, loading: false, error_message: None, metrics: OrchestratorMetrics::default(), backend_in_flight: false }
     }
 }
 
@@ -122,13 +116,7 @@ impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
         let object_url = super::globals::global_last_object_url();
         let backend_in_flight = metrics.in_flight;
         let error_message = metrics.last_error_message.clone();
-        Snapshot {
-            object_url,
-            loading: backend_in_flight,
-            error_message,
-            metrics,
-            backend_in_flight,
-        }
+        Snapshot { object_url, loading: backend_in_flight, error_message, metrics, backend_in_flight }
     }
     fn set_size(&self, size: RenderSize) {
         if let Some(borrow) = self.inner.try_borrow().ok() {

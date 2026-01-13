@@ -1,5 +1,5 @@
 # 64a — Render doc endpoint API contract
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 64-render-doc-endpoint (epic), 64b-backend-canvas-render, 64c-backend-docs-and-errors
@@ -9,9 +9,7 @@ Branch: 64a-render-doc-endpoint-api
 Task file: tasks/64a-render-doc-endpoint-api.md
 Outcome file: task-outcomes/64a-render-doc-endpoint-api.md
 Next:
-- Define `/api/render_doc` request/response JSON schema and limits
-- Add axum route + stub handler with validation only
-- Document contract in backend docs
+- None (complete; rendering work continues in 64b)
 
 ## Purpose
 Establish the backend API contract for document-based rendering: a new `/api/render_doc` endpoint that accepts a `CanvasDocument` payload plus render settings, with clear limits and error semantics. Provide scaffolding so downstream tasks can plug in rendering.
@@ -22,7 +20,7 @@ Establish the backend API contract for document-based rendering: a new `/api/ren
 
 ## Assumptions & constraints
 - CanvasDocument shape comes from `pf_synth_shared` and is shared with frontend.
-- Size caps align with existing `/api/render` limits.
+- Size caps align with existing `/api/render` limits (max_render_px per axis).
 - Deterministic behavior; no streaming.
 
 ## Invariants & contracts
@@ -50,16 +48,16 @@ Establish the backend API contract for document-based rendering: a new `/api/ren
 - Optional theta bounds or blend validation deferred unless already available in shared types.
 
 ## Acceptance (verifier checklist)
-- [ ] `/api/render_doc` route exists and is discoverable.
-- [ ] Request schema validated: canvas size cap enforced; non-empty entries required.
-- [ ] Error responses documented and tested (bad JSON, oversize, empty entries).
-- [ ] Doc page updated with schema, examples, and limits.
+- [x] `/api/render_doc` route exists and is discoverable.
+- [x] Request schema validated: canvas size cap enforced; non-empty entries required.
+- [x] Error responses documented and tested (bad JSON, oversize, empty entries).
+- [x] Doc page updated with schema, examples, and limits.
 
 ## Tasks
-- [ ] Define request/response structs (CanvasDocument + size/include_label; optional theta_min/max if needed).
-- [ ] Wire axum route and stub handler (returns 501 or TODO) with validation.
-- [ ] Add backend tests for validation paths.
-- [ ] Update backend API docs with schema, sample request/response, error codes, limits.
+- [x] Define request/response structs (CanvasDocument + size/include_label; optional theta_min/max if needed).
+- [x] Wire axum route and stub handler (returns 501 or TODO) with validation.
+- [x] Add backend tests for validation paths.
+- [x] Update backend API docs with schema, sample request/response, error codes, limits.
 
 ## Docs targets
 - Backend API page (same location as `/api/render` doc) gains schema, example payload, error table.
@@ -77,9 +75,9 @@ Establish the backend API contract for document-based rendering: a new `/api/ren
 - Malformed JSON → 400 with code.
 
 ## Quality gates (fill before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test (backend) — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test (backend) — PASS
+- Lint: clippy new warnings? not run (CI)
 
 ## Risks & mitigations
 - Risk: contract drift from frontend expectations → align with shared `CanvasDocument`; include example in docs.

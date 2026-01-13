@@ -19,6 +19,8 @@ pub enum ApiError {
     NotFound { code: Cow<'static, str>, message: Cow<'static, str> },
     #[error("invalid input")]
     Invalid { code: Cow<'static, str>, message: Cow<'static, str> },
+    #[error("payload too large")]
+    TooLarge { code: Cow<'static, str>, message: Cow<'static, str> },
     #[error("conflict")]
     Conflict { code: Cow<'static, str>, message: Cow<'static, str> },
 }
@@ -53,6 +55,9 @@ impl IntoResponse for ApiError {
             }
             ApiError::NotFound { code, message } => (StatusCode::NOT_FOUND, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
             ApiError::Invalid { code, message } => (StatusCode::BAD_REQUEST, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
+            ApiError::TooLarge { code, message } => {
+                (StatusCode::PAYLOAD_TOO_LARGE, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response()
+            }
             ApiError::Conflict { code, message } => (StatusCode::CONFLICT, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
         }
     }

@@ -12,6 +12,8 @@ use axum::{
 };
 use axum::routing::post;
 use axum::response::IntoResponse;
+use axum::extract::rejection::JsonRejection;
+use axum::http::StatusCode;
 use tower_http::trace::TraceLayer;
 use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
@@ -19,6 +21,7 @@ use tower_http::cors::{CorsLayer, Any, AllowOrigin};
 use routes::health;
 use std::sync::Arc;
 use crate::errors::ApiError;
+use pf_synth_shared::CanvasDocument;
 // South North rendering API (params-only)
 
 #[derive(Clone)]
@@ -51,6 +54,7 @@ pub fn build_app(cfg: &config::Config) -> Router {
         .route("/api/presets/:hash", get(get_preset_by_hash).delete(delete_preset_by_hash))
         .route("/api/limits", get(get_limits))
         .route("/api/render", post(render_png))
+        .route("/api/render_doc", post(render_doc))
         // test helpers
         .route("/test/force_error", get(force_error))
         .route("/test/force_timeout", get(force_timeout))
@@ -108,6 +112,25 @@ struct RenderBody {
     /// Optional style overrides.
     #[serde(default)]
     style: Option<StyleBody>,
+}
+
+/// Canvas pixel dimensions for `/api/render_doc`.
+#[derive(serde::Deserialize)]
+struct RenderDocSizeBody {
+    width: u32,
+    height: u32,
+}
+
+/// Request body for `/api/render_doc`.
+#[derive(serde::Deserialize)]
+struct RenderDocBody {
+    /// Shared canvas scene to render (from `pf_synth_shared`).
+    document: CanvasDocument,
+    /// Target output size in pixels; rectangular allowed and capped per axis.
+    size: RenderDocSizeBody,
+    /// Optional label overlay; currently ignored in stub (will be consumed in 64b).
+    #[serde(default)]
+    include_label: bool,
 }
 
 // No include_label or implicit defaults.
@@ -718,6 +741,33 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
         .body(axum::body::Body::from(png_bytes))
         .unwrap();
     Ok(resp.into_response())
+}
+
+/// Validate and stub the document-based render endpoint until rendering is implemented.
+///
+/// Rules:
+/// - JSON only; malformed payload → `invalid_json` (400)
+/// - width/height must be > 0 and <= `max_render_px` per axis; oversize → 413 (`size_too_large`)
+/// - document must contain at least one entry; empty → 400 (`empty_document`)
+/// On success path (once implemented) this will return PNG bytes; currently returns 501.
+async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDocBody>, JsonRejection>) -> Result<axum::response::Response, ApiError> {
+    let Json(body) = payload.map_err(|_| ApiError::Invalid { code: "invalid_json".into(), message: "malformed JSON body".into() })?;
+
+    let max_px = state.cfg.max_render_px;
+    if body.size.width == 0 || body.size.height == 0 {
+        return Err(ApiError::Invalid { code: "size_non_positive".into(), message: "width and height must be > 0".into() });
+    }
+    if body.size.width > max_px || body.size.height > max_px {
+        return Err(ApiError::TooLarge { code: "size_too_large".into(), message: format!("max render size is {} px per axis", max_px).into() });
+    }
+    if body.document.entries.is_empty() {
+        return Err(ApiError::Invalid { code: "empty_document".into(), message: "document must contain at least one entry".into() });
+    }
+
+    let _ = body.include_label; // placeholder until rendering path (64b) consumes it
+
+    let stub = serde_json::json!({ "code": "not_implemented", "message": "render_doc is not implemented yet" });
+    Ok((StatusCode::NOT_IMPLEMENTED, Json(stub)).into_response())
 }
 
 type SnPfSynthArgs = south_north::pf_synth_core::PfSynthArgs;
