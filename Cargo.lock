@@ -2474,6 +2474,7 @@ dependencies = [
  "http-body-util",
  "hyper 1.7.0",
  "pf-synth-shared",
+ "png",
  "sdif-crate",
  "serde",
  "serde_json",

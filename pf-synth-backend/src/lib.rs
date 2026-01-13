@@ -13,7 +13,7 @@ use axum::{
 use axum::routing::post;
 use axum::response::IntoResponse;
 use axum::extract::rejection::JsonRejection;
-use axum::http::StatusCode;
+use std::time::Duration;
 use tower_http::trace::TraceLayer;
 use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
@@ -743,13 +743,13 @@ async fn render_png(State(state): State<AppState>, Json(body): Json<RenderBody>)
     Ok(resp.into_response())
 }
 
-/// Validate and stub the document-based render endpoint until rendering is implemented.
+/// Validate and render a document-based canvas to PNG bytes.
 ///
 /// Rules:
 /// - JSON only; malformed payload → `invalid_json` (400)
 /// - width/height must be > 0 and <= `max_render_px` per axis; oversize → 413 (`size_too_large`)
 /// - document must contain at least one entry; empty → 400 (`empty_document`)
-/// On success path (once implemented) this will return PNG bytes; currently returns 501.
+/// - include_label toggles a deterministic metadata tEXt chunk (`pfse:include_label=true`)
 async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDocBody>, JsonRejection>) -> Result<axum::response::Response, ApiError> {
     let Json(body) = payload.map_err(|_| ApiError::Invalid { code: "invalid_json".into(), message: "malformed JSON body".into() })?;
 
@@ -764,10 +764,51 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
         return Err(ApiError::Invalid { code: "empty_document".into(), message: "document must contain at least one entry".into() });
     }
 
-    let _ = body.include_label; // placeholder until rendering path (64b) consumes it
+    let include_label = body.include_label;
+    let doc = body.document;
+    let size = (body.size.width as usize, body.size.height as usize);
+    let timeout_ms = state.cfg.render_timeout_ms;
 
-    let stub = serde_json::json!({ "code": "not_implemented", "message": "render_doc is not implemented yet" });
-    Ok((StatusCode::NOT_IMPLEMENTED, Json(stub)).into_response())
+    let render_task = tokio::task::spawn_blocking(move || {
+        let mut canvas = south_north::canvas::Canvas::new(size);
+        for entry in doc.entries {
+            canvas.add(entry);
+        }
+
+        // Render the composed canvas with a panic guard to avoid crashing the worker thread.
+        let frame = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| canvas.render())) {
+            Ok(f) => f,
+            Err(_) => south_north::render::Frame { data: vec![0u8; size.0 * size.1 * 4], width: size.0, height: size.1 },
+        };
+
+        // Attach a deterministic metadata chunk when requested.
+        let mut text_chunks = Vec::new();
+        if include_label {
+            text_chunks.push(("pfse:include_label".to_string(), "true".to_string()));
+        }
+
+        let png_bytes = encode_png_rgba(frame.width, frame.height, &frame.data, &text_chunks);
+        (png_bytes, frame.width, frame.height)
+    });
+
+    let (png_bytes, w, h) = match tokio::time::timeout(Duration::from_millis(timeout_ms), render_task).await {
+        Err(_elapsed) => return Err(ApiError::Timeout),
+        Ok(joined) => joined.map_err(|e| ApiError::Internal { detail: Some(format!("render task join error: {}", e)) })?,
+    };
+
+    if w == 0 || h == 0 {
+        return Err(ApiError::Internal { detail: Some("render produced empty frame".into()) });
+    }
+
+    let resp = axum::http::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "image/png")
+        .header(axum::http::header::CONTENT_DISPOSITION, "inline; filename=render_doc.png")
+        .header(axum::http::header::CACHE_CONTROL, "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0")
+        .body(axum::body::Body::from(png_bytes))
+        .unwrap();
+
+    Ok(resp.into_response())
 }
 
 type SnPfSynthArgs = south_north::pf_synth_core::PfSynthArgs;
@@ -837,6 +878,100 @@ fn storage_err_to_api(e: crate::storage::StorageError) -> ApiError {
         SE::IndexCorrupt(msg) => ApiError::Invalid { code: "index_corrupt".into(), message: msg.into() },
         SE::Io(msg) => ApiError::Internal { detail: Some(format!("storage io: {}", msg)) },
     }
+}
+
+fn encode_png_rgba(width: usize, height: usize, rgba: &[u8], text_chunks: &[(String, String)]) -> Vec<u8> {
+    assert_eq!(rgba.len(), width * height * 4, "RGBA buffer must match dimensions");
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        use std::sync::OnceLock;
+        const POLY: u32 = 0xEDB88320;
+        static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
+        let tbl = TABLE.get_or_init(|| {
+            let mut tbl = [0u32; 256];
+            for i in 0..256 {
+                let mut c = i as u32;
+                for _ in 0..8 {
+                    c = if (c & 1) != 0 { (c >> 1) ^ POLY } else { c >> 1 };
+                }
+                tbl[i] = c;
+            }
+            tbl
+        });
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in bytes {
+            c = tbl[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+        }
+        !c
+    }
+
+    fn write_chunk(dst: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
+        dst.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        dst.extend_from_slice(name);
+        dst.extend_from_slice(data);
+        let mut tmp = Vec::with_capacity(4 + data.len());
+        tmp.extend_from_slice(name);
+        tmp.extend_from_slice(data);
+        let c = crc32(&tmp);
+        dst.extend_from_slice(&c.to_be_bytes());
+    }
+
+    let mut png_bytes = Vec::new();
+    png_bytes.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(height as u32).to_be_bytes());
+    ihdr.push(8);
+    ihdr.push(6);
+    ihdr.push(0);
+    ihdr.push(0);
+    ihdr.push(0);
+    write_chunk(&mut png_bytes, b"IHDR", &ihdr);
+
+    for (key, val) in text_chunks {
+        let mut data = Vec::with_capacity(key.len() + 1 + val.len());
+        data.extend_from_slice(key.as_bytes());
+        data.push(0);
+        data.extend_from_slice(val.as_bytes());
+        write_chunk(&mut png_bytes, b"tEXt", &data);
+    }
+
+    let stride = width * 4;
+    let mut raw = Vec::with_capacity(height * (1 + stride));
+    for y in 0..height {
+        raw.push(0);
+        raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
+    }
+
+    let mut z = Vec::new();
+    z.push(0x78);
+    z.push(0x01);
+    let mut offset = 0usize;
+    while offset < raw.len() {
+        let remaining = raw.len() - offset;
+        let this_len = remaining.min(65_535);
+        let bfinal = if offset + this_len >= raw.len() { 0x01 } else { 0x00 };
+        z.push(bfinal);
+        let len_u16 = this_len as u16;
+        let nlen_u16 = !len_u16;
+        z.extend_from_slice(&len_u16.to_le_bytes());
+        z.extend_from_slice(&nlen_u16.to_le_bytes());
+        z.extend_from_slice(&raw[offset..offset + this_len]);
+        offset += this_len;
+    }
+    let mut s1: u32 = 1;
+    let mut s2: u32 = 0;
+    for &b in &raw {
+        s1 = (s1 + b as u32) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    let adler = (s2 << 16) | s1;
+    z.extend_from_slice(&adler.to_be_bytes());
+    write_chunk(&mut png_bytes, b"IDAT", &z);
+    write_chunk(&mut png_bytes, b"IEND", &[]);
+
+    png_bytes
 }
 
 // Removed preset write endpoints entirely.

@@ -36,6 +36,7 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "http2"] }
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
+png = "0.17"
 
 [[test]]
 name = "export_sdif"

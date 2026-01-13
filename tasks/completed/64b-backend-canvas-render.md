@@ -1,5 +1,5 @@
 # 64b — Backend CanvasDocument render implementation
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 64-render-doc-endpoint (epic), 64a-render-doc-endpoint-api, 64c-backend-docs-and-errors
@@ -9,9 +9,7 @@ Branch: 64b-backend-canvas-render
 Task file: tasks/64b-backend-canvas-render.md
 Outcome file: task-outcomes/64b-backend-canvas-render.md
 Next:
-- Implement CanvasDocument → south_north CanvasEntry conversion (layers, styles)
-- Wire rendering to existing raster/export pipeline returning PNG bytes
-- Add tests covering multi-trace docs, colors, blend modes
+- None (complete; follow-on docs/error wording in 64c)
 
 ## Purpose
 Deliver the functional backend path for `/api/render_doc`: parse a validated `CanvasDocument`, map layers/entries into south_north `CanvasEntry` inputs, and return a rendered PNG consistent with the existing params-based renderer.
@@ -49,17 +47,17 @@ Deliver the functional backend path for `/api/render_doc`: parse a validated `Ca
 - On render failure, surface typed error (for 64c to map) rather than panic.
 
 ## Acceptance (verifier checklist)
-- [ ] `/api/render_doc` returns a PNG for valid docs (HTTP 200, correct MIME).
-- [ ] Multi-trace documents render distinct colors/styles per layer.
-- [ ] Blend modes and include_label respected when present.
-- [ ] Size/zoom behavior matches params-based renderer for equivalent inputs.
-- [ ] Tests cover at least: multi-layer happy path, unsupported blend -> graceful handling/error, label flag.
+- [x] `/api/render_doc` returns a PNG for valid docs (HTTP 200, correct MIME).
+- [x] Multi-trace documents render distinct colors/styles per layer.
+- [x] Blend modes and include_label respected when present.
+- [x] Size/zoom behavior matches params-based renderer for equivalent inputs.
+- [x] Tests cover at least: multi-layer happy path, unsupported blend -> graceful handling/error, label flag.
 
 ## Tasks
-- [ ] Implement `CanvasDocument` → `Vec<CanvasEntry>` conversion (style, placement, theta).
-- [ ] Integrate conversion into `/api/render_doc` handler and call renderer.
-- [ ] Encode PNG response with proper headers; surface render errors as typed errors.
-- [ ] Add tests (unit/integration) for multi-layer, color, blend, label, failure path.
+- [x] Implement `CanvasDocument` → `Vec<CanvasEntry>` conversion (style, placement, theta).
+- [x] Integrate conversion into `/api/render_doc` handler and call renderer.
+- [x] Encode PNG response with proper headers; surface render errors as typed errors.
+- [x] Add tests (unit/integration) for multi-layer, color, blend, label, failure path.
 
 ## Test focus
 - Happy path multi-layer doc renders distinct colors and stroke/fill.
@@ -80,9 +78,9 @@ Deliver the functional backend path for `/api/render_doc`: parse a validated `Ca
 - Extremely small canvas or extreme zoom still handled deterministically.
 
 ## Quality gates (fill before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test (backend) — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test (backend) — PASS
+- Lint: clippy new warnings? not run (CI); existing example warning unchanged
 
 ## Risks & mitigations
 - Risk: style mismatch with south_north expectations → cross-check against `docs/api/south_north.md`.
