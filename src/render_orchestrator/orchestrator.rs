@@ -234,11 +234,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let render_mode_val = *self.render_mode;
         self.loading.set(true);
         self.error.set(None);
-        if matches!(render_mode_val, RenderMode::WasmBloom) {
-            super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false }));
-        } else {
-            super::globals::set_bloom_status(None);
-        }
+        initialize_bloom_status(render_mode_val, req_id);
         let pending = match self.pending.take() {
             Some(p) => p,
             None => {
@@ -442,6 +438,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 let core_for_latest = self.core.clone();
                 let backend_started = std::rc::Rc::new(Cell::new(false));
                 let backend_launcher_cl = backend_launcher.clone();
+                let last_completed_id_for_bloom = last_completed_id.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let core_for_latest_for_latest = core_for_latest.clone();
                     let core_for_latest_for_send = core_for_latest.clone();
@@ -457,25 +454,19 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                             cb.emit(msg.clone());
                         }
                         let still_current = core_for_latest_for_send.borrow().in_flight_req_id == Some(req_id);
-                        match msg {
-                            ProgressiveMessage::Frame(frame) if frame.req_id == req_id && still_current => {
-                                super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(frame.pass), complete: false }));
-                            }
-                            ProgressiveMessage::Complete { req_id: rid } if rid == req_id && still_current => {
-                                super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: Some(6), complete: true }));
-                                if !backend_started_cl.get() {
-                                    backend_started_cl.set(true);
-                                    backend_launcher_now.clone()();
+                        let (status, start_backend) = classify_progressive(&msg, req_id, still_current);
+                        match status {
+                            Some(bs) => {
+                                if bs.complete {
+                                    *last_completed_id_for_bloom.borrow_mut() = req_id;
                                 }
+                                super::globals::set_bloom_status(Some(bs))
                             }
-                            ProgressiveMessage::Error { req_id: rid, .. } if rid == req_id && still_current => {
-                                super::globals::set_bloom_status(None);
-                                if !backend_started_cl.get() {
-                                    backend_started_cl.set(true);
-                                    backend_launcher_now.clone()();
-                                }
-                            }
-                            _ => {}
+                            None => super::globals::set_bloom_status(None),
+                        }
+                        if start_backend && !backend_started_cl.get() {
+                            backend_started_cl.set(true);
+                            backend_launcher_now.clone()();
                         }
                         Ok(())
                     };
@@ -501,9 +492,34 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     }
 }
 
+// Classify progressive worker messages for gating and bloom status handling.
+// Returns (new_status, should_start_backend).
+// Convention: bloom Complete advances last_completed_id; backend completion will overwrite if newer.
+fn classify_progressive(msg: &ProgressiveMessage, current_req: u64, still_current: bool) -> (Option<BloomStatus>, bool) {
+    if !still_current {
+        return (None, false);
+    }
+    match msg {
+        ProgressiveMessage::Frame(frame) if frame.req_id == current_req => {
+            (Some(BloomStatus { req_id: current_req, pass: Some(frame.pass), complete: false }), false)
+        }
+        ProgressiveMessage::Complete { req_id } if *req_id == current_req => (Some(BloomStatus { req_id: current_req, pass: Some(6), complete: true }), true),
+        ProgressiveMessage::Error { req_id, .. } if *req_id == current_req => (None, true),
+        _ => (None, false),
+    }
+}
+
+fn initialize_bloom_status(render_mode: RenderMode, req_id: u64) {
+    match render_mode {
+        RenderMode::WasmBloom => super::globals::set_bloom_status(Some(BloomStatus { req_id, pass: None, complete: false })),
+        RenderMode::BackendOnly => super::globals::set_bloom_status(None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use crate::render_orchestrator::clock;
     use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
     use south_north::pf_synth::core::PfSynthArgs;
@@ -571,5 +587,152 @@ mod tests {
         let payload = base_payload();
         let params = params_from_document(&payload.doc);
         assert!(params.is_some(), "prebuilt single-entry doc should yield params");
+    }
+
+    #[test]
+    fn classify_progressive_gates_backend_and_clears_stale() {
+        let req_id = 7;
+        // Current frame keeps status, no backend.
+        let (status, start) = classify_progressive(
+            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 2, width: 0, height: 0, rgba: vec![] }),
+            req_id,
+            true,
+        );
+        assert!(matches!(status, Some(BloomStatus { req_id: 7, pass: Some(2), complete: false }))); // pass preserved
+        assert!(!start, "frame must not start backend");
+
+        // Complete starts backend when current.
+        let (status, start) = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, true);
+        assert!(matches!(status, Some(BloomStatus { req_id: 7, pass: Some(6), complete: true })));
+        assert!(start, "complete should start backend when current");
+
+        // Error starts backend when current but clears status.
+        let (status, start) = classify_progressive(&ProgressiveMessage::Error { req_id, error: "x".into() }, req_id, true);
+        assert!(status.is_none());
+        assert!(start, "error should start backend when current");
+
+        // Stale messages neither start backend nor keep status.
+        let (status, start) = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, false);
+        assert!(status.is_none());
+        assert!(!start, "stale complete must not start backend");
+    }
+
+    #[test]
+    fn classify_progressive_demands_matching_req_id() {
+        let current = 10;
+
+        let (status, start) = classify_progressive(&ProgressiveMessage::Complete { req_id: current + 1 }, current, true);
+        assert!(status.is_none(), "complete with different req_id must be ignored");
+        assert!(!start, "backend should not start for mismatched req_id");
+
+        let (status, start) = classify_progressive(
+            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current + 1, pass: 6, width: 0, height: 0, rgba: vec![] }),
+            current,
+            true,
+        );
+        assert!(status.is_none(), "frame with mismatched req_id must be dropped");
+        assert!(!start, "frame must not start backend when req_id differs");
+    }
+
+    #[test]
+    fn classify_progressive_never_starts_backend_on_frames() {
+        let current = 3;
+        for pass in 0u8..=6 {
+            let (status, start) = classify_progressive(
+                &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass, width: 0, height: 0, rgba: vec![] }),
+                current,
+                true,
+            );
+            match status {
+                Some(bs) => {
+                    assert_eq!(Some(pass), bs.pass);
+                    assert!(!bs.complete);
+                }
+                None => panic!("frame status missing for pass {}", pass),
+            }
+            assert!(!start, "backend must wait for Complete even after pass {}", pass);
+        }
+    }
+
+    #[test]
+    fn backend_only_initializes_bloom_status_to_none() {
+        super::super::globals::set_bloom_status(Some(BloomStatus { req_id: 1, pass: Some(1), complete: false }));
+        initialize_bloom_status(RenderMode::BackendOnly, 42);
+        assert!(super::super::globals::global_bloom_status().is_none(), "backend-only should clear bloom status");
+        super::super::globals::set_bloom_status(None);
+    }
+
+    #[test]
+    fn wasm_bloom_initializes_pending_status() {
+        initialize_bloom_status(RenderMode::WasmBloom, 9);
+        assert_eq!(
+            super::super::globals::global_bloom_status(),
+            Some(BloomStatus { req_id: 9, pass: None, complete: false }),
+            "bloom mode should publish pending status"
+        );
+        super::super::globals::set_bloom_status(None);
+    }
+
+    #[test]
+    fn stale_progressive_frames_and_complete_are_dropped() {
+        let req_id = 5;
+        let (status_frame, start_frame) = classify_progressive(
+            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 1, width: 0, height: 0, rgba: vec![] }),
+            req_id,
+            false,
+        );
+        assert!(status_frame.is_none());
+        assert!(!start_frame, "stale frame must not start backend");
+
+        let (status_complete, start_complete) = classify_progressive(&ProgressiveMessage::Complete { req_id }, req_id, false);
+        assert!(status_complete.is_none());
+        assert!(!start_complete, "stale complete must not start backend");
+    }
+
+    #[test]
+    fn cancel_before_final_pass_does_not_start_backend() {
+        let req_id = 8;
+        let (status, start) = classify_progressive(
+            &ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id, pass: 3, width: 0, height: 0, rgba: vec![] }),
+            req_id,
+            false,
+        );
+        assert!(status.is_none());
+        assert!(!start, "canceled render before completion must not start backend");
+    }
+
+    #[test]
+    fn last_completed_id_updates_only_on_current_complete() {
+        let current = 15;
+        let last_completed = Cell::new(0u64);
+
+        let mut apply = |msg: ProgressiveMessage, still_current: bool| {
+            let (status, start) = classify_progressive(&msg, current, still_current);
+            if let Some(bs) = status.as_ref() {
+                if bs.complete {
+                    last_completed.set(bs.req_id);
+                }
+            }
+            (status, start)
+        };
+
+        let (status_frame, start_frame) =
+            apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current, pass: 2, width: 0, height: 0, rgba: vec![] }), true);
+        assert!(status_frame.is_some());
+        assert!(!status_frame.unwrap().complete);
+        assert!(!start_frame);
+        assert_eq!(last_completed.get(), 0);
+
+        let (_status_complete, start_complete) = apply(ProgressiveMessage::Complete { req_id: current }, true);
+        assert!(start_complete, "complete should request backend start when current");
+        assert_eq!(last_completed.get(), current, "current complete should update last_completed_id");
+
+        let (_stale_status, start_stale) = apply(ProgressiveMessage::Complete { req_id: current }, false);
+        assert!(!start_stale, "stale complete should not start backend");
+        assert_eq!(last_completed.get(), current, "stale complete must not overwrite last_completed_id");
+
+        let (_mismatched_status, _mismatched_start) =
+            apply(ProgressiveMessage::Frame(crate::wasm_render::ProgressiveFrame { req_id: current + 1, pass: 1, width: 0, height: 0, rgba: vec![] }), true);
+        assert_eq!(last_completed.get(), current, "different req_id must not change last_completed_id");
     }
 }

@@ -1,6 +1,21 @@
 use yew::prelude::*;
 use crate::components::render_status_util::format_status_line;
-use crate::render_orchestrator::BloomStatus;
+use crate::render_orchestrator::{BloomStatus, RenderMode};
+
+// Mode labels are kept in helpers to allow unit testing without rendering.
+fn mode_badge_label(render_mode: RenderMode) -> &'static str {
+    match render_mode {
+        RenderMode::WasmBloom => "Bloom preview",
+        RenderMode::BackendOnly => "Backend only",
+    }
+}
+
+fn mode_toggle_label(render_mode: RenderMode) -> &'static str {
+    match render_mode {
+        RenderMode::WasmBloom => "Force backend",
+        RenderMode::BackendOnly => "Use bloom preview",
+    }
+}
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderExportClusterProps {
@@ -10,10 +25,12 @@ pub struct RenderExportClusterProps {
     pub height_px: u32,
     pub bloom_status: Option<BloomStatus>,
     pub backend_in_flight: bool,
+    pub render_mode: RenderMode,
     pub can_manual_render: bool,
     pub on_render_now: Callback<web_sys::MouseEvent>,
     pub on_download_png: Callback<web_sys::MouseEvent>,
     pub on_download_json: Callback<web_sys::MouseEvent>,
+    pub on_toggle_render_mode: Callback<web_sys::MouseEvent>,
 }
 
 #[function_component(RenderExportCluster)]
@@ -37,6 +54,9 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
         ""
     };
     let status_line = format!("{}{}", prefix, status_core);
+
+    let mode_badge = mode_badge_label(props.render_mode);
+    let mode_toggle_label = mode_toggle_label(props.render_mode);
 
     // Inline badges for bloom progress and backend swap status.
     let bloom_badge = props.bloom_status.as_ref().map(|status| {
@@ -121,12 +141,16 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                     <div class="row gap-2 items-center" data-testid="render-status-badges" aria-live="polite" role="status">
                         { bloom_badge_node.clone() }
                         { backend_badge_node.clone() }
+                        <span class="layer-pill layer-pill--ghost" data-testid="render-mode-badge">{ mode_badge }</span>
                     </div>
                 }
             } else { html! {} } }
             <div class="row gap-2 items-center">
                 <button class="btn btn-primary" data-testid="download-png" aria-label="Download PNG" onclick={props.on_download_png.clone()} disabled={props.loading || props.last_object_url.is_none()}> {"Download PNG"} </button>
                 <button class="btn" data-testid="download-json" aria-label="Download JSON" onclick={props.on_download_json.clone()} disabled={props.loading}> {"Download JSON"} </button>
+                <button class="btn btn-ghost" data-testid="render-mode-toggle" aria-label={mode_toggle_label} onclick={props.on_toggle_render_mode.clone()}>
+                    { mode_toggle_label }
+                </button>
             </div>
         </div>
     }
@@ -139,5 +163,13 @@ mod tests {
     fn status_line_formats() {
         use crate::persistence::RenderTriggerPolicy as P;
         assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+    }
+
+    #[test]
+    fn mode_labels_match_spec() {
+        assert_eq!(mode_badge_label(RenderMode::WasmBloom), "Bloom preview");
+        assert_eq!(mode_badge_label(RenderMode::BackendOnly), "Backend only");
+        assert_eq!(mode_toggle_label(RenderMode::WasmBloom), "Force backend");
+        assert_eq!(mode_toggle_label(RenderMode::BackendOnly), "Use bloom preview");
     }
 }

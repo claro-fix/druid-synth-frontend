@@ -11,3 +11,18 @@ impl Default for RenderMode {
         RenderMode::WasmBloom
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_render_mode_is_bloom() {
+        assert_eq!(RenderMode::default(), RenderMode::WasmBloom);
+    }
+
+    #[test]
+    fn backend_only_is_distinct_from_bloom() {
+        assert_ne!(RenderMode::BackendOnly, RenderMode::WasmBloom);
+    }
+}

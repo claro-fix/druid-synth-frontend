@@ -193,6 +193,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::collections::HashSet;
     use south_north::canvas::{PlacementSpec, StyleSpec};
     use south_north::pf_synth::core::PfSynthArgs;
@@ -366,5 +367,33 @@ mod tests {
             other => panic!("expected send error, got {:?}", other),
         }
         assert_eq!(sends, 1, "stream should stop after first send failure");
+    }
+
+    #[test]
+    fn cancellation_midway_blocks_remaining_passes_and_complete() {
+        clear_pools();
+        let payload = base_payload();
+        let cancelled = Cell::new(false);
+        let mut frames = 0u32;
+        let mut completes = 0u32;
+        let res = render_wasm_progressive(
+            payload,
+            5,
+            || if cancelled.get() { 6 } else { 5 },
+            |msg| {
+                match msg {
+                    ProgressiveMessage::Frame(_) => {
+                        frames += 1;
+                        cancelled.set(true);
+                    }
+                    ProgressiveMessage::Complete { .. } => completes += 1,
+                    ProgressiveMessage::Error { error, .. } => panic!("unexpected error: {}", error),
+                }
+                Ok(())
+            },
+        );
+        assert!(res.is_ok());
+        assert_eq!(frames, 1, "should emit only the first frame before cancellation");
+        assert_eq!(completes, 0, "cancellation must prevent complete emission");
     }
 }
