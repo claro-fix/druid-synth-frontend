@@ -195,6 +195,22 @@ pub fn split_layout() -> Html {
             svc.request(t, payload);
         })
     };
+    // Trigger render when the canvas document or layer metadata (traces/shading) change.
+    let composition_deps = if let Some(store) = canvas_store.as_ref() {
+        let doc_serialized = serde_json::to_string(&(*store.doc)).unwrap_or_default();
+        let metas_serialized = serde_json::to_string(&(*store.metas)).unwrap_or_default();
+        (doc_serialized, metas_serialized, *include_label)
+    } else {
+        (String::new(), String::new(), *include_label)
+    };
+    {
+        let render_trigger_cb = render_trigger.clone();
+        use_effect_with(composition_deps, move |_| {
+            crate::log("SplitLayout: composition changed -> render trigger");
+            render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            || ()
+        });
+    }
     // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.
     {
         let activations = activations.clone();
