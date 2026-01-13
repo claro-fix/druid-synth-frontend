@@ -51,7 +51,8 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
         // Seed a few activation values to produce visible geometry on first render.
         let r_scale_px = use_state(|| persisted_scale as f64);
-        let cache = Rc::new(RefCell::new(crate::LruCache::new(64)));
+        let cache = Rc::new(RefCell::new(crate::LruCache::with_caps(16, 48)));
+        let decoded_cache = Rc::new(RefCell::new(crate::DecodedImageCache::new(6)));
         let object_url = use_state(|| None::<String>);
         let loading = use_state(|| false);
         let error = use_state(|| None::<String>);
@@ -196,6 +197,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             r_bias_px,
             r_scale_px,
             cache,
+            decoded_cache,
             object_url,
             loading,
             error,

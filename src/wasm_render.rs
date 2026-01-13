@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use crate::render_orchestrator::{hash_geometry, RenderPayload};
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode, ThetaSpec};
@@ -12,6 +12,7 @@ use south_north::theta::{JoinPolicy, SamplingPolicy as ThetaSamplingPolicy, Thet
 
 /// Dyadic progressive passes: 1,2,4,8,16,32,64 samples worth of detail.
 const DYADIC_PASSES: [usize; 7] = [2, 4, 8, 16, 32, 64, 128];
+const BUFFER_POOL_MAX_SLOTS: usize = 4;
 
 /// Frame message sent per pass.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +50,7 @@ struct PoolEntry {
 
 thread_local! {
     static BUFFER_POOL: RefCell<HashMap<(u32, u32), PoolEntry>> = RefCell::new(HashMap::new());
+    static BUFFER_POOL_ORDER: RefCell<VecDeque<(u32, u32)>> = RefCell::new(VecDeque::new());
     static GEOMETRY_CACHE: RefCell<HashMap<String, Vec<Geo>>> = RefCell::new(HashMap::new());
 }
 
@@ -56,16 +58,22 @@ fn take_buffers(width: u32, height: u32) -> PoolEntry {
     let len_rgba = (width as usize) * (height as usize) * 4;
     let len_mask = (width as usize) * (height as usize);
     BUFFER_POOL.with(|pool| {
-        let mut pool = pool.borrow_mut();
-        let mut entry = pool.remove(&(width, height)).unwrap_or_default();
-        if entry.rgba.len() != len_rgba {
-            entry.rgba = vec![0; len_rgba];
-        }
-        if entry.mask.len() != len_mask {
-            entry.mask = vec![0; len_mask];
-        }
-        entry.png_scratch.clear();
-        entry
+        BUFFER_POOL_ORDER.with(|order| {
+            let mut pool = pool.borrow_mut();
+            let mut order = order.borrow_mut();
+            if let Some(pos) = order.iter().position(|k| *k == (width, height)) {
+                order.remove(pos);
+            }
+            let mut entry = pool.remove(&(width, height)).unwrap_or_default();
+            if entry.rgba.len() != len_rgba {
+                entry.rgba = vec![0; len_rgba];
+            }
+            if entry.mask.len() != len_mask {
+                entry.mask = vec![0; len_mask];
+            }
+            entry.png_scratch.clear();
+            entry
+        })
     })
 }
 
@@ -73,7 +81,21 @@ fn put_buffers(width: u32, height: u32, mut entry: PoolEntry) {
     entry.mask.fill(0);
     entry.rgba.fill(0);
     BUFFER_POOL.with(|pool| {
-        pool.borrow_mut().insert((width, height), entry);
+        BUFFER_POOL_ORDER.with(|order| {
+            let mut pool = pool.borrow_mut();
+            let mut order = order.borrow_mut();
+            let key = (width, height);
+            if let Some(pos) = order.iter().position(|k| *k == key) {
+                order.remove(pos);
+            }
+            order.push_back(key);
+            pool.insert(key, entry);
+            while order.len() > BUFFER_POOL_MAX_SLOTS {
+                if let Some(evicted) = order.pop_front() {
+                    pool.remove(&evicted);
+                }
+            }
+        })
     });
 }
 
@@ -214,6 +236,7 @@ mod tests {
 
     fn clear_pools() {
         BUFFER_POOL.with(|p| p.borrow_mut().clear());
+        BUFFER_POOL_ORDER.with(|o| o.borrow_mut().clear());
         GEOMETRY_CACHE.with(|c| c.borrow_mut().clear());
     }
 
@@ -395,5 +418,23 @@ mod tests {
         assert!(res.is_ok());
         assert_eq!(frames, 1, "should emit only the first frame before cancellation");
         assert_eq!(completes, 0, "cancellation must prevent complete emission");
+    }
+
+    #[test]
+    fn buffer_pool_is_capped_by_slot_count() {
+        clear_pools();
+        let mut payload = base_payload();
+        let sizes = [(256, 256), (512, 512), (640, 640), (800, 800), (1024, 1024)];
+        for (idx, (w, h)) in sizes.iter().enumerate() {
+            payload.doc.canvas_size = (*w, *h);
+            payload.size = crate::core::RenderSize::Custom(*w);
+            let _ = render_wasm_progressive(payload.clone(), idx as u64, || idx as u64, |_| Ok(()));
+        }
+        BUFFER_POOL.with(|p| {
+            BUFFER_POOL_ORDER.with(|o| {
+                assert!(p.borrow().len() <= BUFFER_POOL_MAX_SLOTS, "pool should be bounded");
+                assert!(o.borrow().len() <= BUFFER_POOL_MAX_SLOTS, "order should track bounded pool");
+            });
+        });
     }
 }

@@ -27,6 +27,7 @@ pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) r_bias_px: UseStateHandle<f64>,
     pub(crate) r_scale_px: UseStateHandle<f64>,
     pub(crate) cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
+    pub(crate) decoded_cache: std::rc::Rc<std::cell::RefCell<crate::DecodedImageCache>>,
     pub(crate) object_url: UseStateHandle<Option<String>>,
     pub(crate) loading: UseStateHandle<bool>,
     pub(crate) error: UseStateHandle<Option<String>>,
@@ -63,6 +64,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         r_bias_px: UseStateHandle<f64>,
         r_scale_px: UseStateHandle<f64>,
         cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
+        decoded_cache: std::rc::Rc<std::cell::RefCell<crate::DecodedImageCache>>,
         object_url: UseStateHandle<Option<String>>,
         loading: UseStateHandle<bool>,
         error: UseStateHandle<Option<String>>,
@@ -87,6 +89,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             r_bias_px,
             r_scale_px,
             cache,
+            decoded_cache,
             object_url,
             loading,
             error,
@@ -116,6 +119,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         r_bias_px: UseStateHandle<f64>,
         r_scale_px: UseStateHandle<f64>,
         cache: std::rc::Rc<std::cell::RefCell<crate::LruCache>>,
+        decoded_cache: std::rc::Rc<std::cell::RefCell<crate::DecodedImageCache>>,
         object_url: UseStateHandle<Option<String>>,
         loading: UseStateHandle<bool>,
         error: UseStateHandle<Option<String>>,
@@ -145,6 +149,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             r_bias_px,
             r_scale_px,
             cache,
+            decoded_cache,
             object_url,
             loading,
             error,
@@ -295,14 +300,49 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 stats.sample_count, stats.r_min, stats.r_max, stats.any_negative
             ));
         }
+
+        let started_ms = self.clock.now_ms();
+        let cache_key_tuple = (geom_hash.clone(), style_hash.clone(), payload.size.pixels(), payload.include_label);
+        if render_mode_val == RenderMode::WasmBloom {
+            if let Some(decoded) = self.decoded_cache.borrow_mut().get(&cache_key_tuple) {
+                let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+                let stale = self.core.borrow().in_flight_req_id != Some(req_id);
+                self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+                if !stale {
+                    self.object_url.set(Some(decoded.url.clone()));
+                    super::globals::set_global_last_object_url(Some(decoded.url));
+                    self.img_decoding.set(false);
+                    *self.last_completed_id.borrow_mut() = req_id;
+                    super::globals::set_bloom_status(None);
+                }
+                self.loading.set(false);
+                return;
+            }
+
+            if let Some(url) = self.cache.borrow_mut().get(crate::CacheKind::BackendFinal, &cache_key_tuple).cloned() {
+                let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+                let stale = self.core.borrow().in_flight_req_id != Some(req_id);
+                self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+                if !stale {
+                    self.object_url.set(Some(url.clone()));
+                    super::globals::set_global_last_object_url(Some(url));
+                    self.img_decoding.set(false);
+                    *self.last_completed_id.borrow_mut() = req_id;
+                    super::globals::set_bloom_status(None);
+                }
+                self.loading.set(false);
+                return;
+            }
+        }
+
         let cache = self.cache.clone();
+        let decoded_cache = self.decoded_cache.clone();
         let object_url = self.object_url.clone();
         let loading = self.loading.clone();
         let error = self.error.clone();
         let img_decoding = self.img_decoding.clone();
         let last_completed_id = self.last_completed_id.clone();
         let core_rc = self.core.clone();
-        let started_ms = self.clock.now_ms();
         let geom_hash_cl = geom_hash.clone();
         let style_hash_cl = style_hash.clone();
         let progressive_cb = self.on_progressive.clone();
@@ -315,6 +355,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
 
         let backend_launcher: std::rc::Rc<dyn Fn()> = {
             let cache = cache.clone();
+            let decoded_cache = decoded_cache.clone();
             let object_url = object_url.clone();
             let loading = loading.clone();
             let error = error.clone();
@@ -341,9 +382,27 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 let geom_hash_cloned = geom_hash_cl.clone();
                 let style_hash_cloned = style_hash_cl.clone();
                 let full_hash_cloned = full_hash_cl.clone();
+                let decoded_cache = decoded_cache.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let key = (geom_hash_cloned.clone(), style_hash_cloned.clone(), payload.size.pixels(), payload.include_label);
-                    if let Some(url) = cache.borrow_mut().get(&key).cloned() {
+
+                    if let Some(decoded) = decoded_cache.borrow_mut().get(&key) {
+                        log("orchestrator: decoded cache hit (execute)");
+                        let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
+                        let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
+                        core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                        if !stale {
+                            object_url.set(Some(decoded.url.clone()));
+                            super::globals::set_global_last_object_url(Some(decoded.url));
+                            img_decoding.set(false);
+                            *last_completed_id.borrow_mut() = req_id;
+                            super::globals::set_bloom_status(None);
+                        }
+                        loading.set(false);
+                        return;
+                    }
+
+                    if let Some(url) = cache.borrow_mut().get(crate::CacheKind::BackendFinal, &key).cloned() {
                         log("orchestrator: cache hit (execute)");
                         let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
                         let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
@@ -351,6 +410,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                         if !stale {
                             object_url.set(Some(url.clone()));
                             super::globals::set_global_last_object_url(Some(url));
+                            img_decoding.set(false);
                             *last_completed_id.borrow_mut() = req_id;
                             super::globals::set_bloom_status(None);
                         }
@@ -396,19 +456,26 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                             opts.set_type("image/png");
                             let blob = Blob::new_with_u8_array_sequence_and_options(&blob_parts, &opts).unwrap();
                             let url = Url::create_object_url_with_blob(&blob).unwrap();
-                            cache.borrow_mut().put(key, url.clone());
+                            cache.borrow_mut().put(crate::CacheKind::BackendFinal, key.clone(), url.clone());
                             super::globals::set_global_last_object_url(Some(url.clone()));
                             img_decoding.set(true);
                             let object_url2 = object_url.clone();
                             let img_decoding2 = img_decoding.clone();
+                            let decoded_cache2 = decoded_cache.clone();
+                            let key_for_decoded = key.clone();
                             let url_for_async = url.clone();
                             wasm_bindgen_futures::spawn_local(async move {
                                 let image = HtmlImageElement::new().unwrap();
                                 image.set_src(&url_for_async);
                                 let _ = JsFuture::from(image.decode()).await;
                                 object_url2.set(Some(url_for_async.clone()));
-                                super::globals::set_global_last_object_url(Some(url_for_async));
+                                super::globals::set_global_last_object_url(Some(url_for_async.clone()));
                                 img_decoding2.set(false);
+                                #[cfg(target_arch = "wasm32")]
+                                let decoded = crate::DecodedImage { url: url_for_async.clone(), image };
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let decoded = crate::DecodedImage { url: url_for_async.clone() };
+                                decoded_cache2.borrow_mut().put(key_for_decoded, decoded);
                             });
                             *last_completed_id.borrow_mut() = req_id;
                             super::globals::set_bloom_status(None);

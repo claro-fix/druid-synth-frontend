@@ -67,7 +67,8 @@ Stage 4 — UI wiring and badges
 
 Stage 5 — Tests and validation
 - Unit: geometry-hash stability across style-only edits; backend gating after 7 passes; cache hit returns without dispatch; URL revoke on eviction.
-- WASM/integration: progressive frames stream and latest-wins; style-only edits reuse geometry buffers; bloom frames avoid object URLs; buffer reuse observed across passes.
+- WASM/integration: progressive frames stream and latest-wins; style-only edits reuse geometry buffers; bloom frames avoid object URLs; buf
+fer reuse observed across passes.
 
 ## Deliverables
 - Code: src/render_orchestrator/*, src/wasm_render.rs (worker entry), UI badges/state hooks.
