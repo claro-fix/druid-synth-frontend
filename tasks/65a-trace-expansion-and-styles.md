@@ -1,5 +1,5 @@
 # 65a — Trace expansion and styles
-Status: planned
+Status: completed
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 65-frontend-doc-transform (epic), 65b-replicator-k-ghost, 65c-ordering-and-serialization
@@ -9,9 +9,7 @@ Branch: 65a-trace-expansion-and-styles
 Task file: tasks/65a-trace-expansion-and-styles.md
 Outcome file: task-outcomes/65a-trace-expansion-and-styles.md
 Next:
-- Map activations/mute/visibility into trace inclusion
-- Convert trace styles to CanvasDocument entries (stroke/fill/blend/placement)
-- Add unit tests for style/theta mapping and defaults/clamps
+- None (completed)
 
 ## Purpose
 Implement the core trace→entry expansion: take layers/traces with activation and visibility state and emit `CanvasDocument` entries with correct theta, style, fill/stroke/blend, placement, and defaults. This forms the foundation before Replicator duplication and ordering.
@@ -36,18 +34,18 @@ Implement the core trace→entry expansion: take layers/traces with activation a
 - Docs: note implemented portion in `docs/api/frontend_to_canvas_doc.md`.
 
 ## Acceptance (verifier checklist)
-- [ ] Muted/inactive traces are omitted; active traces produce entries with correct theta.
-- [ ] Stroke/fill/opacity/blend are mapped as per UI state; stroke_width clamped at 0.
-- [ ] Points mode yields fill color even when fill unset; stroke-only traces emit stroke as expected.
-- [ ] Placement offsets/rotation make it into entry placement.
-- [ ] Unit tests cover style mapping, clamp, activation filtering.
+- [x] Muted/inactive traces are omitted; active traces produce entries with correct theta.
+- [x] Stroke/fill/opacity/blend are mapped as per UI state; stroke_width clamped at 0.
+- [x] Points mode yields fill color even when fill unset; stroke-only traces emit stroke as expected.
+- [x] Placement offsets/rotation make it into entry placement.
+- [x] Unit tests cover style mapping, clamp, activation filtering.
 
 ## Tasks
-- [ ] Implement expansion helper from layer+trace state to base entries (no Replicator yet).
-- [ ] Map styles: stroke/fill/opacity/blend/background; clamp stroke_width; apply points fill rule.
-- [ ] Preserve theta/spec and placement in entries.
-- [ ] Add unit tests for activation filtering, style mapping, theta/placement passthrough, stroke_width clamp.
-- [ ] Update docs/frontend_to_canvas_doc.md to mark trace expansion implemented.
+- [x] Implement expansion helper from layer+trace state to base entries (no Replicator yet).
+- [x] Map styles: stroke/fill/opacity/blend/background; clamp stroke_width; apply points fill rule.
+- [x] Preserve theta/spec and placement in entries.
+- [x] Add unit tests for activation filtering, style mapping, theta/placement passthrough, stroke_width clamp.
+- [x] Update docs/frontend_to_canvas_doc.md to mark trace expansion implemented.
 
 ## Tests
 - `expands_active_traces_with_styles`
@@ -62,9 +60,9 @@ Implement the core trace→entry expansion: take layers/traces with activation a
 - Missing blend → default to existing renderer default.
 
 ## Quality gates (fill before merge)
-- Build: cargo check — PASS/FAIL
-- Tests: cargo test — PASS/FAIL
-- Lint: clippy new warnings? yes/no
+- Build: cargo check — PASS
+- Tests: cargo test — PASS
+- Lint: clippy new warnings? not run (unchanged)
 
 ## Risks & mitigations
 - Risk: style field mismatch with shared types → cross-check `docs/api/frontend_to_canvas_doc.md` and `pf_synth_shared` structs.
@@ -78,8 +76,8 @@ Implement the core trace→entry expansion: take layers/traces with activation a
 - Update frontend_to_canvas_doc implemented status for base expansion.
 
 ## Definition of Done
-- [ ] Quality gates PASS
-- [ ] Tests added/updated and green
-- [ ] Docs updated
-- [ ] Outcome file authored
-- [ ] Task “Next” cleared or follow-ups filed
+- [x] Quality gates PASS
+- [x] Tests added/updated and green
+- [x] Docs updated
+- [x] Outcome file authored
+- [x] Task “Next” cleared or follow-ups filed

@@ -114,9 +114,10 @@ Render ordering
 Layer index (ascending) → trace index (ascending) → replica index (ascending). This order is stable and deterministic for hashing and caching.
 
 Validation and determinism
---------------------------
+---------------------------
 - Reject empty output (no entries) or surface it as a user-facing error.
-- Clamp `fill_alpha` to [0,1]; sanitize `stroke_width` to `>=0` before Stroke creation.
+- Clamp `fill_alpha` to [0,1]; sanitize `stroke_width` to `>=0` before Stroke creation (drop stroke if 0); points mode fills from stroke color with alpha=1 when fill is unset.
+- Apply activations/mute and visibility before expansion; invisible layers skip all traces.
 - Keep sample counts explicit; no adaptive sampling.
 - Hashes: geometry hash covers args/theta/placement; style hash covers style; both feed cache keys.
 

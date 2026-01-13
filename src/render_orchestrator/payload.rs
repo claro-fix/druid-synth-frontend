@@ -132,23 +132,20 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-/// Assemble a render payload from UI state (muted activations already applied).
-/// Apply activations/mute and visibility before dispatching to orchestrator.
-pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> CanvasDocument {
+/// Expand traces into CanvasEntry list (no Replicator), applying activations, visibility, and style mapping.
+pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> Vec<south_north::canvas::CanvasEntry> {
     let effective = apply_mute(activations, muted);
     let effective_v: Vec<f64> = effective.iter().map(|&x| x as f64).collect();
 
-    let mut doc_clone = doc.clone();
-    for entry in doc_clone.entries.iter_mut() {
-        entry.args.v = effective_v.clone();
-    }
-
     let mut entries = Vec::new();
-    for (idx, entry) in doc_clone.entries.iter().enumerate() {
+    for (idx, entry) in doc.entries.iter().enumerate() {
+        let mut base_entry = entry.clone();
+        base_entry.args.v = effective_v.clone();
+
         let meta = match metas.get(idx) {
             Some(m) => m,
             None => {
-                entries.push(entry.clone());
+                entries.push(base_entry);
                 continue;
             }
         };
@@ -159,14 +156,15 @@ pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta
 
         let traces = if meta.traces.is_empty() { LayerMeta::default_traces() } else { meta.traces.clone() };
         for trace in traces {
-            let mut traced_entry = entry.clone();
+            let mut traced_entry = base_entry.clone();
             traced_entry.theta = match trace.render_mode {
                 TraceRenderMode::Stroke => ThetaSpec::path(trace.theta_start, trace.theta_end, traced_entry.theta.samples),
                 TraceRenderMode::Points => ThetaSpec::points(trace.theta_start, trace.theta_end, traced_entry.theta.samples),
             };
 
             let mut style = traced_entry.style.clone();
-            style.stroke = (trace.stroke_width > 0.0).then(|| Stroke::new(trace.stroke_width, trace.stroke_color));
+            let stroke_width = trace.stroke_width.max(0.0);
+            style.stroke = (stroke_width > 0.0).then(|| Stroke::new(stroke_width, trace.stroke_color));
             style.fill = match trace.render_mode {
                 TraceRenderMode::Points => CanvasFill::flat_with_alpha(trace.stroke_color, 1.0),
                 TraceRenderMode::Stroke if trace.fill => CanvasFill::flat_with_alpha(trace.fill_color, trace.fill_alpha),
@@ -194,11 +192,14 @@ pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta
         }
     }
 
-    if entries.is_empty() {
-        doc_clone
-    } else {
-        CanvasDocument { version: doc_clone.version.clone(), canvas_size: doc_clone.canvas_size, entries }
-    }
+    entries
+}
+
+/// Assemble a render payload from UI state (muted activations already applied).
+/// Apply activations/mute and visibility before dispatching to orchestrator.
+pub fn apply_activations_and_visibility(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f32], muted: &[bool]) -> CanvasDocument {
+    let entries = expand_traces(doc, metas, activations, muted);
+    CanvasDocument { version: doc.version.clone(), canvas_size: doc.canvas_size, entries }
 }
 
 /// Wrap a prebuilt document into a render payload (no mutation inside orchestrator).
@@ -212,7 +213,10 @@ mod tests {
     use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
     use south_north::math::SD as SN_SD;
     use south_north::pf_synth::core::PfSynthArgs;
-    use south_north::style::BlendMode;
+    use south_north::style::{BlendMode, Color, PathCap, PathJoin};
+    use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState};
+    use crate::model::layer_meta::LayerMeta;
+    use south_north::canvas::CanvasFill;
 
     fn base_payload() -> RenderPayload {
         let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
@@ -255,5 +259,136 @@ mod tests {
         let s1 = hash_style(&p1).expect("style hash ok");
         let s2 = hash_style(&p2).expect("style hash ok");
         assert_eq!(s1, s2, "style hash should stay stable when geometry changes");
+    }
+
+    #[test]
+    fn stroke_width_clamps_and_drops_when_zero_or_negative() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 256.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (256, 256), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        if let Some(trace) = meta.traces.first_mut() {
+            trace.stroke_width = -2.0;
+        }
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 1);
+        assert!(out.entries[0].style.stroke.is_none(), "stroke should be removed when width clamps to zero");
+    }
+
+    #[test]
+    fn points_mode_sets_fill_from_stroke_color() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 128.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        if let Some(trace) = meta.traces.first_mut() {
+            trace.render_mode = TraceRenderMode::Points;
+            trace.stroke_color = Color::new(0.25, 0.5, 0.75, 0.6);
+        }
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 1);
+        match &out.entries[0].style.fill {
+            CanvasFill::Flat { color, alpha } => {
+                assert_eq!(color.r, 0.25);
+                assert_eq!(color.g, 0.5);
+                assert_eq!(color.b, 0.75);
+                assert_eq!(color.a, 0.6);
+                assert_eq!(*alpha, 1.0, "points fill alpha should be forced to 1.0 multiplier");
+            }
+            other => panic!("unexpected fill for points mode: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn invisible_layer_drops_entries() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 64.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (64, 64), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        meta.visible = false;
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert!(out.entries.is_empty(), "invisible layer should drop entries");
+    }
+
+    #[test]
+    fn shading_and_blend_mapping_applied() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 200.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (200, 200), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        meta.blend_mode = BlendMode::Screen;
+        if let Some(trace) = meta.traces.first_mut() {
+            trace.shading = ShadingPreset::Soft;
+            trace.blend_mode = Some(BlendMode::Multiply);
+        }
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 1);
+        let style = &out.entries[0].style;
+        assert_eq!(style.blend_mode, BlendMode::Multiply, "trace blend overrides layer blend");
+        assert_eq!(style.path_join, PathJoin::Round);
+        assert_eq!(style.line_cap, PathCap::Round);
+    }
+
+    #[test]
+    fn ordering_is_layer_then_trace() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 100.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (100, 100), entries: vec![entry.clone(), entry.clone()] };
+
+        let mut meta1 = LayerMeta::new("layer-1", "Layer 1");
+        let mut t1 = TraceState::default();
+        t1.theta_start = -1.0;
+        t1.theta_end = 1.0;
+        meta1.traces = vec![t1];
+
+        let mut meta2 = LayerMeta::new("layer-2", "Layer 2");
+        let mut t2a = TraceState::default();
+        t2a.theta_start = 2.0;
+        t2a.theta_end = 3.0;
+        let mut t2b = TraceState::default();
+        t2b.theta_start = 4.0;
+        t2b.theta_end = 5.0;
+        meta2.traces = vec![t2a, t2b];
+
+        let entries = expand_traces(&doc, &[meta1, meta2], &[1.0], &[false]);
+        let starts: Vec<f64> = entries.iter().map(|e| e.theta.start).collect();
+        assert_eq!(starts, vec![-1.0, 2.0, 4.0]);
     }
 }
