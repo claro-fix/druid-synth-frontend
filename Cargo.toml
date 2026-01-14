@@ -18,8 +18,8 @@ test-api = []
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
 wasm-bindgen = "0.2.106"
-gloo = "0.10" # for File/Storage/Timers etc.
-gloo-timers = { version = "0.3", features = ["futures"] }
+gloo = "0.6" # for File/Storage/Timers etc.
+gloo-timers = { version = "0.2", features = ["futures"] }
 gloo-file = { version = "0.3", features = ["futures"] }
 gloo-net = "0.4"
 serde = { version = "1.0", features = ["derive"] }
