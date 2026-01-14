@@ -1,9 +1,15 @@
 # 65d — WASM two-trace pre-dispatch checkpoint
-Status: planned
+Status: completed
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 65-frontend-doc-transform (epic), 65a/65b/65c
 Depends on: 65a, 65b, 65c
+
+Branch: 65d-wasm-two-trace-pre-dispatch
+Task file: tasks/65d-wasm-two-trace-pre-dispatch.md
+Outcome file: task-outcomes/65d-wasm-two-trace-pre-dispatch.md
+Next:
+- None (completed)
 
 ## Purpose
 Define the wasm/integration fixture that asserts the frontend emits a fully expanded `CanvasDocument` with two distinct traces before any backend call. This serves as a regression guard for multi-trace styling and ordering.
@@ -22,17 +28,17 @@ Define the wasm/integration fixture that asserts the frontend emits a fully expa
 - No backend call is made in this test; it inspects the payload before send.
 
 ## Tasks
-- [ ] Build wasm/integration harness that captures the assembled request body before dispatch.
-- [ ] Populate the fixture traces as specified above.
-- [ ] Assert: two entries exist with expected theta ranges, styles, modes, and ordering.
-- [ ] Assert: JSON serialization round-trips the document.
-- [ ] Wire into wasm test runner (per docs/a11y/wasm tests guidance) and ensure it is stable/flaky-free.
+- [x] Build wasm/integration harness that captures the assembled request body before dispatch.
+- [x] Populate the fixture traces as specified above.
+- [x] Assert: two entries exist with expected theta ranges, styles, modes, and ordering.
+- [x] Assert: JSON serialization round-trips the document.
+- [x] Wire into wasm test runner (per docs/a11y/wasm tests guidance) and ensure it is stable/flaky-free.
 
 ## Edge cases to cover
 - Ensure ghost is false when K=1 so document is not empty.
 - Verify color channel ordering (RGBA) matches frontend style mapping.
 
 ## Definition of Done
-- [ ] Test added and passing in wasm/integration suite.
-- [ ] Fixture documented here and in code comments if helpful.
+- [x] Test added and passing in wasm/integration suite.
+- [x] Fixture documented here and in code comments if helpful.
 
