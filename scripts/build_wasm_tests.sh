@@ -10,7 +10,6 @@ cd "$ROOT_DIR"
 TARGET_DIR="target/wasm32-unknown-unknown/debug"
 OUT_DIR="target/wasm-tests"
 PKG_DIR="$OUT_DIR/pkg"
-REQUIRED_WBG_VERSION="0.2.88"
 
 mkdir -p "$PKG_DIR"
 
@@ -45,32 +44,10 @@ if [ ${#WASM_FILES[@]} -eq 0 ]; then
   exit 1
 fi
 
-# 3) Generate JS glue using wasm-bindgen (ensure installed and version-matched)
-ensure_wasm_bindgen() {
-  if ! command -v wasm-bindgen >/dev/null 2>&1; then
-    echo "Installing wasm-bindgen-cli $REQUIRED_WBG_VERSION (cargo)..." >&2
-    cargo install wasm-bindgen-cli --version "$REQUIRED_WBG_VERSION" --locked
-  else
-    local installed
-    installed=$(wasm-bindgen --version | awk '{print $2}')
-    if [ "$installed" != "$REQUIRED_WBG_VERSION" ]; then
-      echo "Updating wasm-bindgen-cli from $installed to $REQUIRED_WBG_VERSION..." >&2
-      cargo install wasm-bindgen-cli --version "$REQUIRED_WBG_VERSION" --locked --force
-    fi
-  fi
-
-  # wasm-bindgen-cli ships wasm-bindgen-test-runner; ensure it is on PATH too
-  if ! command -v wasm-bindgen-test-runner >/dev/null 2>&1; then
-    echo "wasm-bindgen-test-runner missing; reinstalling wasm-bindgen-cli $REQUIRED_WBG_VERSION..." >&2
-    cargo install wasm-bindgen-cli --version "$REQUIRED_WBG_VERSION" --locked --force
-  fi
-}
-
-ensure_wasm_bindgen
-
-if ! wasm-bindgen --help | grep -q -- "--test"; then
-  echo "wasm-bindgen appears to lack --test support; expected $REQUIRED_WBG_VERSION with test harness support." >&2
-  exit 1
+# 3) Generate JS glue using wasm-bindgen (ensure installed)
+if ! command -v wasm-bindgen >/dev/null 2>&1; then
+  echo "Installing wasm-bindgen-cli (cargo)..." >&2
+  cargo install wasm-bindgen-cli --locked
 fi
 
 # Clean output pkg
@@ -84,7 +61,6 @@ for wasm in "${WASM_FILES[@]}"; do
   wasm-bindgen "$wasm" \
     --target web \
     --no-typescript \
-    --test \
     --out-dir "$PKG_DIR/$stem"
 
   entry_js=$(ls "$PKG_DIR/$stem"/*.js | head -n1 || true)
@@ -124,35 +100,6 @@ for wasm in "${WASM_FILES[@]}"; do
         p.textContent = m;
         container.appendChild(p);
       };
-
-      const attachSaver = () => {
-        if (document.getElementById('download-render')) return;
-        const canvas = document.querySelector('canvas');
-        const img = document.querySelector('img');
-        let href = '';
-        let label = '';
-        if (canvas && typeof canvas.toDataURL === 'function') {
-          href = canvas.toDataURL('image/png');
-          label = 'Download canvas PNG';
-        } else if (img && img.src) {
-          href = img.src;
-          label = 'Download render image';
-        } else {
-          return;
-        }
-        const link = document.createElement('a');
-        link.id = 'download-render';
-        link.href = href;
-        link.download = 'render.png';
-        link.textContent = label;
-        link.style.display = 'inline-block';
-        link.style.marginTop = '12px';
-        document.body.appendChild(link);
-      };
-
-      const observer = new MutationObserver(() => attachSaver());
-      observer.observe(document.body, { subtree: true, childList: true });
-      attachSaver();
       try {
         import('./$entry_base').then(async (mod) => {
           // Initialize (wasm-bindgen normally auto-starts; safeguard explicit call if exported default is init)

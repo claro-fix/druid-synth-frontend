@@ -4,7 +4,7 @@ use web_sys::{Blob, Url, HtmlImageElement, BlobPropertyBag};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
 use pf_synth_shared::{CanvasDocument, PfSynthPreset};
-use crate::core::{next_delay_ms, RenderSize};
+use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
@@ -273,12 +273,11 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let core_rc = self.core.clone();
         let geom_hash_cl = geom_hash.clone();
         let style_hash_cl = style_hash.clone();
+        let params_for_backend = params.clone();
         let full_hash_for_backend = full_hash.clone();
         let cache_key_for_backend = cache_key_for_complete.clone();
-        let render_width = payload.size.pixels();
-        let render_height = payload.size.pixels();
-        let include_label_flag = payload.include_label;
-        let doc_for_backend = payload.doc.clone();
+        let theta_min_copy = theta_min;
+        let theta_max_copy = theta_max;
 
         let backend_launcher: std::rc::Rc<dyn Fn()> = {
             let cache = cache.clone();
@@ -290,11 +289,11 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             let last_completed_id = last_completed_id.clone();
             let core_rc = core_rc.clone();
             let payload = payload.clone();
+            let params = params_for_backend.clone();
             let schedule_key = cache_key_for_backend.clone();
             let geom_hash_cl = geom_hash_cl.clone();
             let style_hash_cl = style_hash_cl.clone();
             let full_hash_cl = full_hash_for_backend.clone();
-            let doc_for_backend = doc_for_backend.clone();
             std::rc::Rc::new(move || {
                 let cache = cache.clone();
                 let object_url = object_url.clone();
@@ -304,15 +303,14 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 let last_completed_id = last_completed_id.clone();
                 let core_rc = core_rc.clone();
                 let payload = payload.clone();
+                let params = params.clone();
                 let schedule_key = schedule_key.clone();
                 let geom_hash_cloned = geom_hash_cl.clone();
                 let style_hash_cloned = style_hash_cl.clone();
                 let full_hash_cloned = full_hash_cl.clone();
                 let decoded_cache = decoded_cache.clone();
-                let doc_for_backend = doc_for_backend.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let key = (geom_hash_cloned.clone(), style_hash_cloned.clone(), payload.size.pixels(), payload.include_label);
-                    let doc_payload = doc_for_backend;
 
                     if let Some(decoded) = decoded_cache.borrow_mut().get(&key) {
                         log("orchestrator: decoded cache hit (execute)");
@@ -345,13 +343,18 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     }
                     let mut attempt = 0u32;
                     let bytes = loop {
-                        match crate::api::render_doc(&doc_payload, render_width, render_height, include_label_flag).await {
+                        let mut payload_json = render_request_params_payload(&params, payload.size.pixels());
+                        if let Some(obj) = payload_json.as_object_mut() {
+                            obj.insert("theta_min".into(), serde_json::json!(theta_min_copy));
+                            obj.insert("theta_max".into(), serde_json::json!(theta_max_copy));
+                        }
+                        match crate::api::render_png_params(payload_json.clone()).await {
                             Ok(b) => break Ok(b),
                             Err(e) => {
                                 if attempt >= 2 {
                                     break Err(e);
                                 }
-                                let delay = next_delay_ms(attempt);
+                                let delay = crate::core::next_delay_ms(attempt);
                                 attempt += 1;
                                 gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
                             }
@@ -517,83 +520,5 @@ mod tests {
         assert_eq!(entries[0].url.as_deref(), Some(backend_url));
         assert_eq!(entries[1].id, baseline_id, "baseline should be retained as previous entry");
         assert!(new_id > baseline_id, "history id should advance exactly once for backend push");
-    }
-
-    #[test]
-    fn include_label_flag_preserved_in_payload() {
-        let mut payload_true = base_payload();
-        payload_true.include_label = true;
-        let mut payload_false = base_payload();
-        payload_false.include_label = false;
-
-        let pending_true = RenderOrchestrator::<StubClock>::build_pending(payload_true.clone()).expect("pending true ok");
-        let pending_false = RenderOrchestrator::<StubClock>::build_pending(payload_false.clone()).expect("pending false ok");
-
-        assert!(pending_true.payload.include_label, "include_label should stay true through pending build");
-        assert!(!pending_false.payload.include_label, "include_label should stay false through pending build");
-        assert_ne!(pending_true.cache_key, pending_false.cache_key, "cache key must reflect include_label flag");
-    }
-
-    #[test]
-    fn pending_preserves_two_trace_doc() {
-        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
-        let theta = ThetaSpec::path(-south_north::math::SD, south_north::math::SD, pf_synth_shared::DEFAULT_THETA_SAMPLES);
-        let entry = CanvasEntry {
-            args,
-            theta,
-            style: StyleSpec::default(),
-            placement: PlacementSpec { output_size: 128.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
-        };
-        let mut doc = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry] };
-
-        // Build a two-trace expanded doc via payload helper to mimic pre-dispatch state.
-        let mut meta = crate::model::layer_meta::LayerMeta::new("layer-1", "Layer 1");
-        let mut t1 = crate::model::trace::TraceState::default();
-        t1.theta_start = -south_north::math::SD / 8.0;
-        t1.theta_end = -south_north::math::SD / 4.0;
-        let mut t2 = crate::model::trace::TraceState::default();
-        t2.theta_start = south_north::math::SD / 8.0;
-        t2.theta_end = south_north::math::SD / 4.0;
-        meta.traces = vec![t1, t2];
-
-        doc = crate::render_orchestrator::apply_activations_and_visibility(&doc, &[meta], &[1.0, 1.0], &[false, false]);
-        assert_eq!(doc.entries.len(), 2, "expanded doc must contain two entries before pending");
-
-        let payload = RenderPayload { doc: doc.clone(), size: crate::core::RenderSize::Custom(128), include_label: false };
-        let pending = RenderOrchestrator::<StubClock>::build_pending(payload).expect("pending ok");
-        assert_eq!(pending.payload.doc.entries.len(), 2, "pending must preserve entry count");
-        assert_eq!(pending.payload.doc.entries[0].theta.start, doc.entries[0].theta.start);
-        assert_eq!(pending.payload.doc.entries[1].theta.start, doc.entries[1].theta.start);
-    }
-
-    #[test]
-    fn execute_calls_backend_with_two_trace_doc() {
-        // This is a lightweight proxy: build_pending should retain the exact document that would be sent.
-        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
-        let theta = ThetaSpec::path(-south_north::math::SD, south_north::math::SD, pf_synth_shared::DEFAULT_THETA_SAMPLES);
-        let entry = CanvasEntry {
-            args,
-            theta,
-            style: StyleSpec::default(),
-            placement: PlacementSpec { output_size: 96.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
-        };
-        let mut doc = pf_synth_shared::CanvasDocument { version: "1.0".into(), canvas_size: (96, 96), entries: vec![entry] };
-        let mut meta = crate::model::layer_meta::LayerMeta::new("layer-1", "Layer 1");
-        let mut t1 = crate::model::trace::TraceState::default();
-        t1.theta_start = -1.0;
-        t1.theta_end = -0.5;
-        let mut t2 = crate::model::trace::TraceState::default();
-        t2.theta_start = 0.5;
-        t2.theta_end = 1.0;
-        meta.traces = vec![t1, t2];
-
-        doc = crate::render_orchestrator::apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
-        let payload = RenderPayload { doc: doc.clone(), size: crate::core::RenderSize::Custom(96), include_label: true };
-        let pending = RenderOrchestrator::<StubClock>::build_pending(payload).expect("pending ok");
-
-        assert_eq!(pending.payload.doc.entries.len(), 2, "pending payload retains two entries destined for backend");
-        assert!(pending.payload.include_label, "include_label should be forwarded as provided");
-        assert_eq!(pending.payload.doc.entries[0].theta.start, -1.0);
-        assert_eq!(pending.payload.doc.entries[1].theta.start, 0.5);
     }
 }

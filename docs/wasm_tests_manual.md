@@ -9,7 +9,6 @@ Prerequisites
 -------------
 - Rust toolchain with target `wasm32-unknown-unknown` installed.
 - `wasm-bindgen-cli` (the build script auto-installs if missing).
-- Version train alignment: keep wasm-bindgen CLI 0.2.x in lockstep with wasm-bindgen-test 0.3.x and wasm-bindgen-futures 0.4.x (same patch, e.g., 0.2.88/0.3.88/0.4.88). Mismatches drop the test runtime in the generated JS.
 - Python 3 (for quick static file serving) or any static HTTP server.
 - Chrome or Firefox (headless WebDriver optional).
 
@@ -103,4 +102,3 @@ Revision Log
 Maintainer Notes
 ----------------
 Keep this doc deterministic: update when build script or harness strategy changes. Avoid including transient paths.
-When bumping wasm-bindgen, update the trio together (CLI 0.2.x, test 0.3.x, futures 0.4.x on the same patch) and refresh Cargo.lock plus the installed wasm-bindgen-cli version.

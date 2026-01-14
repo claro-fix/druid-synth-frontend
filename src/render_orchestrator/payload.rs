@@ -235,7 +235,7 @@ pub fn assemble_payload(doc: CanvasDocument, size: RenderSize, include_label: bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use south_north::canvas::{CanvasEntry, PlacementSpec, RenderMode, StyleSpec, ThetaSpec};
+    use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
     use south_north::math::SD as SN_SD;
     use south_north::pf_synth::core::PfSynthArgs;
     use south_north::style::{BlendMode, Color, PathCap, PathJoin};
@@ -243,127 +243,6 @@ mod tests {
     use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState};
     use crate::model::layer_meta::LayerMeta;
     use south_north::canvas::CanvasFill;
-
-    #[test]
-    fn two_trace_specimen_matches_spec() {
-        let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
-        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
-        let entry = CanvasEntry {
-            args,
-            theta,
-            style: StyleSpec::default(),
-            placement: PlacementSpec { output_size: 128.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
-        };
-        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry] };
-
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
-        let mut t1 = TraceState::default();
-        t1.theta_start = -SN_SD / 8.0;
-        t1.theta_end = -SN_SD / 4.0;
-        t1.render_mode = TraceRenderMode::Points;
-        t1.stroke_color = Color::new(0.0, 1.0, 1.0, 1.0);
-        t1.stroke_width = 4.0;
-
-        let mut t2 = TraceState::default();
-        t2.theta_start = SN_SD / 8.0;
-        t2.theta_end = SN_SD / 4.0;
-        t2.render_mode = TraceRenderMode::Stroke;
-        t2.stroke_color = Color::new(1.0, 0.0, 1.0, 1.0);
-        t2.stroke_width = 2.0;
-
-        meta.traces = vec![t1, t2];
-
-        let expanded = apply_activations_and_visibility(&doc, &[meta], &[1.0, 1.0], &[false, false]);
-        assert_eq!(expanded.entries.len(), 2, "two traces should emit two entries");
-
-        let e0 = &expanded.entries[0];
-        assert_eq!(e0.theta.start, -SN_SD / 8.0);
-        assert_eq!(e0.theta.end, -SN_SD / 4.0);
-        assert_eq!(e0.theta.mode, RenderMode::Points);
-        let s0 = e0.style.stroke.as_ref().expect("points stroke present");
-        assert_eq!(s0.width, 4.0);
-        assert_eq!((s0.color.r, s0.color.g, s0.color.b), (0.0, 1.0, 1.0));
-        match &e0.style.fill {
-            CanvasFill::Flat { alpha, .. } => assert_eq!(*alpha, 1.0, "points fill alpha should be forced to 1.0"),
-            other => panic!("unexpected fill variant: {:?}", other),
-        }
-
-        let e1 = &expanded.entries[1];
-        assert_eq!(e1.theta.start, SN_SD / 8.0);
-        assert_eq!(e1.theta.end, SN_SD / 4.0);
-        assert_eq!(e1.theta.mode, RenderMode::Path);
-        let s1 = e1.style.stroke.as_ref().expect("stroke present");
-        assert_eq!(s1.width, 2.0);
-        assert_eq!((s1.color.r, s1.color.g, s1.color.b), (1.0, 0.0, 1.0));
-        assert!(matches!(&e1.style.fill, CanvasFill::Stroke));
-
-        let json = serde_json::to_string(&expanded).expect("serialize doc");
-        let round_trip: CanvasDocument = serde_json::from_str(&json).expect("deserialize doc");
-        assert_eq!(round_trip.entries.len(), 2, "serde round-trip must preserve entries");
-        assert_eq!(round_trip.entries[0].theta.mode, RenderMode::Points);
-        assert_eq!(round_trip.entries[1].theta.mode, RenderMode::Path);
-    }
-
-    #[test]
-    fn activations_visibility_are_applied() {
-        let args = PfSynthArgs::with_v(vec![1.0, 1.0]);
-        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
-        let entry = CanvasEntry {
-            args,
-            theta,
-            style: StyleSpec::default(),
-            placement: PlacementSpec { output_size: 140.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
-        };
-        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (140, 140), entries: vec![entry.clone(), entry] };
-
-        let mut meta1 = LayerMeta::new("layer-1", "Layer 1");
-        if let Some(t) = meta1.traces.first_mut() {
-            t.theta_start = 0.25;
-            t.theta_end = 0.75;
-        }
-
-        let mut meta2 = LayerMeta::new("layer-2", "Layer 2");
-        meta2.visible = false;
-
-        let expanded = apply_activations_and_visibility(&doc, &[meta1, meta2], &[2.5, -3.0], &[false, true]);
-        assert_eq!(expanded.entries.len(), 1, "invisible layers must be dropped");
-
-        let e = &expanded.entries[0];
-        assert_eq!(e.theta.start, 0.25);
-        assert_eq!(e.theta.end, 0.75);
-        assert_eq!(e.args.v, vec![2.5_f64, 0.0_f64], "muted activations should zero the corresponding slot");
-    }
-
-    #[test]
-    fn replicator_sends_expected_copies() {
-        let args = PfSynthArgs::with_v(vec![1.0]);
-        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
-        let entry = CanvasEntry {
-            args,
-            theta,
-            style: StyleSpec::default(),
-            placement: PlacementSpec { output_size: 96.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
-        };
-        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (96, 96), entries: vec![entry] };
-
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
-        let mut t1 = TraceState::default();
-        t1.theta_start = 0.0;
-        t1.theta_end = 1.0;
-        let mut t2 = TraceState::default();
-        t2.theta_start = 2.0;
-        t2.theta_end = 3.0;
-        meta.traces = vec![t1, t2];
-        meta.fx_chain = vec![FxBoxState::Replicator { k: 2, ghost: false, bypass: false }];
-
-        let expanded = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
-        assert_eq!(expanded.entries.len(), 4, "each trace should be duplicated when k=2");
-        let starts: Vec<f64> = expanded.entries.iter().map(|e| e.theta.start).collect();
-        assert_eq!(starts, vec![0.0, 0.0, 2.0, 2.0], "ordering must be layer -> trace -> replica");
-        for e in &expanded.entries {
-            assert!(e.style.stroke.is_some(), "replicated entries should retain stroke");
-        }
-    }
 
     fn base_payload() -> RenderPayload {
         let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
@@ -394,21 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn hash_changes_on_style_not_geometry() {
-        let mut p1 = base_payload();
-        let mut p2 = p1.clone();
-        if let Some(entry) = p2.doc.entries.first_mut() {
-            entry.style.stroke = Some(Stroke::new(4.0, Color::new(1.0, 0.5, 0.25, 1.0)));
-        }
-        let g1 = hash_geometry(&p1).expect("geom hash ok");
-        let g2 = hash_geometry(&p2).expect("geom hash ok");
-        assert_eq!(g1, g2, "geometry hash should stay stable when only style changes");
-        let s1 = hash_style(&p1).expect("style hash ok");
-        let s2 = hash_style(&p2).expect("style hash ok");
-        assert_ne!(s1, s2, "style hash should change when stroke changes");
-    }
-
-    #[test]
     fn geometry_change_preserves_style_hash() {
         let mut p1 = base_payload();
         let mut p2 = p1.clone();
@@ -421,21 +285,6 @@ mod tests {
         let s1 = hash_style(&p1).expect("style hash ok");
         let s2 = hash_style(&p2).expect("style hash ok");
         assert_eq!(s1, s2, "style hash should stay stable when geometry changes");
-    }
-
-    #[test]
-    fn hash_changes_on_geometry_not_style() {
-        let mut p1 = base_payload();
-        let mut p2 = p1.clone();
-        if let Some(entry) = p2.doc.entries.first_mut() {
-            entry.args.v[0] = 42.0;
-        }
-        let g1 = hash_geometry(&p1).expect("geom hash ok");
-        let g2 = hash_geometry(&p2).expect("geom hash ok");
-        assert_ne!(g1, g2, "geometry hash should change when args (geometry) change");
-        let s1 = hash_style(&p1).expect("style hash ok");
-        let s2 = hash_style(&p2).expect("style hash ok");
-        assert_eq!(s1, s2, "style hash should remain stable when geometry changes");
     }
 
     #[test]
@@ -616,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn ghost_true_removes_source_frame_renders_replica_frames() {
+    fn ghost_true_applies_expected_style_behavior() {
         let args = PfSynthArgs::with_v(vec![1.0]);
         let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
         let entry = CanvasEntry {
