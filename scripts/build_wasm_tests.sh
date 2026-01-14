@@ -23,8 +23,15 @@ RUSTFLAGS="" \
   cargo test --target wasm32-unknown-unknown --no-run --features force-webdriver
 
 # 2) Only include browser DOM tests: match test stems from tests/*_wasm.rs
-TESTS_DIR="tests"
-mapfile -t TEST_STEMS < <(ls "$TESTS_DIR"/*_wasm.rs | xargs -n1 -I{} basename {} .rs)
+TEST_STEMS=()
+for DIR in tests tests_wasm; do
+  if [ -d "$DIR" ]; then
+    while IFS= read -r f; do
+      stem=$(basename "$f" .rs)
+      TEST_STEMS+=("$stem")
+    done < <(find "$DIR" -maxdepth 1 -type f -name "*_wasm.rs" | sort)
+  fi
+done
 WASM_FILES=()
 for stem in "${TEST_STEMS[@]}"; do
   # find matching wasm for this stem
@@ -79,7 +86,20 @@ for wasm in "${WASM_FILES[@]}"; do
     <p>Manual mode detected if <code>?manual=1</code> is present in the URL or <code>localStorage.NO_HEADLESS = "1"</code>.</p>
     <div id="log"></div>
     <script type="module">
-      const log = (m)=>{const d=document.getElementById('log'); const p=document.createElement('div'); p.textContent=m; d.appendChild(p)};
+      const ensureLog = () => {
+        const existing = document.getElementById('log');
+        if (existing) return existing;
+        const fallback = document.createElement('div');
+        fallback.id = 'log';
+        document.body.appendChild(fallback);
+        return fallback;
+      };
+      const log = (m) => {
+        const container = ensureLog();
+        const p = document.createElement('div');
+        p.textContent = m;
+        container.appendChild(p);
+      };
       try {
         import('./$entry_base').then(async (mod) => {
           // Initialize (wasm-bindgen normally auto-starts; safeguard explicit call if exported default is init)

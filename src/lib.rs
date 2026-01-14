@@ -280,6 +280,16 @@ impl DecodedImageCache {
 mod cache_tests {
     use super::*;
 
+    #[cfg(target_arch = "wasm32")]
+    fn decoded(url: &str) -> DecodedImage {
+        DecodedImage { url: url.into(), image: web_sys::HtmlImageElement::new().expect("image ctor") }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn decoded(url: &str) -> DecodedImage {
+        DecodedImage { url: url.into() }
+    }
+
     #[test]
     fn cache_stores_backend_entries() {
         let mut cache = LruCache::with_cap(1);
@@ -297,11 +307,11 @@ mod cache_tests {
         let k1 = ("g1".into(), "s1".into(), 256, true);
         let k2 = ("g2".into(), "s2".into(), 256, true);
         let k3 = ("g3".into(), "s3".into(), 256, true);
-        cache.put(k1.clone(), DecodedImage { url: "u1".into() });
-        cache.put(k2.clone(), DecodedImage { url: "u2".into() });
+        cache.put(k1.clone(), decoded("u1"));
+        cache.put(k2.clone(), decoded("u2"));
         assert_eq!(cache.get(&k1).unwrap().url, "u1");
         let _ = cache.get(&k1);
-        cache.put(k3.clone(), DecodedImage { url: "u3".into() });
+        cache.put(k3.clone(), decoded("u3"));
         assert!(cache.get(&k2).is_none(), "least recently used should be evicted");
         assert_eq!(cache.get(&k1).unwrap().url, "u1");
         assert_eq!(cache.get(&k3).unwrap().url, "u3");

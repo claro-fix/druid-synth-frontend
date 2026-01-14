@@ -44,7 +44,7 @@ Transform algorithm (deterministic)
    - Push resulting `CanvasEntry` to the output list.
 4) **Apply toolchain (MVP)**: process the layer’s `fx_chain` in order; currently only Replicator is active:
     - If `FxBoxState::Replicator { k, ghost, bypass }` is present and not bypassed: clamp `k` to at least 1. When `ghost` is true and `k > 1`, drop the fundamental (replica 0) but keep copies (1..k-1). When `k == 1`, force `ghost = false` so the document never empties. If bypassed or missing, treat as identity (`k = 1`, `ghost = false`). Future FX boxes are passthrough until implemented.
-5) **Ordering**: final entries are ordered by original layer index (top-to-bottom as stored), then trace index within the layer, then replica index. This yields deterministic z-order for south_north composition.
+5) **Ordering**: final entries are ordered by original layer index (top-to-bottom as stored), then trace index within the layer, then replica index. Sorting is explicit to remain stable across future refactors.
 6) **Assemble document**: `CanvasDocument { version: input.version, canvas_size: input.canvas_size, entries: expanded_entries }`.
 7) **Wrap for render**: `RenderPayload { doc, size: RenderSize, include_label }` and send to a document-aware backend endpoint.
 
@@ -131,7 +131,8 @@ Validation and determinism
 - Clamp `fill_alpha` to [0,1]; sanitize `stroke_width` to `>=0` before Stroke creation (drop stroke if 0); points mode fills from stroke color with alpha=1 when fill is unset.
 - Apply activations/mute and visibility before expansion; invisible layers skip all traces.
 - Keep sample counts explicit; no adaptive sampling.
-- Hashes: geometry hash covers args/theta/placement; style hash covers style; both feed cache keys.
+- Hashes: geometry hash covers args/theta/placement; style hash covers style; cache key combines both hashes with render size and `include_label` to invalidate on style or placement changes.
+- Serialization: serde round-trips must preserve entry ordering (layer → trace → replica) and field values.
 
 Backend contract (planned)
 --------------------------

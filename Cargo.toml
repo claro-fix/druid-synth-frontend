@@ -17,7 +17,7 @@ test-api = []
 
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
-wasm-bindgen = "=0.2.100"
+wasm-bindgen = "0.2.100"
 gloo = "0.6" # for File/Storage/Timers etc.
 gloo-timers = { version = "0.2", features = ["futures"] }
 gloo-file = { version = "0.3", features = ["futures"] }
@@ -68,4 +68,9 @@ wasm-bindgen-test = "=0.3.50"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[[test]]
+name = "pre_dispatch_document_wasm"
+path = "tests_wasm/pre_dispatch_document_wasm.rs"
+required-features = ["force-webdriver"]
 

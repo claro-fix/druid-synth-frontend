@@ -154,7 +154,7 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
     let effective = apply_mute(activations, muted);
     let effective_v: Vec<f64> = effective.iter().map(|&x| x as f64).collect();
 
-    let mut entries = Vec::new();
+    let mut staged: Vec<(usize, usize, u32, south_north::canvas::CanvasEntry)> = Vec::new();
     for (idx, entry) in doc.entries.iter().enumerate() {
         let mut base_entry = entry.clone();
         base_entry.args.v = effective_v.clone();
@@ -162,7 +162,7 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
         let meta = match metas.get(idx) {
             Some(m) => m,
             None => {
-                entries.push(base_entry);
+                staged.push((idx, 0, 0, base_entry));
                 continue;
             }
         };
@@ -173,7 +173,7 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
 
         let (replica_count, ghost_mode) = resolve_replicator(meta);
         let traces = if meta.traces.is_empty() { LayerMeta::default_traces() } else { meta.traces.clone() };
-        for trace in traces {
+        for (trace_idx, trace) in traces.into_iter().enumerate() {
             let mut traced_entry = base_entry.clone();
             traced_entry.theta = match trace.render_mode {
                 TraceRenderMode::Stroke => ThetaSpec::path(trace.theta_start, trace.theta_end, traced_entry.theta.samples),
@@ -211,12 +211,13 @@ pub fn expand_traces(doc: &CanvasDocument, metas: &[LayerMeta], activations: &[f
                 if ghost_mode && replica_idx == 0 {
                     continue;
                 }
-                entries.push(traced_entry.clone());
+                staged.push((idx, trace_idx, replica_idx, traced_entry.clone()));
             }
         }
     }
 
-    entries
+    staged.sort_by_key(|(layer_idx, trace_idx, replica_idx, _)| (*layer_idx, *trace_idx, *replica_idx));
+    staged.into_iter().map(|(_, _, _, entry)| entry).collect()
 }
 
 /// Assemble a render payload from UI state (muted activations already applied).
@@ -418,6 +419,33 @@ mod tests {
     }
 
     #[test]
+    fn ordering_is_layer_trace_replica() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 100.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (100, 100), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut t1 = TraceState::default();
+        t1.theta_start = -1.0;
+        t1.theta_end = 1.0;
+        let mut t2 = TraceState::default();
+        t2.theta_start = 2.0;
+        t2.theta_end = 3.0;
+        meta.traces = vec![t1, t2];
+        meta.fx_chain = vec![FxBoxState::Replicator { k: 2, ghost: false, bypass: false }];
+
+        let entries = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        let starts: Vec<f64> = entries.entries.iter().map(|e| e.theta.start).collect();
+        assert_eq!(starts, vec![-1.0, -1.0, 2.0, 2.0], "layer -> trace -> replica ordering must be stable");
+    }
+
+    #[test]
     fn replicator_duplicates_entries_k_times() {
         let args = PfSynthArgs::with_v(vec![1.0]);
         let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
@@ -519,5 +547,49 @@ mod tests {
         let entries = apply_activations_and_visibility(&doc, &[meta1, meta2], &[1.0], &[false]);
         let starts: Vec<f64> = entries.entries.iter().map(|e| e.theta.start).collect();
         assert_eq!(starts, vec![-1.0, -1.0, 2.0, 2.0, 4.0, 4.0]);
+    }
+
+    #[test]
+    fn document_hash_changes_on_style_change() {
+        let mut p1 = base_payload();
+        let mut p2 = p1.clone();
+        if let Some(entry) = p2.doc.entries.first_mut() {
+            entry.style.blend_mode = BlendMode::Screen;
+        }
+        let h1 = hash_render_payload(&p1).expect("hash ok");
+        let h2 = hash_render_payload(&p2).expect("hash ok");
+        assert_ne!(h1, h2, "full payload hash should change when style changes");
+    }
+
+    #[test]
+    fn serialization_round_trip_preserves_order() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 90.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (90, 90), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut t1 = TraceState::default();
+        t1.theta_start = -2.0;
+        t1.theta_end = -1.0;
+        let mut t2 = TraceState::default();
+        t2.theta_start = 0.5;
+        t2.theta_end = 1.5;
+        meta.traces = vec![t1, t2];
+        meta.fx_chain = vec![FxBoxState::Replicator { k: 2, ghost: false, bypass: false }];
+
+        let expanded = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        let starts_before: Vec<f64> = expanded.entries.iter().map(|e| e.theta.start).collect();
+
+        let serialized = serde_json::to_string(&expanded).expect("serialize doc");
+        let round_trip: CanvasDocument = serde_json::from_str(&serialized).expect("deserialize doc");
+        let starts_after: Vec<f64> = round_trip.entries.iter().map(|e| e.theta.start).collect();
+
+        assert_eq!(starts_before, starts_after, "entry ordering must survive serde round-trip");
     }
 }
