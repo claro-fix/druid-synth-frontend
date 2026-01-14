@@ -8,6 +8,7 @@ pub async fn render_png_params(payload: serde_json::Value) -> Result<Vec<u8>, St
     let resp = Request::post("/api/render")
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -42,6 +43,7 @@ pub async fn render_doc(doc: &CanvasDocument, width: u32, height: u32, include_l
     let resp = Request::post("/api/render_doc")
         .header("Content-Type", "application/json")
         .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?
         .send()
         .await
         .map_err(|e| e.to_string())?;
