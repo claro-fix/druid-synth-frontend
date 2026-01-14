@@ -18,6 +18,35 @@ if ! rustup target list --installed | grep -q "wasm32-unknown-unknown"; then
   rustup target add wasm32-unknown-unknown
 fi
 
+# Ensure wasm-bindgen-cli matches the crate version in Cargo.lock to avoid schema mismatches.
+LOCK_VERSION=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p' | head -n1)
+CLI_VERSION=${WASM_BINDGEN_CLI_VERSION:-$LOCK_VERSION}
+if [ -z "$CLI_VERSION" ]; then
+  CLI_VERSION="0.2.100"
+fi
+
+ensure_cli() {
+  if command -v wasm-bindgen >/dev/null 2>&1; then
+    local current
+    current=$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')
+    if [ "$current" = "$CLI_VERSION" ]; then
+      return
+    fi
+  fi
+  echo "Installing wasm-bindgen-cli $CLI_VERSION (locked to Cargo.lock)..." >&2
+  cargo install wasm-bindgen-cli --version "$CLI_VERSION" --locked --force
+}
+
+ensure_cli
+
+# Detect if this wasm-bindgen CLI supports --test; older versions don't.
+if wasm-bindgen --help 2>/dev/null | grep -q "--test"; then
+  USE_TEST_FLAG=1
+else
+  USE_TEST_FLAG=0
+  echo "wasm-bindgen CLI does not support --test; generated bundles will not include __wbg_test_runtime." >&2
+fi
+
 # 1) Build tests to wasm (this compiles test binaries to .wasm under deps)
 RUSTFLAGS="" \
   cargo test --target wasm32-unknown-unknown --no-run --features force-webdriver
@@ -44,12 +73,7 @@ if [ ${#WASM_FILES[@]} -eq 0 ]; then
   exit 1
 fi
 
-# 3) Generate JS glue using wasm-bindgen (ensure installed)
-if ! command -v wasm-bindgen >/dev/null 2>&1; then
-  echo "Installing wasm-bindgen-cli (cargo)..." >&2
-  cargo install wasm-bindgen-cli --locked
-fi
-
+# 3) Generate JS glue using wasm-bindgen with test harness enabled
 # Clean output pkg
 rm -rf "$PKG_DIR"/*
 
@@ -58,10 +82,25 @@ for wasm in "${WASM_FILES[@]}"; do
   base=$(basename "$wasm")
   stem="${base%.wasm}"
   echo "Processing $base"
-  wasm-bindgen "$wasm" \
-    --target web \
-    --no-typescript \
-    --out-dir "$PKG_DIR/$stem"
+
+  # Prefer --test when supported (adds __wbg_test_runtime). Otherwise skip it quietly.
+  if [ "$USE_TEST_FLAG" = "1" ]; then
+    wasm-bindgen "$wasm" \
+      --target web \
+      --no-typescript \
+      --out-dir "$PKG_DIR/$stem" \
+      --test
+  else
+    wasm-bindgen "$wasm" \
+      --target web \
+      --no-typescript \
+      --out-dir "$PKG_DIR/$stem"
+  fi
+  status=$?
+  if [ $status -ne 0 ]; then
+    echo "wasm-bindgen failed for $base" >&2
+    exit $status
+  fi
 
   entry_js=$(ls "$PKG_DIR/$stem"/*.js | head -n1 || true)
   if [ -z "$entry_js" ]; then
@@ -100,15 +139,44 @@ for wasm in "${WASM_FILES[@]}"; do
         p.textContent = m;
         container.appendChild(p);
       };
+
+      const attachSaver = () => {
+        if (document.getElementById('download-render')) return;
+        const canvas = document.querySelector('canvas');
+        const img = document.querySelector('img');
+        let href = '';
+        let label = '';
+        if (canvas && typeof canvas.toDataURL === 'function') {
+          href = canvas.toDataURL('image/png');
+          label = 'Download canvas PNG';
+        } else if (img && img.src) {
+          href = img.src;
+          label = 'Download render image';
+        } else {
+          return;
+        }
+        const link = document.createElement('a');
+        link.id = 'download-render';
+        link.href = href;
+        link.download = 'render.png';
+        link.textContent = label;
+        link.style.display = 'inline-block';
+        link.style.marginTop = '12px';
+        document.body.appendChild(link);
+      };
+
+      const observer = new MutationObserver(() => attachSaver());
+      observer.observe(document.body, { subtree: true, childList: true });
+      attachSaver();
       try {
         import('./$entry_base').then(async (mod) => {
           // Initialize (wasm-bindgen normally auto-starts; safeguard explicit call if exported default is init)
           if (mod && typeof mod.default === 'function') {
             await mod.default();
           }
-          if (mod.__wbg_test_runtime && typeof mod.__wbg_test_runtime.run === 'function') {
+          if (mod && mod.__wbg_test_runtime && typeof mod.__wbg_test_runtime.run === 'function') {
+            log('Starting wasm-bindgen test runtime...');
             mod.__wbg_test_runtime.run();
-            log('Test runtime started (see console for individual test logs).');
           } else {
             log('Loaded module but no __wbg_test_runtime; check console.');
           }
