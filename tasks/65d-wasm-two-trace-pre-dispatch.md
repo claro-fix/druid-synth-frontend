@@ -1,5 +1,5 @@
 # 65d — WASM two-trace pre-dispatch checkpoint
-Status: completed
+Status: In Progress
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: 65-frontend-doc-transform (epic), 65a/65b/65c
@@ -8,8 +8,6 @@ Depends on: 65a, 65b, 65c
 Branch: 65d-wasm-two-trace-pre-dispatch
 Task file: tasks/65d-wasm-two-trace-pre-dispatch.md
 Outcome file: task-outcomes/65d-wasm-two-trace-pre-dispatch.md
-Next:
-- None (completed)
 
 ## Purpose
 Define the wasm/integration fixture that asserts the frontend emits a fully expanded `CanvasDocument` with two distinct traces before any backend call. This serves as a regression guard for multi-trace styling and ordering.

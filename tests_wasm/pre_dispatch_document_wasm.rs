@@ -1,6 +1,10 @@
 #![cfg(target_arch = "wasm32")]
 
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::spawn_local;
 use wasm_bindgen_test::*;
+use js_sys::{Array, Uint8Array};
+use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, HtmlImageElement, Url, window};
 use south_north::canvas::{CanvasEntry, PlacementSpec, RenderMode, StyleSpec, ThetaSpec};
 use south_north::math::SD as SN_SD;
 use south_north::pf_synth::core::PfSynthArgs;
@@ -75,4 +79,52 @@ fn two_traces_present_before_backend_call() {
     assert_eq!(back.entries.len(), 2, "json round-trip keeps entries");
     assert_eq!(back.entries[0].theta.mode, RenderMode::Points);
     assert_eq!(back.entries[1].theta.mode, RenderMode::Path);
+
+    // Always attempt a real render and drop a preview + download link so opening the test page shows the output.
+    if let Some(win) = window() {
+        let doc_for_render = expanded.clone();
+        spawn_local(async move {
+            let (w, h) = doc_for_render.canvas_size;
+            match pf_synth_preset_editor::api::render_doc(&doc_for_render, w, h, false).await {
+                Ok(bytes) => {
+                    let array = Uint8Array::from(bytes.as_slice());
+                    let blob_parts = Array::new();
+                    blob_parts.push(&array);
+                    let mut opts = BlobPropertyBag::new();
+                    opts.set_type("image/png");
+                    let blob = Blob::new_with_u8_array_sequence_and_options(&blob_parts, &opts).unwrap();
+                    let url = Url::create_object_url_with_blob(&blob).unwrap_or_default();
+
+                    if let Some(doc) = win.document() {
+                        // Inline preview for quick visual check.
+                        let img = HtmlImageElement::new().unwrap();
+                        img.set_src(&url);
+                        img.set_id("render-doc-preview");
+                        img.set_attribute("style", "max-width: 90vw; max-height: 90vh; display: block; margin-top: 12px;").ok();
+                        if let Some(body) = doc.body() {
+                            let _ = body.append_child(&img);
+                        }
+
+                        // Auto-download so the artifact is saved when the page opens.
+                        if let Ok(link) = doc
+                            .create_element("a")
+                            .and_then(|el| el.dyn_into::<HtmlAnchorElement>().map_err(|e| e.into()))
+                        {
+                            link.set_href(&url);
+                            link.set_download("two-trace.png");
+                            link.set_id("render-doc-download");
+                            link.set_attribute("style", "display: none;").ok();
+                            if let Some(body) = doc.body() {
+                                let _ = body.append_child(&link);
+                                link.click();
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    web_sys::console::error_1(&format!("render_doc error: {}", e).into());
+                }
+            }
+        });
+    }
 }

@@ -17,7 +17,7 @@ test-api = []
 
 [dependencies]
 yew = { version = "0.21", features = ["csr"] } # or latest version
-wasm-bindgen = "0.2.100"
+wasm-bindgen = "0.2.106"
 gloo = "0.6" # for File/Storage/Timers etc.
 gloo-timers = { version = "0.2", features = ["futures"] }
 gloo-file = { version = "0.3", features = ["futures"] }
@@ -26,11 +26,11 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 pf-synth-shared = { path = "./pf-synth-shared" }
 south_north = { path = "../south_north", default-features = false }
-js-sys = "0.3"
+js-sys = "0.3.83"
 sha2 = { version = "0.10", default-features = false }
 hex = "0.4"
 palette = { version = "0.7", default-features = true }
-web-sys = { version = "0.3", features = [
+web-sys = { version = "0.3.83", features = [
 	"Window", "Document", "Element", "HtmlElement",
 	"HtmlAnchorElement", "HtmlInputElement", "HtmlSelectElement",
 	"HtmlDivElement", "HtmlImageElement", "HtmlButtonElement", "HtmlCanvasElement",
@@ -44,14 +44,14 @@ web-sys = { version = "0.3", features = [
 	# Speech synthesis (a11y)
 	"SpeechSynthesis", "SpeechSynthesisUtterance"
 ] }
-wasm-bindgen-futures = "=0.4.50"
+wasm-bindgen-futures = "=0.4.56"
 thiserror = { version = "1" }
 
 [dev-dependencies]
 anyhow = "1"
 futures = "0.3"
 
-wasm-bindgen-test = "0.3"
+wasm-bindgen-test = "=0.3.56"
 # Dev deps for native tests only (avoid compiling mio/tokio for wasm targets)
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread", "time"] }
@@ -64,7 +64,7 @@ http-body-util = "0.1"
 
 # Dev deps for wasm tests
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-wasm-bindgen-test = "=0.3.50"
+wasm-bindgen-test = "=0.3.56"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
