@@ -49,3 +49,6 @@ Start coding sequence (use with `TASK_OPENING_CLOSING_WORKFLOW.md`)
 
 Dev-only features
 - Any developer/diagnostic UI (e.g., render metrics overlay) must be compile-time gated behind a Cargo feature (default OFF) and, when specified by tasks, guarded with a release compile-time error to prevent accidental shipping.
+
+Testing status
+- Unit tests are the acceptance gate. The wasm test harness is experimental, not run in CI, and should not be treated as release coverage until scaffolding is agreed.

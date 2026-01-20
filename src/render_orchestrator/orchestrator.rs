@@ -10,6 +10,24 @@ use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
 use crate::model::layer_meta::LayerMeta;
 
+#[cfg(all(target_arch = "wasm32", feature = "test-api"))]
+pub mod testing {
+    use std::{cell::RefCell, thread_local};
+    use super::super::payload::RenderPayload;
+
+    thread_local! {
+        static LAST_RENDER_PAYLOAD: RefCell<Option<RenderPayload>> = RefCell::new(None);
+    }
+
+    pub fn set_last_render_payload(payload: &RenderPayload) {
+        LAST_RENDER_PAYLOAD.with(|slot| *slot.borrow_mut() = Some(payload.clone()));
+    }
+
+    pub fn take_last_render_payload() -> Option<RenderPayload> {
+        LAST_RENDER_PAYLOAD.with(|slot| slot.borrow_mut().take())
+    }
+}
+
 pub struct RenderOrchestrator<C: super::clock::Clock> {
     pub(crate) clock: C,
     pub(crate) core: std::rc::Rc<std::cell::RefCell<OrchestratorCore>>,
@@ -184,6 +202,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             }
         };
         let payload = pending.payload;
+        #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
+        testing::set_last_render_payload(&payload);
         let geom_hash = pending.geom_hash;
         let style_hash = pending.style_hash;
         let full_hash = pending.full_hash;

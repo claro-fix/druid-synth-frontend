@@ -72,5 +72,5 @@ crate-type = ["cdylib", "rlib"]
 [[test]]
 name = "pre_dispatch_document_wasm"
 path = "tests_wasm/pre_dispatch_document_wasm.rs"
-required-features = ["force-webdriver"]
+required-features = ["force-webdriver", "test-api"]
 

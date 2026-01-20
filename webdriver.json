@@ -1,0 +1,15 @@
+{
+  "goog:chromeOptions": {
+    "args": [
+      "--headless=chrome",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--window-size=1280,720"
+    ]
+  },
+  "moz:firefoxOptions": {
+    "args": ["-headless"],
+    "prefs": {}
+  }
+}

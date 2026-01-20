@@ -39,17 +39,12 @@ ensure_cli() {
 
 ensure_cli
 
-# Detect if this wasm-bindgen CLI supports --test; older versions don't.
-if wasm-bindgen --help 2>/dev/null | grep -q "--test"; then
-  USE_TEST_FLAG=1
-else
-  USE_TEST_FLAG=0
-  echo "wasm-bindgen CLI does not support --test; generated bundles will not include __wbg_test_runtime." >&2
-fi
+BIN_VERSION=$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')
+echo "Using wasm-bindgen-cli ${BIN_VERSION:-unknown} (expected $CLI_VERSION)"
 
 # 1) Build tests to wasm (this compiles test binaries to .wasm under deps)
 RUSTFLAGS="" \
-  cargo test --target wasm32-unknown-unknown --no-run --features force-webdriver
+  cargo test --target wasm32-unknown-unknown --no-run --features "force-webdriver test-api"
 
 # 2) Only include browser DOM tests: match test stems from tests/*_wasm.rs
 TEST_STEMS=()
@@ -73,7 +68,7 @@ if [ ${#WASM_FILES[@]} -eq 0 ]; then
   exit 1
 fi
 
-# 3) Generate JS glue using wasm-bindgen with test harness enabled
+# 3) Generate JS glue using wasm-bindgen
 # Clean output pkg
 rm -rf "$PKG_DIR"/*
 
@@ -83,19 +78,11 @@ for wasm in "${WASM_FILES[@]}"; do
   stem="${base%.wasm}"
   echo "Processing $base"
 
-  # Prefer --test when supported (adds __wbg_test_runtime). Otherwise skip it quietly.
-  if [ "$USE_TEST_FLAG" = "1" ]; then
-    wasm-bindgen "$wasm" \
-      --target web \
-      --no-typescript \
-      --out-dir "$PKG_DIR/$stem" \
-      --test
-  else
-    wasm-bindgen "$wasm" \
-      --target web \
-      --no-typescript \
-      --out-dir "$PKG_DIR/$stem"
-  fi
+  wasm-bindgen test \
+    --target web \
+    --no-typescript \
+    --out-dir "$PKG_DIR/$stem" \
+    "$wasm"
   status=$?
   if [ $status -ne 0 ]; then
     echo "wasm-bindgen failed for $base" >&2

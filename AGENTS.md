@@ -34,6 +34,7 @@ Quality gates
 -------------
 - Build: `cargo check --quiet` (workspace).
 - Tests: `cargo test --quiet` (editor + shared + backend).
+- WASM tests: currently non-authoritative/experimental; do not add new wasm-bindgen tests until scaffolding is defined. Unit tests are the acceptance gate.
 - WASM preview (manual): `trunk serve` (optionally `--features persist`).
 - Lint: rely on CI or manual `cargo clippy` (add #[allow] only with a TODO removal note).
  - Guardrail: run `scripts/check_banned_words.sh` to ensure banned terms (e.g., "legacy") don’t appear under src/.

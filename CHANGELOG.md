@@ -1,9 +1,6 @@
 ## Unreleased
-### Added (Task – Bloom live preview)
-- Added WASM bloom preview pipeline with progressive passes (1–7) feeding the Yew surface; backend dispatch gated until bloom completes to avoid redundant cancels.
-- UI badges in RenderExportCluster: bloom pass/completion, backend rendering/finalizing, backend swap indicator, and render mode badge (Bloom preview vs Backend only). Status line now prefixes Loading/Blooming/Finalizing/Ready consistently.
-- Inline render error surface shows only when idle without a rendered URL; success path posts a short "Render complete" toast once the final image arrives.
-- Render mode toggle exposed in the cluster; backend-only path bypasses bloom while preserving latest-wins handling and cache hygiene (URL revoke on supersede/evict).
+### Deferred / Not Shipped
+- Bloom live preview was pulled from release. Code remains in tree for future experiments but is not supported, enabled, or part of the current surface.
 
 ### Added (Task 63 – Scale Section Componentization)
 - Refactored render scale controls into semantic `RenderScaleSection` panel section with preset & custom groups, accessible labels, live error region (`data-testid=scale-error`), centralized validation via new module `scale_validation` (`validate_scale`, `ScaleValidationError`).

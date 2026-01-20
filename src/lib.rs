@@ -27,6 +27,8 @@ mod primes;
 pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
 pub mod ui_constants;
+#[cfg(feature = "test-api")]
+pub use crate::core::{DomainMode, RenderSize, R_BIAS_PX};
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
@@ -385,6 +387,25 @@ pub fn _start() {
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 pub fn mount_app_for_tests() {
     yew::Renderer::<App>::new().render();
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "test-api"))]
+pub fn mount_pip_nav_for_tests() {
+    use yew::prelude::*;
+    use crate::components::pip_nav::PipNav;
+    use crate::components::split_layout::PageKind;
+
+    #[function_component(PipHarness)]
+    fn pip_harness() -> Html {
+        let page = use_state(|| PageKind::Gallery);
+        let on_change = {
+            let page = page.clone();
+            Callback::from(move |p: PageKind| page.set(p))
+        };
+        html! { <PipNav current={*page} on_change={on_change} /> }
+    }
+
+    yew::Renderer::<PipHarness>::new().render();
 }
 
 pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;

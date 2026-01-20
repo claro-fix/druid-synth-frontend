@@ -5,6 +5,9 @@ Purpose
 -------
 Guide for running and troubleshooting the browser (wasm-bindgen-test) UI tests manually without wasm-pack.
 
+Status
+- Experimental harness only. These tests are not run in CI or considered release criteria; unit tests remain the source of truth until a supported wasm scaffolding is defined.
+
 Prerequisites
 -------------
 - Rust toolchain with target `wasm32-unknown-unknown` installed.
@@ -14,7 +17,7 @@ Prerequisites
 
 Build Pipeline Summary
 ----------------------
-1. Compile all tests (no run): cargo test --target wasm32-unknown-unknown --no-run --features force-webdriver
+1. Compile all tests (no run): cargo test --target wasm32-unknown-unknown --no-run --features "force-webdriver test-api"
 2. Filter test artifacts whose source files end with *_wasm.rs.
 3. Run wasm-bindgen for each test artifact producing JS glue under target/wasm-tests/pkg/<test-stem>/.
 4. Generate per-test index.html harness importing the generated JS directly (type="module").
@@ -27,15 +30,25 @@ You are in manual mode if either condition holds:
 - URL query contains ?manual=1
 - localStorage.NO_HEADLESS == "1" (e.g., via DevTools console: localStorage.NO_HEADLESS = "1")
 
+With the `test-api` feature enabled, render requests are stubbed (no network) and the last posted params are captured for wasm tests; build/serve scripts already enable this feature for the browser harness.
+
 Steps:
 1. ./scripts/build_wasm_tests.sh
 2. python3 -m http.server -d target/wasm-tests 8080
 3. Open http://localhost:8080/index.html
 4. Click a test link (already appends ?manual=1) to run. Check console + inline log div.
 
-Headless / WebDriver Mode (Optional)
------------------------------------
-Set environment variables (GECKODRIVER/CHROMEDRIVER) and omit manual=1. Current workflow focuses on manual exploratory runs; integration with CI runners can invoke the same script and then drive a headless browser.
+Headless / WebDriver Mode (CI-friendly)
+---------------------------------------
+Use the dedicated headless runner to avoid opening a browser window. Requirements: Chrome or Firefox plus the matching WebDriver (`chromedriver` or `geckodriver`) on PATH (or set `CHROMEDRIVER`/`GECKODRIVER`). The script auto-sets `WASM_BINDGEN_USE_BROWSER=1` and prefers headless mode by default.
+
+Quick start:
+1. Ensure a driver is installed (e.g., `sudo apt install chromium-browser chromium-chromedriver` or download from vendor).
+2. Run: `./scripts/run_wasm_tests_headless.sh`
+   - Optional overrides: `FEATURES="force-webdriver test-api"` (default), `NO_HEADLESS=1` to open a visible browser for debugging, `WASM_BINDGEN_TEST_TIMEOUT=180` to extend timeout.
+3. The wasm-bindgen-test runner executes in headless Chrome/Firefox and streams output to stdout (`--nocapture`); failures include stack traces.
+
+Manual fallback: set `NO_HEADLESS=1` to let the runner open a real browser window while still driving via WebDriver.
 
 Common Issues & Fixes
 ---------------------
