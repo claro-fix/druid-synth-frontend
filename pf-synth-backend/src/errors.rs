@@ -60,7 +60,9 @@ impl IntoResponse for ApiError {
             ApiError::TooLarge { code, message } => {
                 (StatusCode::PAYLOAD_TOO_LARGE, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response()
             }
-            ApiError::RenderFailed { code, message } => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
+            ApiError::RenderFailed { code, message } => {
+                (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response()
+            }
             ApiError::Conflict { code, message } => (StatusCode::CONFLICT, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
         }
     }

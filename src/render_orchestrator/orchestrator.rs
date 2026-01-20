@@ -7,7 +7,9 @@ use pf_synth_shared::{CanvasDocument, PfSynthPreset};
 use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
-use super::payload::{RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document};
+use super::payload::{
+    RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document, theta_window_from_entries,
+};
 use crate::model::layer_meta::LayerMeta;
 
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
@@ -209,7 +211,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let full_hash = pending.full_hash;
         let cache_key_for_complete = cache_key.clone();
         let domain_mode_val = (*self.domain_mode_state).clone();
-        let (theta_min, theta_max) = crate::core::domain_to_window(&domain_mode_val);
+        let (theta_min, theta_max) = theta_window_from_entries(&payload.doc, &domain_mode_val);
         let r_bias_val = *self.r_bias_px;
         let r_scale_val = *self.r_scale_px;
         let params = match params_from_document(&payload.doc) {

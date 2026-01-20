@@ -284,12 +284,7 @@ async fn render_doc_returns_400_on_malformed_json() {
     let app = build_app(&cfg);
     let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
 
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/render_doc")
-        .header("content-type", "application/json")
-        .body(Body::from("not-json"))
-        .unwrap();
+    let req = Request::builder().method("POST").uri("/api/render_doc").header("content-type", "application/json").body(Body::from("not-json")).unwrap();
 
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);

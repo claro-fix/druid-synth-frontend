@@ -153,13 +153,48 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 metas.set(metas_v);
             })
         };
+
+        let last_completed_id = Rc::new(RefCell::new(0u64));
+        let orchestrator_rc = RenderOrchestrator::new_rc(
+            RealClock,
+            250,
+            500,
+            canvas_doc.clone(),
+            metas.clone(),
+            preset.clone(),
+            size.clone(),
+            domain_mode_state.clone(),
+            include_label.clone(),
+            r_bias_px.clone(),
+            r_scale_px.clone(),
+            cache.clone(),
+            decoded_cache.clone(),
+            object_url.clone(),
+            loading.clone(),
+            error.clone(),
+            img_decoding.clone(),
+            activations.clone(),
+            muted.clone(),
+            last_completed_id,
+            None,
+        );
         let toggle_visibility = {
             let metas = metas.clone();
+            let doc = canvas_doc.clone();
+            let size = size.clone();
+            let include_label = include_label.clone();
+            let orchestrator = orchestrator_rc.clone();
+            let activations = activations.clone();
+            let muted = muted.clone();
             Callback::from(move |id: String| {
                 let mut metas_v = (*metas).clone();
                 if let Some(meta) = metas_v.iter_mut().find(|m| m.id == id) {
                     meta.visible = !meta.visible;
-                    metas.set(metas_v);
+                    metas.set(metas_v.clone());
+                    // Fire an explicit render so visibility changes reflect immediately.
+                    let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*doc), &metas_v, &(*activations), &(*muted));
+                    let payload = crate::render_orchestrator::assemble_payload(doc_for_render, *size, *include_label);
+                    orchestrator.borrow_mut().request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest, payload);
                 }
             })
         };
@@ -179,30 +214,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             select_layer,
         };
         let canvas_store_ctx = CanvasStoreContext::new(store);
-        let last_completed_id = Rc::new(RefCell::new(0u64));
-        let orchestrator_rc = RenderOrchestrator::new_rc(
-            RealClock,
-            250,
-            500,
-            canvas_doc,
-            metas,
-            preset,
-            size,
-            domain_mode_state,
-            include_label,
-            r_bias_px,
-            r_scale_px,
-            cache,
-            decoded_cache,
-            object_url,
-            loading,
-            error,
-            img_decoding,
-            activations,
-            muted,
-            last_completed_id,
-            None,
-        );
         let svc: Rc<dyn crate::render_orchestrator::OrchestratorService> = Rc::new(OrchestratorServiceRc::new(orchestrator_rc));
         let ctx = OrchestratorContext::new(svc);
         return html! {

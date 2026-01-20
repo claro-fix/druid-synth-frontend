@@ -236,6 +236,32 @@ pub fn split_layout() -> Html {
             || ()
         });
     }
+    // Trigger render when muted state changes (content hash diff).
+    {
+        let muted = muted.clone();
+        let render_trigger_cb = render_trigger.clone();
+        let prev_hash = use_mut_ref(|| 0_u64);
+        use_effect_with((*muted).clone(), move |m: &Vec<bool>| {
+            use std::hash::{Hash, Hasher};
+            struct BoolBits<'a>(&'a [bool]);
+            impl<'a> Hash for BoolBits<'a> {
+                fn hash<H: Hasher>(&self, state: &mut H) {
+                    for v in self.0 {
+                        state.write_u8(*v as u8);
+                    }
+                }
+            }
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            BoolBits(m.as_slice()).hash(&mut hasher);
+            let h = hasher.finish();
+            if h != *prev_hash.borrow() {
+                *prev_hash.borrow_mut() = h;
+                crate::log("SplitLayout: muted changed -> render trigger");
+                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            }
+            || ()
+        });
+    }
     // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
     let on_sel = {
         let page = page.clone();

@@ -341,6 +341,8 @@ Accessibility
 
 Acceptance
 - [ ] Selected state obvious; keyboard works
+- [ ] Active tabs use accent border/tint; hover is lighter; focus-visible shows focus ring
+- [ ] Ghost/add tabs stay dashed/neutral and never look selected
 
 ## Card/Panel (SG-C8)
 Purpose

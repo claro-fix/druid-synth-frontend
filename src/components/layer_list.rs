@@ -27,17 +27,14 @@ pub fn layer_list() -> Html {
             let is_selected = selected_id.as_ref().map(|id| id == &meta.id).unwrap_or(false);
             let traces = if meta.traces.is_empty() { vec![TraceState::default()] } else { meta.traces.clone() };
             let fx_chain = if meta.fx_chain.is_empty() { vec![FxBoxState::replicator_identity()] } else { meta.fx_chain.clone() };
-            let stats = entries.get(idx).map(|entry| {
-                let trace_sum: f64 = entry.args.v.iter().copied().sum();
-                trace_sum
-            });
-            let trace_sum = stats.unwrap_or(0.0);
-            let trace_count = traces.len();
+            let trace_count = traces.len() as u32;
             let fx_count = fx_chain.len();
-            let replicator_k = match fx_chain.first() {
-                Some(FxBoxState::Replicator { k, .. }) => *k,
-                _ => 1,
+            let (replicator_k, replicator_ghost) = match fx_chain.first() {
+                Some(FxBoxState::Replicator { k, ghost, .. }) => (*k, *ghost),
+                _ => (1, false),
             };
+            let effective_multiplier = if replicator_ghost { replicator_k.saturating_sub(1) } else { replicator_k };
+            let total_outputs = trace_count.saturating_mul(effective_multiplier.max(1));
 
             let select_layer = {
                 let store = store.clone();
@@ -67,12 +64,24 @@ pub fn layer_list() -> Html {
                 <li
                     key={meta.id.clone()}
                     class={classes!("layer-item", is_selected.then_some("selected"))}
+                    data-state={is_selected.then(|| "active".to_string())}
                     aria-selected={is_selected.to_string()}
                 >
                     <div class="layer-row layer-row--title">
-                        <button class="layer-name" onclick={select_layer.clone()} aria-pressed={Some(is_selected.to_string())}>
-                            { &meta.name }
-                        </button>
+                        <div class="layer-title-group">
+                            <button class="layer-name" onclick={select_layer.clone()} aria-pressed={Some(is_selected.to_string())}>
+                                { &meta.name }
+                            </button>
+                            {
+                                if is_selected {
+                                    html! {
+                                        <span class="rail-chip rail-chip--accent layer-badge--active">{"Active"}</span>
+                                    }
+                                } else {
+                                    Html::default()
+                                }
+                            }
+                        </div>
                         <button
                             class="layer-icon-btn"
                             onclick={toggle_visibility}
@@ -86,29 +95,11 @@ pub fn layer_list() -> Html {
                         <div class="layer-meta">
                             <span class="layer-pill">{format!("Traces: {}", trace_count)}</span>
                             <span class="layer-pill">{format!("FX: {}", fx_count)}</span>
-                            <span class="layer-pill">{format!("Sum: {:.2}", trace_sum)}</span>
+                            <span class="layer-pill" title="Includes replicator and ghost multiplier">{format!("Outputs: {}", total_outputs)}</span>
                         </div>
                         <div class="layer-actions">
                             <button class="layer-icon-btn" onclick={duplicate_layer} aria-label="Duplicate layer">{"⧉"}</button>
                             <button class="layer-icon-btn" onclick={delete_layer} aria-label="Delete layer">{"✕"}</button>
-                        </div>
-                    </div>
-                    <div class="layer-row layer-row--trace-tabs" aria-label="Trace tabs">
-                        <div class="layer-trace-tabs">
-                            { for traces.iter().enumerate().map(|(t_idx, _)| html! {
-                                <button class="layer-pill" aria-pressed={(t_idx == 0).to_string()}>
-                                    { format!("Trace {}", t_idx + 1) }
-                                </button>
-                            }) }
-                            <button class="layer-pill layer-pill--ghost" aria-pressed="false">{"+ Add trace"}</button>
-                        </div>
-                        <div class="layer-replicator" aria-label="Replicator">
-                            <span class="caption text-dim">{"Replicator K"}</span>
-                            <div class="layer-replicator-controls">
-                                <button class="layer-icon-btn" aria-label="Decrease replicas" disabled={true}>{"–"}</button>
-                                <input class="layer-replicator-input" type="number" min="1" value={replicator_k.to_string()} disabled={true} aria-label="Replica count" />
-                                <button class="layer-icon-btn" aria-label="Increase replicas" disabled={true}>{"+"}</button>
-                            </div>
                         </div>
                     </div>
                 </li>

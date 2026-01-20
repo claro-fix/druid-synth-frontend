@@ -144,7 +144,7 @@ pub fn activations_grid(props: &Props) -> Html {
     // Selection & history state (component-local, ephemeral)
     let selection = use_state(|| Vec::<usize>::new());
     // Focus is independent of selection for accessibility & navigation.
-    let focused_pos = use_state(|| 0usize); // index into visible_indices, not underlying prime index.
+    let focused_pos = use_state(|| None::<usize>); // index into visible_indices, not underlying prime index.
     let last_anchor = use_state(|| None::<usize>);
     // Removed batch undo/redo stacks; per-cell histories only.
     let last_change = use_state(|| None::<ChangeKind>);
@@ -175,19 +175,22 @@ pub fn activations_grid(props: &Props) -> Html {
     };
     crate::log(&format!("ActivationsGrid: visible_indices={} (values={}, primes={})", (*visible_indices).len(), (*props.activations).len(), primes.len()));
 
-    // Clamp focused_pos when visible set shrinks.
+    // Clamp focused_pos when visible set shrinks (but do not force focus when none is set).
     {
         let focused_pos = focused_pos.clone();
         let visible_indices = visible_indices.clone();
         use_effect_with((*visible_indices).clone(), move |vis: &Vec<usize>| {
-            let mut pos = *focused_pos;
-            if vis.is_empty() {
-                pos = 0;
-            } else if pos >= vis.len() {
-                pos = vis.len() - 1;
-            }
-            if pos != *focused_pos {
-                focused_pos.set(pos);
+            if let Some(mut pos) = *focused_pos {
+                if vis.is_empty() {
+                    focused_pos.set(None);
+                } else {
+                    if pos >= vis.len() {
+                        pos = vis.len() - 1;
+                    }
+                    if Some(pos) != *focused_pos {
+                        focused_pos.set(Some(pos));
+                    }
+                }
             }
             || ()
         });
@@ -227,11 +230,13 @@ pub fn activations_grid(props: &Props) -> Html {
         let visible_indices = visible_indices.clone();
         let page = page.clone();
         use_effect_with((*page, (*visible_indices).len()), move |(p, vis_len)| {
-            let start = p.saturating_mul(6);
-            let max_pos = vis_len.saturating_sub(1);
-            let new_pos = if *vis_len == 0 { 0 } else { start.min(max_pos) };
-            if new_pos != *focused_pos {
-                focused_pos.set(new_pos);
+            if let Some(_) = *focused_pos {
+                let start = p.saturating_mul(6);
+                let max_pos = vis_len.saturating_sub(1);
+                let new_pos = if *vis_len == 0 { None } else { Some(start.min(max_pos)) };
+                if new_pos != *focused_pos {
+                    focused_pos.set(new_pos);
+                }
             }
             || ()
         });
@@ -376,42 +381,62 @@ pub fn activations_grid(props: &Props) -> Html {
                 (false, false, " ") => { /* space: no-op */ }
                 // Navigation keys
                 (false, false, "ArrowRight") => {
-                    if *focused_pos + 1 < visible_indices.len() {
-                        focused_pos.set(*focused_pos + 1);
-                        scroll_into_view.emit(*focused_pos + 1);
+                    let current = (*focused_pos).unwrap_or(0);
+                    if current + 1 < visible_indices.len() {
+                        let next = current + 1;
+                        focused_pos.set(Some(next));
+                        scroll_into_view.emit(next);
+                    } else if (*focused_pos).is_none() && !visible_indices.is_empty() {
+                        focused_pos.set(Some(0));
+                        scroll_into_view.emit(0);
                     }
                 }
                 (false, false, "ArrowLeft") => {
-                    if *focused_pos >= 1 {
-                        focused_pos.set(*focused_pos - 1);
-                        scroll_into_view.emit(*focused_pos - 1);
+                    let current = (*focused_pos).unwrap_or(0);
+                    if current >= 1 {
+                        let next = current - 1;
+                        focused_pos.set(Some(next));
+                        scroll_into_view.emit(next);
+                    } else if (*focused_pos).is_none() && !visible_indices.is_empty() {
+                        focused_pos.set(Some(0));
+                        scroll_into_view.emit(0);
                     }
                 }
                 (false, false, "ArrowDown") => {
                     let cols = 6usize;
-                    let new_pos = *focused_pos + cols;
+                    let current = (*focused_pos).unwrap_or(0);
+                    let new_pos = current + cols;
                     if new_pos < visible_indices.len() {
-                        focused_pos.set(new_pos);
+                        focused_pos.set(Some(new_pos));
                         scroll_into_view.emit(new_pos);
+                    } else if (*focused_pos).is_none() && !visible_indices.is_empty() {
+                        focused_pos.set(Some(0));
+                        scroll_into_view.emit(0);
                     }
                 }
                 (false, false, "ArrowUp") => {
                     let cols = 6usize;
-                    if *focused_pos >= cols {
-                        let new_pos = *focused_pos - cols;
-                        focused_pos.set(new_pos);
+                    let current = (*focused_pos).unwrap_or(0);
+                    if current >= cols {
+                        let new_pos = current - cols;
+                        focused_pos.set(Some(new_pos));
                         scroll_into_view.emit(new_pos);
+                    } else if (*focused_pos).is_none() && !visible_indices.is_empty() {
+                        focused_pos.set(Some(0));
+                        scroll_into_view.emit(0);
                     }
                 }
                 (false, false, "Home") => {
-                    focused_pos.set(0);
-                    scroll_into_view.emit(0);
-                    zoom_live.set("First cell".to_string());
+                    if !visible_indices.is_empty() {
+                        focused_pos.set(Some(0));
+                        scroll_into_view.emit(0);
+                        zoom_live.set("First cell".to_string());
+                    }
                 }
                 (false, false, "End") => {
                     if !visible_indices.is_empty() {
                         let last = visible_indices.len() - 1;
-                        focused_pos.set(last);
+                        focused_pos.set(Some(last));
                         scroll_into_view.emit(last);
                         zoom_live.set("Last cell".to_string());
                     }
@@ -424,7 +449,7 @@ pub fn activations_grid(props: &Props) -> Html {
                         page_handle.set(*page_handle + 1);
                     }
                     let start = (*page_handle).min(max_page) * page_size;
-                    let new_pos = start.min(visible_indices.len().saturating_sub(1));
+                    let new_pos = if vis_len == 0 { None } else { Some(start.min(vis_len.saturating_sub(1))) };
                     focused_pos.set(new_pos);
                     if vis_len > 0 {
                         zoom_live.set(format!("Page {} of {}", (*page_handle).min(max_page) + 1, (vis_len + page_size - 1) / page_size));
@@ -432,13 +457,14 @@ pub fn activations_grid(props: &Props) -> Html {
                 }
                 (false, false, "PageUp") => {
                     // Previous page
+                    let vis_len = visible_indices.len();
+                    let max_page = if vis_len == 0 { 0 } else { (vis_len - 1) / page_size };
                     if *page_handle > 0 {
                         page_handle.set(*page_handle - 1);
                     }
                     let start = (*page_handle).saturating_mul(page_size);
-                    let new_pos = start.min(visible_indices.len().saturating_sub(1));
+                    let new_pos = if vis_len == 0 { None } else { Some(start.min(vis_len.saturating_sub(1))) };
                     focused_pos.set(new_pos);
-                    let vis_len = visible_indices.len();
                     if vis_len > 0 {
                         zoom_live.set(format!("Page {} of {}", (*page_handle) + 1, (vis_len + page_size - 1) / page_size));
                     }
@@ -448,7 +474,7 @@ pub fn activations_grid(props: &Props) -> Html {
                     if *page_handle != 0 {
                         page_handle.set(0);
                     }
-                    focused_pos.set(0);
+                    focused_pos.set(if visible_indices.is_empty() { None } else { Some(0) });
                     zoom_live.set("First page".to_string());
                 }
                 (true, false, "End") => {
@@ -459,9 +485,11 @@ pub fn activations_grid(props: &Props) -> Html {
                         page_handle.set(max_page);
                     }
                     if !visible_indices.is_empty() {
-                        let last = visible_indices.len() - 1;
-                        focused_pos.set(last);
+                        let last = vis_len - 1;
+                        focused_pos.set(Some(last));
                         zoom_live.set("Last page".to_string());
+                    } else {
+                        focused_pos.set(None);
                     }
                 }
                 (false, false, "Escape") => {
@@ -522,13 +550,14 @@ pub fn activations_grid(props: &Props) -> Html {
         let is_muted = (*m_state)[i];
         let val_display = (*edit_state)[i].clone();
         let is_selected = sel.iter().any(|&k| k == i);
-        let is_focused = *focused_pos < (*visible_indices).len() && (*visible_indices)[*focused_pos] == i;
+        let is_focused = matches!(*focused_pos, Some(pos) if pos < (*visible_indices).len() && (*visible_indices)[pos] == i);
         let state = derive_state((*a_state)[i], is_muted);
         let classes = build_card_classes(state.css_class(), is_selected, is_focused);
         // Compute row & col for ARIA indices
         let pos_in_visible = (*visible_indices).iter().position(|&v| v == i).unwrap_or(0);
         let row_index = pos_in_visible / columns; // zero-based internal
         let col_index = pos_in_visible % columns;
+        let is_tabstop = is_focused || (*focused_pos).is_none() && pos_in_visible == 0;
         let aria_rowindex = (row_index + 1).to_string(); // 1-based for ARIA
         let aria_colindex = (col_index + 1).to_string();
 
@@ -675,12 +704,14 @@ pub fn activations_grid(props: &Props) -> Html {
         let on_mute = {
             let m_state = m_state.clone();
             let refresh = refresh.clone();
+            let last_change = last_change.clone();
             let cell_index = i;
             Callback::from(move |_| {
                 let mut m = (*m_state).clone();
                 m[cell_index] = !m[cell_index];
                 m_state.set(m.clone());
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_MUTED, &m);
+                last_change.set(Some(ChangeKind::PerCell(cell_index)));
                 refresh.emit(());
             })
         };
@@ -689,7 +720,7 @@ pub fn activations_grid(props: &Props) -> Html {
                 id={AttrValue::from(format!("cell-{}", i))}
                 role={AttrValue::from("spinbutton")}
                 class={AttrValue::from(classes)}
-                tabindex={AttrValue::from(if is_focused { "0" } else { "-1" })}
+                tabindex={AttrValue::from(if is_tabstop { "0" } else { "-1" })}
                 aria_label={AttrValue::from(format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
                     if is_muted { ", muted" } else { "" }, if is_selected { ", selected" } else { "" }))}
                 aria_rowindex={AttrValue::from(aria_rowindex)}

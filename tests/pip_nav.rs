@@ -28,10 +28,7 @@ async fn pip_nav_switches_active() {
     assert!(gallery_class.contains("pip--active"));
     assert!(!creator_class_initial.contains("pip--active"));
 
-    pip_creator
-        .dyn_ref::<web_sys::HtmlElement>()
-        .expect("pip creator is an element")
-        .click();
+    pip_creator.dyn_ref::<web_sys::HtmlElement>().expect("pip creator is an element").click();
     sleep(Duration::from_millis(10)).await;
 
     let gallery_class_after = pip_gallery.get_attribute("class").unwrap_or_default();

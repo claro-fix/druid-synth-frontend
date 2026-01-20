@@ -50,6 +50,25 @@ pub fn build_canvas_document(
     CanvasDocument::single_entry_with_theta(args, size.pixels(), theta)
 }
 
+/// Resolve the theta window for a document, preferring entry slices and falling back to the domain mode when empty.
+pub fn theta_window_from_entries(doc: &CanvasDocument, domain_mode: &crate::core::DomainMode) -> (f64, f64) {
+    let mut iter = doc.entries.iter();
+    let first = match iter.next() {
+        Some(e) => e,
+        None => return domain_to_window(domain_mode),
+    };
+
+    let mut minv = first.theta.start.min(first.theta.end);
+    let mut maxv = first.theta.start.max(first.theta.end);
+
+    for entry in iter {
+        minv = minv.min(entry.theta.start.min(entry.theta.end));
+        maxv = maxv.max(entry.theta.start.max(entry.theta.end));
+    }
+
+    (minv, maxv)
+}
+
 /// Convert a CanvasDocument into render Params (single-layer compatibility shim).
 pub fn params_from_document(doc: &CanvasDocument) -> Option<Params> {
     let entry = doc.entries.first()?;
@@ -134,8 +153,7 @@ pub fn hash_style(payload: &RenderPayload) -> Result<String, String> {
 }
 
 fn resolve_replicator(meta: &LayerMeta) -> (u32, bool) {
-    meta
-        .fx_chain
+    meta.fx_chain
         .iter()
         .find_map(|fx| match fx {
             FxBoxState::Replicator { k, ghost, bypass } if !*bypass => Some((*k, *ghost)),
@@ -235,7 +253,7 @@ pub fn assemble_payload(doc: CanvasDocument, size: RenderSize, include_label: bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
+    use south_north::canvas::{CanvasEntry, PlacementSpec, RenderMode, StyleSpec, ThetaSpec};
     use south_north::math::SD as SN_SD;
     use south_north::pf_synth::core::PfSynthArgs;
     use south_north::style::{BlendMode, Color, PathCap, PathJoin};
@@ -338,6 +356,33 @@ mod tests {
             }
             other => panic!("unexpected fill for points mode: {:?}", other),
         }
+    }
+
+    #[test]
+    fn trace_theta_overrides_base_entry() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let base_theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta: base_theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 180.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (180, 180), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        if let Some(trace) = meta.traces.first_mut() {
+            trace.theta_start = -1.25;
+            trace.theta_end = 0.75;
+            trace.render_mode = TraceRenderMode::Stroke;
+        }
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 1);
+        let theta = &out.entries[0].theta;
+        assert!((theta.start + 1.25).abs() < 1e-6, "theta_start should come from trace");
+        assert!((theta.end - 0.75).abs() < 1e-6, "theta_end should come from trace");
+        assert_eq!(theta.mode, RenderMode::Path);
     }
 
     #[test]
@@ -591,5 +636,64 @@ mod tests {
         let starts_after: Vec<f64> = round_trip.entries.iter().map(|e| e.theta.start).collect();
 
         assert_eq!(starts_before, starts_after, "entry ordering must survive serde round-trip");
+    }
+
+    #[test]
+    fn theta_window_prefers_entries() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let entry_a = CanvasEntry {
+            args: args.clone(),
+            theta: ThetaSpec::path(-2.5, -1.0, DEFAULT_THETA_SAMPLES),
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 100.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let entry_b = CanvasEntry {
+            args,
+            theta: ThetaSpec::points(0.25, 0.75, DEFAULT_THETA_SAMPLES),
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 100.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (100, 100), entries: vec![entry_a, entry_b] };
+
+        let (tmin, tmax) = theta_window_from_entries(&doc, &crate::core::DomainMode::FullSdFull);
+        assert!((tmin + 2.5).abs() < 1e-6, "theta_min should come from smallest entry start");
+        assert!((tmax - 0.75).abs() < 1e-6, "theta_max should come from largest entry end");
+    }
+
+    #[test]
+    fn theta_window_falls_back_when_empty() {
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (64, 64), entries: vec![] };
+        let mode = crate::core::DomainMode::HalfSdLeft;
+        let expected = crate::core::domain_to_window(&mode);
+        let window = theta_window_from_entries(&doc, &mode);
+        assert_eq!(window, expected, "empty docs should defer to domain mode window");
+    }
+
+    #[test]
+    fn discontinuous_theta_traces_are_preserved() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let base_entry = CanvasEntry {
+            args,
+            theta: ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES),
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 200.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (200, 200), entries: vec![base_entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        // Two traces covering disjoint halves: [-SD/2, 0] and [SD/2, SD]
+        let mut left = TraceState::default();
+        left.theta_start = -SN_SD * 0.5;
+        left.theta_end = 0.0;
+        let mut right = TraceState::default();
+        right.theta_start = SN_SD * 0.5;
+        right.theta_end = SN_SD;
+        meta.traces = vec![left, right];
+
+        let expanded = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(expanded.entries.len(), 2, "each trace should become its own entry");
+        let windows: Vec<(f64, f64)> = expanded.entries.iter().map(|e| (e.theta.start, e.theta.end)).collect();
+        assert!((windows[0].0 + SN_SD * 0.5).abs() < 1e-6 && (windows[0].1 - 0.0).abs() < 1e-6, "left trace theta preserved");
+        assert!((windows[1].0 - SN_SD * 0.5).abs() < 1e-6 && (windows[1].1 - SN_SD).abs() < 1e-6, "right trace theta preserved");
     }
 }

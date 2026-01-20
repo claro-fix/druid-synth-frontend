@@ -9,6 +9,7 @@ use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceTheta
 use crate::render_orchestrator::RenderTrigger;
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode};
 use south_north::style::{BlendMode, Color, Stroke};
+use web_sys::MouseEvent;
 use crate::theta::{match_theta_window, preset_range, ThetaWindow};
 
 fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMeta>>, selected_trace: UseStateHandle<usize>, layer_idx: usize, mutator: F) {
@@ -703,7 +704,8 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let on_add_trace = {
         let metas = metas_state.clone();
         let selected_trace = selected_trace.clone();
-        Callback::from(move |_| {
+        Callback::from(move |e: MouseEvent| {
+            e.stop_propagation();
             let mut metas_v = (*metas).clone();
             let mut new_idx = None;
             if let Some(meta) = metas_v.get_mut(idx) {
@@ -761,7 +763,8 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let on_duplicate_trace = {
         let metas = metas_state.clone();
         let selected_trace = selected_trace.clone();
-        Callback::from(move |_| {
+        Callback::from(move |e: MouseEvent| {
+            e.stop_propagation();
             let mut metas_v = (*metas).clone();
             let mut new_idx = None;
             if let Some(meta) = metas_v.get_mut(idx) {
@@ -785,7 +788,8 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let on_delete_trace = {
         let metas = metas_state.clone();
         let selected_trace = selected_trace.clone();
-        Callback::from(move |_| {
+        Callback::from(move |e: MouseEvent| {
+            e.stop_propagation();
             let mut metas_v = (*metas).clone();
             let mut new_idx = None;
             if let Some(meta) = metas_v.get_mut(idx) {
@@ -810,8 +814,10 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
             <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
             <div class="rail-card rail-card--stack" aria-label="Traces & Shading" data-testid="trace-shading-card">
-                <button
+                <div
                     class="rail-header rail-header--clickable"
+                    role="button"
+                    tabindex="0"
                     aria-expanded={traces_open.to_string()}
                     onclick={{
                         let traces_open = traces_open.clone();
@@ -830,11 +836,11 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                 >
                     <div class="rail-title">{"Traces"}</div>
                     <div class="rail-actions gap-4">
-                        <button class="rail-btn" aria-label="Duplicate trace" onclick={on_duplicate_trace.clone()}>{"Duplicate"}</button>
-                        <button class="rail-btn" aria-label="Delete trace" onclick={on_delete_trace.clone()} disabled={trace_count <= 1}>{"Delete"}</button>
-                        <button class="rail-btn rail-btn--primary" aria-label="Add trace" onclick={on_add_trace.clone()}>{"Add"}</button>
+                        <button class="rail-btn" aria-label="Duplicate trace" onclick={on_duplicate_trace.clone()}> {"Duplicate"} </button>
+                        <button class="rail-btn" aria-label="Delete trace" onclick={on_delete_trace.clone()} disabled={trace_count <= 1}> {"Delete"} </button>
+                        <button class="rail-btn rail-btn--primary" aria-label="Add trace" onclick={on_add_trace.clone()}> {"Add"} </button>
                     </div>
-                </button>
+                </div>
                 {
                     if *traces_open {
                         html! {
@@ -851,6 +857,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     class={classes!("layer-pill", is_active.then_some("layer-pill--active"), is_active.then_some("layer-pill--solid"))}
                                     role="tab"
                                     aria-pressed={is_active.to_string()}
+                                    aria-selected={is_active.to_string()}
                                     aria-label={format!("Select trace {}", t_idx + 1)}
                                     onclick={on_select}
                                 >
@@ -858,7 +865,15 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                 </button>
                             }
                         }) }
-                        <button class="layer-pill layer-pill--ghost" aria-pressed="false" aria-label="Add trace" onclick={on_add_trace.clone()}>{"+ Add trace"}</button>
+                        <button
+                            class="layer-pill layer-pill--ghost"
+                            aria-pressed="false"
+                            aria-selected="false"
+                            aria-label="Add trace"
+                            onclick={on_add_trace.clone()}
+                        >
+                            {"+ Add trace"}
+                        </button>
                     </div>
                     <div class="row gap-4" aria-label="Trace order controls">
                         <button class="rail-btn" aria-label="Move trace left" onclick={on_move_trace_left.clone()} disabled={*selected_trace == 0}> {"←"} </button>

@@ -1,7 +1,7 @@
 @font-face{font-family:"Imperial Script"; src:url("../Imperial_Script/ImperialScript-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; font-display:swap}
 /* Activation card styling and state variants */
 .activation-card{background:var(--pfse-surface-secondary); border:1px solid var(--pfse-border-secondary); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; position:relative; min-height:140px}
-.activation-card:focus{outline:2px solid var(--ring); outline-offset:2px}
+.activation-card:focus-visible{outline:var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset:2px}
 .activation-card-header{display:flex; justify-content:space-between; align-items:center; font-size:11px; letter-spacing:.5px; color:var(--muted)}
 .activation-card-weight{font-size:15px; font-weight:600; font-family:monospace; overflow:hidden; text-overflow:ellipsis}
 .activation-card-meta{display:flex; gap:6px; font-size:11px; color:var(--muted)}
@@ -14,13 +14,17 @@
 .cell--muted{opacity:.45; filter:saturate(.3)}
 .cell--muted .activation-card-weight{color:var(--muted)}
 
+/* Nonzero cue: accent rail + squared top-left */
+.cell--active.activation-card{border-radius:8px 8px 8px 0}
+.cell--active.activation-card::before{content:""; position:absolute; inset:6px auto 6px 0; width:4px; border-radius:var(--pfse-radius-sm); background:var(--pfse-accent-primary); pointer-events:none}
+
 /* Selected & focused layering refinement */
-.cell--selected.activation-card{box-shadow:0 0 0 2px #66c}
-.cell--focused.activation-card{box-shadow:0 0 0 2px #4af}
+.cell--selected.activation-card{box-shadow:0 0 0 1px var(--pfse-accent-primary)}
+.cell--focused.activation-card{box-shadow:0 0 0 var(--pfse-focus-ring-width) var(--pfse-focus-ring-color)}
 
 /* Input inside card */
 .activation-card input[type="text"]{background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 8px; color:var(--text); font-family:monospace; font-size:14px}
-.activation-card input[type="text"]:focus{outline:2px solid var(--ring); outline-offset:2px}
+.activation-card input[type="text"]:focus-visible{outline:var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset:2px}
 
 /* Grid layout (v4) */
 .activation-card--grid{padding:8px; border-radius:10px}
