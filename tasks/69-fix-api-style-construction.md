@@ -9,11 +9,10 @@ Branch: 69-fix-api-style-construction
 Task file: tasks/69-fix-api-style-construction.md
 Outcome file (on completion): task-outcomes/69-fix-api-style-construction.md
 Next:
-- Choose payload path for style-carrying renders (switch to render_doc or extend /api/render schema).
-- Plumb per-trace stroke/fill/blend style into the outbound payload from orchestrator.
-- Teach backend to honor supplied styles and keep defaults stable when absent.
-- Add tests that prove a non-default trace color reaches the rendered image path.
-- Update docs/CHANGELOG and record outcome.
+- Land endpoint decision and wiring via 69a (render_doc adoption).
+- Send per-trace style from the frontend (69b) and apply it backend-side (69c).
+- Prove style propagation end-to-end with automated tests (69d).
+- Capture user-facing notes in docs/CHANGELOG and record the outcome summary.
 
 ## Purpose
 Ensure render requests carry per-trace style (stroke/fill/blend) so colored traces reach the backend. Currently `/api/render` only receives params + theta, dropping user-selected colors; this task makes style construction explicit and deterministic.
@@ -33,9 +32,11 @@ Ensure render requests carry per-trace style (stroke/fill/blend) so colored trac
 - Public API surface: Update `/api/render` schema or adopt `/api/render_doc` with documented fields.
 
 ## Deliverables
-- Code: `src/render_orchestrator/*`, `pf-synth-backend/src/lib.rs` (or adapter), optional `src/api2/*` wiring.
-- Tests: unit/integration covering style serialization and backend acceptance.
-- Docs: CHANGELOG entry; brief note in README or relevant spec if API shape changes.
+- Endpoint alignment: `/api/render_doc` as the render surface (69a).
+- Frontend payload: style-bearing render_doc payload emitted by orchestrator (69b).
+- Backend apply: render_doc handler consumes styles and preserves defaults (69c).
+- Verification: automated tests covering serialization, backend application, and API-level propagation (69d).
+- Docs/outcome: CHANGELOG + outcome summary for the epic and subtasks.
 
 ## Acceptance (verifier checklist)
 - [ ] A render request includes per-trace stroke color (and fill/blend when set) and backend applies it.
@@ -44,15 +45,14 @@ Ensure render requests carry per-trace style (stroke/fill/blend) so colored trac
 - [ ] No new console warnings; backend logs show received style fields.
 
 ## Tasks
-- [ ] Decide payload path (render_doc vs extended render_png params) and update orchestrator call.
-- [ ] Serialize trace style (stroke color/width, fill color/alpha, blend, mode) with entries.
-- [ ] Backend consumes style fields and defaults gracefully when absent.
-- [ ] Add tests: payload carries non-default color; backend render stub verifies style application.
-- [ ] Update docs/CHANGELOG and add outcome summary.
+- [ ] 69a — render_doc endpoint adoption
+- [ ] 69b — frontend style payload
+- [ ] 69c — backend style apply
+- [ ] 69d — tests for style propagation
+- [ ] Docs/CHANGELOG + epic outcome summary
 
 ## Tests
-- Unit: payload serialization preserves trace stroke color and ordering.
-- Integration/WASM (if feasible with test-api): render_png_params captures style fields when feature `test-api` is enabled.
+- Covered under 69d (frontend serialization, backend application, API/e2e propagation).
 - Benches: none.
 
 ## Edge cases
