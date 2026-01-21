@@ -137,34 +137,69 @@ pub fn default_r_scale_for_size(size_px: u32) -> f64 {
     (size_px as f64) * DEFAULT_R_SCALE_FRACTION
 }
 
+/// Canonical 8-way theta presets covering [-SD, SD] in 2π-wide bands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThetaPreset {
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    Entire,
+    Left,
+    LeftOuter,
+    LeftInner,
+    Right,
+    RightInner,
+    RightOuter,
+}
+
+/// Fixed width of each theta preset band (2π when SD = 8π).
+pub const THETA_SEGMENT_WIDTH: f64 = SD / 4.0;
+
+/// Map a theta preset to its [theta_min, theta_max] window.
+pub fn theta_preset_window(preset: ThetaPreset) -> (f64, f64) {
+    let start = -SD;
+    let step = THETA_SEGMENT_WIDTH;
+    match preset {
+        ThetaPreset::A => (start, start + step),
+        ThetaPreset::B => (start + step, start + step * 2.0),
+        ThetaPreset::C => (start + step * 2.0, start + step * 3.0),
+        ThetaPreset::D => (start + step * 3.0, start + step * 4.0),
+        ThetaPreset::E => (start + step * 4.0, start + step * 5.0),
+        ThetaPreset::F => (start + step * 5.0, start + step * 6.0),
+        ThetaPreset::G => (start + step * 6.0, start + step * 7.0),
+        ThetaPreset::H => (start + step * 7.0, start + step * 8.0),
+        ThetaPreset::Entire => (-SD, SD),
+        ThetaPreset::Left => (-SD, 0.0),
+        ThetaPreset::LeftOuter => (-SD, -SD * 0.5),
+        ThetaPreset::LeftInner => (-SD * 0.5, 0.0),
+        ThetaPreset::Right => (0.0, SD),
+        ThetaPreset::RightInner => (0.0, SD * 0.5),
+        ThetaPreset::RightOuter => (SD * 0.5, SD),
+    }
+}
+
 // Explicit theta window selection modes. Custom carries raw min/max with no clamping.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DomainMode {
-    HalfSdLeft,
-    HalfSdFull,
-    HalfSdRight,
-    FullSdLeft,
-    FullSdFull,
-    FullSdRight,
+    Preset { segment: ThetaPreset },
     Custom { min: f64, max: f64 },
 }
 
 /// Map a DomainMode to a (theta_min, theta_max) pair.
 /// Policy: no clamping; values returned verbatim.
 pub fn domain_to_window(mode: &DomainMode) -> (f64, f64) {
-    let sd = SD;
     match mode {
-        DomainMode::HalfSdLeft => (-sd * 0.5, 0.0),
-        DomainMode::HalfSdFull => (-sd * 0.5, sd * 0.5),
-        DomainMode::HalfSdRight => (0.0, sd * 0.5),
-        DomainMode::FullSdLeft => (-sd, 0.0),
-        DomainMode::FullSdFull => (-sd, sd),
-        DomainMode::FullSdRight => (0.0, sd),
+        DomainMode::Preset { segment } => theta_preset_window(*segment),
         DomainMode::Custom { min, max } => (*min, *max),
     }
 }
 
-pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_json::Value {
+pub fn render_request_params_payload(params: &Params, size_px: u32, theta_min: f64, theta_max: f64) -> serde_json::Value {
     serde_json::json!({
         "params": {
             "v": params.v,
@@ -176,7 +211,9 @@ pub fn render_request_params_payload(params: &Params, size_px: u32) -> serde_jso
             "r_bias_px": params.r_bias_px,
             "r_scale_px": params.r_scale_px,
         },
-        "size_px": size_px
+        "size_px": size_px,
+        "theta_min": theta_min,
+        "theta_max": theta_max,
     })
 }
 
@@ -462,6 +499,20 @@ pub fn request_params_hash_hex(
     Ok(hex::encode(hasher.finalize()))
 }
 
+/// Convenience: build the params hash using a DomainMode by resolving its window first.
+pub fn request_params_hash_hex_for_mode(
+    preset: &PfSynthPreset,
+    size: RenderSize,
+    include_label: bool,
+    v_values: &[f32],
+    mode: &DomainMode,
+    r_bias_px: f64,
+    r_scale_px: f64,
+) -> Result<String, String> {
+    let (theta_min, theta_max) = domain_to_window(mode);
+    request_params_hash_hex(preset, size, include_label, v_values, theta_min, theta_max, r_bias_px, r_scale_px)
+}
+
 /// Cache key that incorporates both the preset structural hash and the exact V values hash.
 // Deprecated combined cache key with V: implementation retired.
 
@@ -532,24 +583,42 @@ mod tests {
         let params = build_params_from_v(&vals, explicit_bias, explicit_scale);
         assert_eq!(params.v, vec![0.0, -1.0, 2.5]);
         assert!((params.r_scale_px - explicit_scale).abs() < 1e-9);
-        let json = render_request_params_payload(&params, 1400);
+        let tmin = -1.25;
+        let tmax = 2.25;
+        let json = render_request_params_payload(&params, 1400, tmin, tmax);
         let obj = json.as_object().unwrap();
         assert!(obj.get("include_label").is_none());
         let p = obj.get("params").unwrap().as_object().unwrap();
         assert!((p.get("r_scale_px").unwrap().as_f64().unwrap() - explicit_scale).abs() < 1e-9);
         assert!((p.get("r_bias_px").unwrap().as_f64().unwrap() - explicit_bias).abs() < 1e-9);
         assert_eq!(obj.get("size_px").unwrap().as_u64().unwrap(), 1400);
+        assert!((obj.get("theta_min").unwrap().as_f64().unwrap() - tmin).abs() < 1e-12);
+        assert!((obj.get("theta_max").unwrap().as_f64().unwrap() - tmax).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hash_helper_resolves_domain_mode() {
+        let p = base_preset();
+        let v = vec![0.0_f32, 1.0, 0.0];
+        let mode = DomainMode::Preset { segment: ThetaPreset::C };
+        let (tmin, tmax) = domain_to_window(&mode);
+        let h_direct = request_params_hash_hex(&p, RenderSize::Px512, false, &v, tmin, tmax, R_BIAS_PX, 200.0).unwrap();
+        let h_helper = request_params_hash_hex_for_mode(&p, RenderSize::Px512, false, &v, &mode, R_BIAS_PX, 200.0).unwrap();
+        assert_eq!(h_direct, h_helper, "helper must hash using resolved window values");
     }
 
     #[test]
     fn domain_mode_to_window_mapping() {
-        let sd = SD;
-        assert_eq!(domain_to_window(&DomainMode::HalfSdLeft), (-sd * 0.5, 0.0));
-        assert_eq!(domain_to_window(&DomainMode::HalfSdFull), (-sd * 0.5, sd * 0.5));
-        assert_eq!(domain_to_window(&DomainMode::HalfSdRight), (0.0, sd * 0.5));
-        assert_eq!(domain_to_window(&DomainMode::FullSdLeft), (-sd, 0.0));
-        assert_eq!(domain_to_window(&DomainMode::FullSdFull), (-sd, sd));
-        assert_eq!(domain_to_window(&DomainMode::FullSdRight), (0.0, sd));
+        let start = -SD;
+        let step = THETA_SEGMENT_WIDTH;
+        let presets = [ThetaPreset::A, ThetaPreset::B, ThetaPreset::C, ThetaPreset::D, ThetaPreset::E, ThetaPreset::F, ThetaPreset::G, ThetaPreset::H];
+        for (idx, preset) in presets.iter().enumerate() {
+            let expected_min = start + step * idx as f64;
+            let expected_max = start + step * (idx as f64 + 1.0);
+            let (minv, maxv) = domain_to_window(&DomainMode::Preset { segment: *preset });
+            assert!((minv - expected_min).abs() < 1e-12);
+            assert!((maxv - expected_max).abs() < 1e-12);
+        }
         assert_eq!(domain_to_window(&DomainMode::Custom { min: -1.0, max: 2.0 }), (-1.0, 2.0));
     }
 

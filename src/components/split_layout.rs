@@ -43,7 +43,7 @@ pub fn split_layout() -> Html {
     });
     // Render parameters and orchestrator wiring
     let include_label = use_state(|| true);
-    let domain_mode = use_state(|| crate::core::DomainMode::HalfSdFull);
+    let domain_mode = use_state(|| crate::core::DomainMode::Custom { min: -crate::core::SD * 0.5, max: crate::core::SD * 0.5 });
     // Orchestrator service (must be declared before we derive activation/muted hooks from it)
     let orchestrator_service = crate::render_orchestrator::use_render_orchestrator();
     // Source of truth for activations/muted now comes from OrchestratorService (AppProvider).
@@ -88,7 +88,10 @@ pub fn split_layout() -> Html {
     let r_bias_px = use_state(|| 0.0_f64);
     let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
     let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
-    let scale_px_state = use_state(|| (*width_px_state).min(*height_px_state));
+    let orientation_state = use_state(|| crate::components::canvas_settings_section::Orientation::Square);
+    let aspect_value_state = use_state(|| "1:1".to_string());
+    let ratio_locked_state = use_state(|| true);
+    let scale_px_state = use_state(|| (*width_px_state).max(*height_px_state));
     let checkerboard = use_state(|| false);
     let canvas_store = crate::components::canvas_store::use_canvas_store();
     // Parameter C state (placeholder scalar until full pairing logic integrated)
@@ -100,7 +103,7 @@ pub fn split_layout() -> Html {
     // Shared label state for panels
     let label_handle = use_state(|| preset.label.clone());
     // Mirror of scale_px_state as floating value for radius calculations
-    let r_scale_px = use_state(|| (*width_px_state).min(*height_px_state) as f64);
+    let r_scale_px = use_state(|| (*width_px_state).max(*height_px_state) as f64);
     // Snapshot of orchestrator state (live image URL, status) shared across panels.
     let orchestrator_snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
     let live_preview_url = orchestrator_snapshot.as_ref().and_then(|s| s.object_url.clone());
@@ -118,9 +121,11 @@ pub fn split_layout() -> Html {
             if let Some(store) = canvas_store.as_ref() {
                 let mut doc = (*store.doc).clone();
                 let min_dim = (*w).min(*h) as f64;
+                let max_dim = (*w).max(*h) as f64;
                 doc.canvas_size = (*w, *h);
                 for entry in doc.entries.iter_mut() {
                     entry.placement.output_size = min_dim;
+                    entry.args.r_scale_px = max_dim;
                 }
                 store.doc.set(doc);
             }
@@ -149,19 +154,21 @@ pub fn split_layout() -> Html {
         let scale_px_state = scale_px_state.clone();
         use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
             let min_dim = (*w).min(*h);
-            let s_f = min_dim as f64;
-            if *scale_px_state != min_dim {
-                scale_px_state.set(min_dim);
+            let max_dim = (*w).max(*h);
+            let s_f = max_dim as f64; // scale literal = selected preset edge
+            if *scale_px_state != max_dim {
+                scale_px_state.set(max_dim);
             }
             if *r_scale_px != s_f {
                 r_scale_px.set(s_f);
             }
-            let rs = match min_dim {
-                v if v <= 512 => crate::core::RenderSize::Px512,
-                v if v <= 700 => crate::core::RenderSize::Px700,
-                v if v <= 2100 => crate::core::RenderSize::Custom(v),
-                v if v <= 2800 => crate::core::RenderSize::Px2800,
-                v if v <= 5600 => crate::core::RenderSize::Px5600,
+            let rs = match max_dim {
+                512 => crate::core::RenderSize::Px512,
+                700 => crate::core::RenderSize::Px700,
+                1400 => crate::core::RenderSize::Px1400,
+                2100 => crate::core::RenderSize::Px2100,
+                2800 => crate::core::RenderSize::Px2800,
+                5600 => crate::core::RenderSize::Px5600,
                 v => crate::core::RenderSize::Custom(v),
             };
             if *render_size != rs {
@@ -171,7 +178,7 @@ pub fn split_layout() -> Html {
                 svc.set_radius_params(0.0, s_f);
                 svc.set_size(rs);
             }
-            crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, min_dim);
+            crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, max_dim);
             || ()
         });
     }
@@ -559,6 +566,9 @@ pub fn split_layout() -> Html {
                     <crate::components::canvas_settings_section::CanvasSettingsSection
                         width_px={width_px_state.clone()}
                         height_px={height_px_state.clone()}
+                        orientation={orientation_state.clone()}
+                        aspect_value={aspect_value_state.clone()}
+                        ratio_locked={ratio_locked_state.clone()}
                         checkerboard={checkerboard.clone()}
                         render_trigger={render_trigger.clone()}
                     />
@@ -772,13 +782,37 @@ pub fn split_layout() -> Html {
             let _ = &preset; // no-op for now
         })
     };
-    // View state for the primary canvas pane
+    // View state for the primary canvas pane (intrinsic sizing)
     let canvas_ref = use_node_ref();
-    let view_box = use_state(|| crate::view::ViewBox::new(1000.0, 1000.0));
-    let view_state = use_state(|| crate::view::ViewState::new(500.0, 500.0, 1.0));
+    let content_width = (*width_px_state).max(1) as f64;
+    let content_height = (*height_px_state).max(1) as f64;
+    let view_box = use_state(|| crate::view::ViewBox::new(content_width, content_height));
+    let view_state = use_state(|| crate::view::ViewState::new(content_width * 0.5, content_height * 0.5, 1.0));
     let view_cfg = use_state(crate::view::ViewConfig::from_persistence);
-    // Content size is currently fixed in examples; handlers use constants until wired to actual content bounds.
     let idle_round_timer = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
+
+    // Clamp or refit when the intrinsic render size changes.
+    {
+        let view_state = view_state.clone();
+        let view_box = view_box.clone();
+        let view_cfg = view_cfg.clone();
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
+        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
+            let cw = (*w).max(1) as f64;
+            let ch = (*h).max(1) as f64;
+            let vb = *view_box;
+            let mut s = *view_state;
+            if view_cfg.fit_mode {
+                let fit = crate::view::fit(vb, cw, ch, 0.0);
+                s = crate::view::ViewState { center_x: fit.center_x, center_y: fit.center_y, zoom: fit.zoom };
+            } else {
+                s = crate::view::clamp(s, MIN_ZOOM, MAX_ZOOM, cw, ch);
+            }
+            view_state.set(s);
+            || ()
+        });
+    }
 
     // Measure canvas on mount and on window resize (minimal: measure once on mount)
     {
@@ -836,7 +870,7 @@ pub fn split_layout() -> Html {
                 if ((nearest - s.zoom).abs() / nearest) <= tol && !view_cfg2.fit_mode {
                     // round to nearest around center
                     let vb = *view_box2;
-                    let centered = crate::view::apply_zoom(vb, s, nearest, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                    let centered = crate::view::apply_zoom(vb, s, nearest, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                     view_state2.set(centered);
                     update_canvas_data_attrs2.emit(());
                 }
@@ -868,7 +902,7 @@ pub fn split_layout() -> Html {
             } else {
                 (vb.width * 0.5, vb.height * 0.5)
             };
-            let next = crate::view::apply_zoom(vb, s, s.zoom * factor, ax, ay, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+            let next = crate::view::apply_zoom(vb, s, s.zoom * factor, ax, ay, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
             view_state.set(next);
             update_canvas_data_attrs.emit(());
             schedule_idle_round.emit(());
@@ -895,14 +929,14 @@ pub fn split_layout() -> Html {
                 "+" | "=" => {
                     let target = crate::view::next_snap(&cfg.snaps, s.zoom);
                     let vb = *view_box;
-                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                     view_state.set(s);
                     schedule_idle_round.emit(());
                 }
                 "-" => {
                     let target = crate::view::prev_snap(&cfg.snaps, s.zoom);
                     let vb = *view_box;
-                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                     view_state.set(s);
                     schedule_idle_round.emit(());
                 }
@@ -911,12 +945,12 @@ pub fn split_layout() -> Html {
                         cfg.fit_mode = false;
                         let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                         let vb = *view_box;
-                        s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                        s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                     } else {
                         cfg.fit_mode = true;
                         cfg.pre_fit_zoom = s.zoom;
                         let vb = *view_box;
-                        let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
+                        let fit_s = crate::view::fit(vb, content_width, content_height, 0.0);
                         s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                     }
                     view_cfg.set(cfg);
@@ -941,12 +975,12 @@ pub fn split_layout() -> Html {
                 cfg.fit_mode = false;
                 let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                 let vb = *view_box;
-                s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
             } else {
                 cfg.fit_mode = true;
                 cfg.pre_fit_zoom = s.zoom;
                 let vb = *view_box;
-                let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
+                let fit_s = crate::view::fit(vb, content_width, content_height, 0.0);
                 s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
             }
             view_cfg.set(cfg);
@@ -1237,7 +1271,7 @@ pub fn split_layout() -> Html {
                                 let vb = *view_box;
                                 let s = *view_state;
                                 let target = (s.zoom * 1.2).min(MAX_ZOOM);
-                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                                 view_state.set(next);
                                 update_canvas_data_attrs.emit(());
                             })
@@ -1250,7 +1284,7 @@ pub fn split_layout() -> Html {
                                 let vb = *view_box;
                                 let s = *view_state;
                                 let target = (s.zoom / 1.2).max(MIN_ZOOM);
-                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                                 view_state.set(next);
                                 update_canvas_data_attrs.emit(());
                             })
@@ -1262,7 +1296,7 @@ pub fn split_layout() -> Html {
                             Callback::from(move |_| {
                                 let vb = *view_box;
                                 let s = *view_state;
-                                let next = crate::view::apply_zoom(vb, s, 1.0_f64.clamp(MIN_ZOOM, MAX_ZOOM), vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                let next = crate::view::apply_zoom(vb, s, 1.0_f64.clamp(MIN_ZOOM, MAX_ZOOM), vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                                 view_state.set(next);
                                 update_canvas_data_attrs.emit(());
                             })
@@ -1279,12 +1313,12 @@ pub fn split_layout() -> Html {
                                     cfg.fit_mode = false;
                                     let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                                     let vb = *view_box;
-                                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, 1000.0, 1000.0);
+                                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
                                 } else {
                                     cfg.fit_mode = true;
                                     cfg.pre_fit_zoom = s.zoom;
                                     let vb = *view_box;
-                                    let fit_s = crate::view::fit(vb, 1000.0, 1000.0, 0.0);
+                                    let fit_s = crate::view::fit(vb, content_width, content_height, 0.0);
                                     s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
                                 }
                                 view_cfg.set(cfg);
@@ -1304,7 +1338,9 @@ pub fn split_layout() -> Html {
                             previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             show_recent={recent_enabled}
                                 live_url={live_preview_url.clone()}
-                                preview_canvas={live_preview_canvas.clone()} />
+                                preview_canvas={live_preview_canvas.clone()}
+                                content_width={*width_px_state}
+                                content_height={*height_px_state} />
                     } } else { html!{} } }
                 </div>
                 { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }

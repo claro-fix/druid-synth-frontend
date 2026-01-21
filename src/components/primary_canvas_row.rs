@@ -7,8 +7,9 @@ const TWO_UP_THRESHOLD_PX: f64 = 1100.0; // tweakable constant
 
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 6.0;
-const CONTENT_W: f64 = 1000.0;
-const CONTENT_H: f64 = 1000.0;
+fn initial_view_state(content_w: f64, content_h: f64) -> crate::view::ViewState {
+    crate::view::ViewState::new(content_w * 0.5, content_h * 0.5, 1.0)
+}
 
 #[derive(Properties, Clone)]
 pub struct PrimaryCanvasRowProps {
@@ -19,6 +20,10 @@ pub struct PrimaryCanvasRowProps {
     pub live_url: Option<String>,
     /// Live preview canvas surface (persistent per size) when available.
     pub preview_canvas: Option<HtmlCanvasElement>,
+    /// Rendered content width in pixels (intrinsic).
+    pub content_width: u32,
+    /// Rendered content height in pixels (intrinsic).
+    pub content_height: u32,
 }
 
 impl PartialEq for PrimaryCanvasRowProps {
@@ -28,6 +33,8 @@ impl PartialEq for PrimaryCanvasRowProps {
             && self.show_recent == other.show_recent
             && self.live_url == other.live_url
             && self.preview_canvas.is_some() == other.preview_canvas.is_some()
+            && self.content_width == other.content_width
+            && self.content_height == other.content_height
     }
 }
 
@@ -52,12 +59,33 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
 
     // Shared viewport state for the interactive canvas (current slot)
     let canvas_ref = use_node_ref();
-    let view_box = use_state(|| crate::view::ViewBox::new(1000.0, 1000.0));
-    let view_state = use_state(|| crate::view::ViewState::new(CONTENT_W * 0.5, CONTENT_H * 0.5, 1.0));
+    let content_w = props.content_width.max(1) as f64;
+    let content_h = props.content_height.max(1) as f64;
+    let view_box = use_state(|| crate::view::ViewBox::new(content_w, content_h));
+    let view_state = use_state(|| initial_view_state(content_w, content_h));
     let cfg = use_state(crate::view::ViewConfig::from_persistence);
     let idle_timer = use_mut_ref(|| Option::<gloo::timers::callback::Timeout>::None);
     let dragging = use_mut_ref(|| false);
     let last_pos = use_mut_ref(|| (0.0_f64, 0.0_f64));
+
+    // Clamp or refit when intrinsic content size changes.
+    {
+        let view_box = view_box.clone();
+        let view_state = view_state.clone();
+        let cfg = cfg.clone();
+        use_effect_with((content_w, content_h), move |(w, h)| {
+            let vb = *view_box;
+            let mut vs = *view_state;
+            if cfg.fit_mode {
+                let fit = crate::view::fit(vb, *w, *h, 0.0);
+                vs = crate::view::ViewState { center_x: fit.center_x, center_y: fit.center_y, zoom: fit.zoom };
+            } else {
+                vs = crate::view::clamp(vs, MIN_ZOOM, MAX_ZOOM, *w, *h);
+            }
+            view_state.set(vs);
+            || {}
+        });
+    }
 
     // Helper: measure element size into view_box
     let measure = {
@@ -152,7 +180,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                 let anchor_x = (e.client_x() as f64 - rect.left()).clamp(0.0, vb.width);
                 let anchor_y = (e.client_y() as f64 - rect.top()).clamp(0.0, vb.height);
                 let zoomed = crate::view::zoom_at(vb, *view_state, anchor_x, anchor_y, factor);
-                let clamped = crate::view::clamp(zoomed, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                let clamped = crate::view::clamp(zoomed, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
                 view_state.set(clamped);
                 view_box.set(vb);
                 schedule_idle_round.emit(());
@@ -173,7 +201,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                 let vb = *view_box;
                 let cx = vb.width * 0.5;
                 let cy = vb.height * 0.5;
-                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
                 view_state.set(next);
                 schedule_idle_round.emit(());
             } else if key == "-" {
@@ -181,7 +209,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                 let vb = *view_box;
                 let cx = vb.width * 0.5;
                 let cy = vb.height * 0.5;
-                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
                 view_state.set(next);
                 schedule_idle_round.emit(());
             } else if key == "0" {
@@ -191,7 +219,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                     next_cfg.fit_mode = true;
                     next_cfg.pre_fit_zoom = view_state.zoom;
                     let vb = *view_box;
-                    let fitted = crate::view::fit(vb, CONTENT_W, CONTENT_H, 0.0);
+                    let fitted = crate::view::fit(vb, content_w, content_h, 0.0);
                     view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
                 } else {
                     next_cfg.fit_mode = false;
@@ -213,7 +241,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                 next_cfg.fit_mode = true;
                 next_cfg.pre_fit_zoom = view_state.zoom;
                 let vb = *view_box;
-                let fitted = crate::view::fit(vb, CONTENT_W, CONTENT_H, 0.0);
+                let fitted = crate::view::fit(vb, content_w, content_h, 0.0);
                 view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
             } else {
                 next_cfg.fit_mode = false;
@@ -251,7 +279,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             *last_pos.borrow_mut() = (cx, cy);
             let vs = *view_state;
             let next = crate::view::ViewState { center_x: vs.center_x - dx * vs.zoom, center_y: vs.center_y - dy * vs.zoom, zoom: vs.zoom };
-            let clamped = crate::view::clamp(next, MIN_ZOOM, MAX_ZOOM, CONTENT_W, CONTENT_H);
+            let clamped = crate::view::clamp(next, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
             view_state.set(clamped);
         })
     };
@@ -351,5 +379,13 @@ mod tests {
         // This is a shallow logic test: ensure URLs flow into props (no panics when non-empty).
         assert!(!cur.url.is_empty());
         assert!(!prev.url.is_empty());
+    }
+
+    #[test]
+    fn initial_view_state_tracks_intrinsic_size() {
+        let s = initial_view_state(640.0, 480.0);
+        assert!((s.center_x - 320.0).abs() < f64::EPSILON);
+        assert!((s.center_y - 240.0).abs() < f64::EPSILON);
+        assert!((s.zoom - 1.0).abs() < f64::EPSILON);
     }
 }

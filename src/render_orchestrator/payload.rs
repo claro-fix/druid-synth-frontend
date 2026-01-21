@@ -8,7 +8,7 @@ use crate::model::fx::FxBoxState;
 use crate::model::layer_meta::LayerMeta;
 use crate::model::trace::{ShadingPreset, TraceRenderMode};
 
-use crate::core::{apply_mute, domain_to_window, RenderSize, Params, SD};
+use crate::core::{apply_mute, domain_to_window, Params, RenderSize, SD, ThetaPreset};
 
 /// Immutable payload used for hashing and dispatching renders.
 #[derive(Clone, Debug)]
@@ -263,6 +263,12 @@ mod tests {
     use south_north::canvas::CanvasFill;
     use serde_json::Value;
 
+    fn meta_with_single_trace(id: &str, name: &str) -> LayerMeta {
+        let mut meta = LayerMeta::new(id, name);
+        meta.traces = vec![TraceState::default()];
+        meta
+    }
+
     fn base_payload() -> RenderPayload {
         let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
         let theta = ThetaSpec::path(-SN_SD, SN_SD, DEFAULT_THETA_SAMPLES);
@@ -318,7 +324,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (256, 256), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         if let Some(trace) = meta.traces.first_mut() {
             trace.stroke_width = -2.0;
         }
@@ -339,7 +345,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (128, 128), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         if let Some(trace) = meta.traces.first_mut() {
             trace.render_mode = TraceRenderMode::Points;
             trace.stroke_color = Color::new(0.25, 0.5, 0.75, 0.6);
@@ -371,7 +377,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (180, 180), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         if let Some(trace) = meta.traces.first_mut() {
             trace.theta_start = -1.25;
             trace.theta_end = 0.75;
@@ -398,7 +404,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (64, 64), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         meta.visible = false;
 
         let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
@@ -417,7 +423,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (200, 200), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         meta.blend_mode = BlendMode::Screen;
         if let Some(trace) = meta.traces.first_mut() {
             trace.shading = ShadingPreset::Soft;
@@ -503,7 +509,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (96, 96), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         meta.fx_chain = vec![FxBoxState::Replicator { k: 3, ghost: false, bypass: false }];
 
         let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
@@ -522,7 +528,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (88, 88), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         if let Some(trace) = meta.traces.first_mut() {
             trace.fill = true;
             trace.fill_color = Color::new(0.2, 0.4, 0.6, 0.5);
@@ -628,7 +634,7 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (72, 72), entries: vec![entry] };
 
-        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        let mut meta = meta_with_single_trace("layer-1", "Layer 1");
         meta.fx_chain = vec![FxBoxState::Replicator { k: 1, ghost: true, bypass: false }];
 
         let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
@@ -730,7 +736,8 @@ mod tests {
         };
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (100, 100), entries: vec![entry_a, entry_b] };
 
-        let (tmin, tmax) = theta_window_from_entries(&doc, &crate::core::DomainMode::FullSdFull);
+        let mode = crate::core::DomainMode::Custom { min: -crate::core::SD, max: crate::core::SD };
+        let (tmin, tmax) = theta_window_from_entries(&doc, &mode);
         assert!((tmin + 2.5).abs() < 1e-6, "theta_min should come from smallest entry start");
         assert!((tmax - 0.75).abs() < 1e-6, "theta_max should come from largest entry end");
     }
@@ -738,7 +745,7 @@ mod tests {
     #[test]
     fn theta_window_falls_back_when_empty() {
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (64, 64), entries: vec![] };
-        let mode = crate::core::DomainMode::HalfSdLeft;
+        let mode = crate::core::DomainMode::Preset { segment: ThetaPreset::A };
         let expected = crate::core::domain_to_window(&mode);
         let window = theta_window_from_entries(&doc, &mode);
         assert_eq!(window, expected, "empty docs should defer to domain mode window");

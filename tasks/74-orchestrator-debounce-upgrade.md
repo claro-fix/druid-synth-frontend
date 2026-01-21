@@ -1,0 +1,5 @@
+- Findings (current context, no new code read):
+	- Deleting a trace currently triggers a render request per deletion; deleting multiple traces queues many renders and causes UI chug when responses return.
+	- Render orchestration contract already uses 250 ms debounce and latest-wins semantics for render requests, but trace deletion path appears to bypass/thrash debounce.
+	- We likely need an explicit list of parameters that should trigger renders and define per-parameter debounce/throttle thresholds (trace deletes should batch or coalesce).
+	- Recent work added 500 ms debounce for theta inputs; presets expanded and defaults adjusted, but trace-delete render spam remains unaddressed.

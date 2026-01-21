@@ -1,5 +1,7 @@
 /* Component: Primary canvas row and slots */
 .primary-canvas-row.single { position: relative; min-height: 400px; background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-primary); }
 .primary-canvas-row.two-up { display: flex; gap: var(--pfse-spacing-3); }
-.canvas-slot { flex: 1; min-height: 400px; background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-primary); outline: none; }
+.canvas-slot { flex: 1; min-height: 400px; background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-primary); outline: none; display: flex; align-items: center; justify-content: center; overflow: auto; padding: var(--pfse-spacing-4); box-sizing: border-box; }
+.canvas-slot > img,
+.canvas-slot > canvas { max-width: none; max-height: none; flex: 0 0 auto; display: block; }
 .canvas-slot.previous { background: var(--pfse-surface-secondary); }

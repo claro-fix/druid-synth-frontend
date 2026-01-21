@@ -12,32 +12,59 @@
 //! - Invokes provided render trigger callback when effective range changes.
 //!
 //! Props contract (FRP, minimal):
-//! - `on_change`: Callback invoked after committing a change (mode or bounds) with tuple (mode_code, min, max).
+//! - `on_change`: Callback invoked after committing a change (mode or bounds) with tuple (DomainMode, min, max).
 //! - `render_trigger`: Callback<RenderTrigger> – used to request SettingsChanged render.
 //! Determinism: No timers; debounced behavior left to parent if desired.
 use yew::prelude::*;
-use crate::validation::{validate_theta_domain, ValidationError};
+use crate::core::{DomainMode, ThetaPreset};
 use crate::formatting::format_compact_f32;
+use crate::theta::{DEFAULT_THETA_MAX, DEFAULT_THETA_MIN, THETA_PRESET_CATALOG};
+use crate::validation::{validate_theta_domain, ValidationError};
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct ThetaWindowSectionProps {
     pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
-    pub on_change: Callback<(String, f32, f32)>,
+    pub on_change: Callback<(DomainMode, f32, f32)>,
 }
 
-const DEFAULT_THETA_MODE: &str = "FullSdFull";
-const DEFAULT_THETA_MIN: f32 = 0.0;
-const DEFAULT_THETA_MAX: f32 = 0.0;
+const DEFAULT_THETA_MODE_CODE: &str = "Custom";
+
+fn preset_label(preset: ThetaPreset) -> &'static str {
+    match preset {
+        ThetaPreset::A => "A (-8pi,-6pi]",
+        ThetaPreset::B => "B (-6pi,-4pi]",
+        ThetaPreset::C => "C (-4pi,-2pi]",
+        ThetaPreset::D => "D (-2pi,0]",
+        ThetaPreset::E => "E [0,2pi]",
+        ThetaPreset::F => "F [2pi,4pi]",
+        ThetaPreset::G => "G [4pi,6pi]",
+        ThetaPreset::H => "H [6pi,8pi]",
+        ThetaPreset::Entire => "Entire [-8pi,8pi]",
+        ThetaPreset::Left => "Left [-8pi,0)",
+        ThetaPreset::LeftOuter => "LeftOuter [-8pi,-4pi)",
+        ThetaPreset::LeftInner => "LeftInner [-4pi,0)",
+        ThetaPreset::Right => "Right (0,8pi]",
+        ThetaPreset::RightInner => "RightInner (0,4pi]",
+        ThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
+    }
+}
 
 #[function_component(ThetaWindowSection)]
 pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     let toast_api = use_context::<crate::components::toast::ToastApi>();
-    let mode_state = use_state(|| crate::persistence::get_string(crate::persistence::keys::DEFAULT_THETA_MODE, DEFAULT_THETA_MODE));
-    let tmin_state = use_state(|| crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN));
-    let tmax_state = use_state(|| crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX));
+    let initial_custom_min = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN);
+    let initial_custom_max = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX);
+    let initial_mode = {
+        let code = crate::persistence::get_string(crate::persistence::keys::DEFAULT_THETA_MODE, DEFAULT_THETA_MODE_CODE);
+        crate::theta::domain_mode_from_code(&code, initial_custom_min, initial_custom_max)
+    };
+    let mode_state = use_state(|| initial_mode.clone());
+    let tmin_state = use_state(|| initial_custom_min);
+    let tmax_state = use_state(|| initial_custom_max);
     // Raw input text states (allow temporary invalid text before blur commit)
-    let tmin_input = use_state(|| format_compact_f32(*tmin_state));
-    let tmax_input = use_state(|| format_compact_f32(*tmax_state));
+    let initial_window = crate::theta::effective_window(&initial_mode);
+    let tmin_input = use_state(|| format_compact_f32(initial_window.0));
+    let tmax_input = use_state(|| format_compact_f32(initial_window.1));
     let error_state: UseStateHandle<Option<String>> = use_state(|| None);
 
     // Commit helper: normalize custom bounds & persist; emit callbacks/render.
@@ -88,9 +115,12 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
             }
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MIN, minv);
             crate::persistence::set_f32(crate::persistence::keys::CUSTOM_THETA_MAX, maxv);
+            let new_mode = DomainMode::Custom { min: minv as f64, max: maxv as f64 };
+            crate::persistence::set_string(crate::persistence::keys::DEFAULT_THETA_MODE, &crate::theta::domain_mode_to_code(&new_mode));
             tmin_state.set(minv);
             tmax_state.set(maxv);
-            on_change.emit(((*mode_state).clone(), minv, maxv));
+            mode_state.set(new_mode.clone());
+            on_change.emit((new_mode, minv, maxv));
             render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
         })
     };
@@ -107,22 +137,22 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
         Callback::from(move |e: Event| {
             if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                 let val = sel.value();
-                mode_state.set(val.clone());
-                crate::persistence::set_string(crate::persistence::keys::DEFAULT_THETA_MODE, &val);
-                // Derive display range for non-Custom modes using preset_range; for Custom keep persisted bounds.
-                let custom_min = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MIN, DEFAULT_THETA_MIN);
-                let custom_max = crate::persistence::get_f32(crate::persistence::keys::CUSTOM_THETA_MAX, DEFAULT_THETA_MAX);
-                let mode = crate::theta::ThetaWindow::from_code(&val);
-                let (disp_min, disp_max) = crate::theta::preset_range(mode, custom_min, custom_max);
-                // Update local input states to reflect effective range (autofill) even for non-Custom.
+                let custom_min = *tmin_state;
+                let custom_max = *tmax_state;
+                let new_mode = match crate::theta::theta_preset_from_code(&val) {
+                    Some(p) => DomainMode::Preset { segment: p },
+                    None => DomainMode::Custom { min: custom_min as f64, max: custom_max as f64 },
+                };
+                crate::persistence::set_string(crate::persistence::keys::DEFAULT_THETA_MODE, &crate::theta::domain_mode_to_code(&new_mode));
+                let (disp_min, disp_max) = crate::theta::effective_window(&new_mode);
                 tmin_input.set(format_compact_f32(disp_min));
                 tmax_input.set(format_compact_f32(disp_max));
-                // If user switches away from Custom we do NOT overwrite persisted custom bounds; we only show effective.
-                if mode != crate::theta::ThetaWindow::Custom {
-                    tmin_state.set(custom_min); // keep underlying custom values unchanged
+                if matches!(new_mode, DomainMode::Custom { .. }) {
+                    tmin_state.set(custom_min);
                     tmax_state.set(custom_max);
                 }
-                on_change.emit((val.clone(), disp_min, disp_max));
+                mode_state.set(new_mode.clone());
+                on_change.emit((new_mode, disp_min, disp_max));
                 render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
             }
         })
@@ -176,17 +206,24 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     };
     let on_bounds_blur = commit_range.clone();
 
-    let is_custom = (*mode_state) == "Custom";
+    let is_custom = matches!(&*mode_state, DomainMode::Custom { .. });
     let error_id = "theta-error";
     // Always keep describedby pointing to error container so screen readers announce changes.
     let describedby = Some(error_id);
+    let current_code = crate::theta::domain_mode_to_code(&*mode_state);
     html! {
         <section aria-label="Theta Window" class="column theta-window-section" data-testid="theta-window-section">
             <h5 class="my-0" id="theta-window-heading">{"Theta Window"}</h5>
             <div class="tw-mode-group" role="group" aria-labelledby="theta-window-heading">
                 <label for="theta-mode" class="tw-label">{"Mode"}</label>
                 <select id="theta-mode" onchange={on_mode_change} class="tw-select" aria-label="Theta window mode" data-testid="theta-mode-select" aria-describedby={describedby.clone()}>
-                    { for ["HalfSdLeft","HalfSdFull","HalfSdRight","FullSdLeft","FullSdFull","FullSdRight","Custom"].into_iter().map(|m| html!{ <option value={m} selected={(*mode_state)==m}>{ m }</option> }) }
+                    <>
+                        { for THETA_PRESET_CATALOG.iter().map(|p| {
+                            let code = crate::theta::theta_preset_code(*p);
+                            html!{ <option value={code} selected={current_code==code}>{ preset_label(*p) }</option> }
+                        }) }
+                        <option value="Custom" selected={current_code=="Custom"}>{"Custom"}</option>
+                    </>
                 </select>
             </div>
             <div class="tw-bounds-group" role="group" aria-label="Custom theta bounds" data-testid="theta-custom-bounds">

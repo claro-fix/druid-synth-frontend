@@ -116,10 +116,16 @@ fn count_channel_dominance(buf: &[u8]) -> (usize, usize, usize) {
     let mut b_dom = 0usize;
     for px in buf.chunks_exact(4) {
         let (r, g, b, a) = (px[0] as u32, px[1] as u32, px[2] as u32, px[3]);
-        if a == 0 { continue; }
-        if r > g.saturating_add(2).max(b.saturating_add(2)) { r_dom += 1; }
-        else if b > r.saturating_add(2).max(g.saturating_add(2)) { b_dom += 1; }
-        else if g > r.saturating_add(2).max(b.saturating_add(2)) { g_dom += 1; }
+        if a == 0 {
+            continue;
+        }
+        if r > g.saturating_add(2).max(b.saturating_add(2)) {
+            r_dom += 1;
+        } else if b > r.saturating_add(2).max(g.saturating_add(2)) {
+            b_dom += 1;
+        } else if g > r.saturating_add(2).max(b.saturating_add(2)) {
+            g_dom += 1;
+        }
     }
     (r_dom, g_dom, b_dom)
 }

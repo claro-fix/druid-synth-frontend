@@ -28,20 +28,18 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         };
         let preset = use_state(|| initial_preset.clone());
         let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720);
-        let initial_size = if persisted_scale <= 512 {
-            crate::core::RenderSize::Px512
-        } else if persisted_scale <= 700 {
-            crate::core::RenderSize::Px700
-        } else if persisted_scale <= 2100 {
-            crate::core::RenderSize::Custom(persisted_scale)
-        } else if persisted_scale <= 2800 {
-            crate::core::RenderSize::Px2800
-        } else {
-            crate::core::RenderSize::Px5600
+        let initial_size = match persisted_scale {
+            512 => crate::core::RenderSize::Px512,
+            700 => crate::core::RenderSize::Px700,
+            1400 => crate::core::RenderSize::Px1400,
+            2100 => crate::core::RenderSize::Px2100,
+            2800 => crate::core::RenderSize::Px2800,
+            5600 => crate::core::RenderSize::Px5600,
+            v => crate::core::RenderSize::Custom(v),
         };
         let size = use_state(|| initial_size);
         // Default to full domain [-SD, SD] per canonical backend examples.
-        let initial_domain_mode = crate::core::DomainMode::FullSdFull;
+        let initial_domain_mode = crate::core::DomainMode::Custom { min: -crate::core::SD, max: crate::core::SD };
         let domain_mode_state = use_state(|| initial_domain_mode.clone());
         let include_label = use_state(|| true);
         // Initialize radius bias to zero (fixed, non-editable).

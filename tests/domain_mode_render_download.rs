@@ -65,7 +65,8 @@ async fn domain_modes_render_and_download() {
 
     // Shared params baseline (smallish size for speed but path branch): use 900px (>800 path branch threshold in backend)
     let size_px = 900u32;
-    let base_args = PfSynthArgs { v: vec![0.0, 1.0, 1.0], l: None, c: 1, y_alpha: 1.0, y_beta: 1.0, e_alpha: 1.0, e_beta: 1.0, r_bias_px: 0.0, r_scale_px: 220.0 };
+    let base_args =
+        PfSynthArgs { v: vec![0.0, 1.0, 1.0], l: None, c: 1, y_alpha: 1.0, y_beta: 1.0, e_alpha: 1.0, e_beta: 1.0, r_bias_px: 0.0, r_scale_px: 220.0 };
 
     struct Case {
         name: &'static str,

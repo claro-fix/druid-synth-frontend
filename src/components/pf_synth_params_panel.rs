@@ -18,6 +18,9 @@ pub struct PfSynthParamsPanelProps {
     pub scale_px: UseStateHandle<u32>,
     pub width_px: UseStateHandle<u32>,
     pub height_px: UseStateHandle<u32>,
+    pub orientation: UseStateHandle<crate::components::canvas_settings_section::Orientation>,
+    pub aspect_value: UseStateHandle<String>,
+    pub ratio_locked: UseStateHandle<bool>,
     pub checkerboard: UseStateHandle<bool>,
     pub c_value: UseStateHandle<u32>,
     pub show_canvas_and_render_size: bool,
@@ -107,6 +110,9 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
                         <crate::components::canvas_settings_section::CanvasSettingsSection
                             width_px={props.width_px.clone()}
                             height_px={props.height_px.clone()}
+                            orientation={props.orientation.clone()}
+                            aspect_value={props.aspect_value.clone()}
+                            ratio_locked={props.ratio_locked.clone()}
                             checkerboard={props.checkerboard.clone()}
                             render_trigger={props.render_trigger.clone()}
                         />
