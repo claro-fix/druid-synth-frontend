@@ -1,5 +1,5 @@
 # 69 — Fix API style construction
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: AGENTS.md → frontend orchestration; pf-synth-backend/lib.rs → render endpoints
@@ -9,10 +9,7 @@ Branch: 69-fix-api-style-construction
 Task file: tasks/69-fix-api-style-construction.md
 Outcome file (on completion): task-outcomes/69-fix-api-style-construction.md
 Next:
-- Land endpoint decision and wiring via 69a (render_doc adoption).
-- Send per-trace style from the frontend (69b) and apply it backend-side (69c).
-- Prove style propagation end-to-end with automated tests (69d).
-- Capture user-facing notes in docs/CHANGELOG and record the outcome summary.
+- None
 
 ## Purpose
 Ensure render requests carry per-trace style (stroke/fill/blend) so colored traces reach the backend. Currently `/api/render` only receives params + theta, dropping user-selected colors; this task makes style construction explicit and deterministic.

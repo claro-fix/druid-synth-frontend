@@ -4,7 +4,8 @@ use web_sys::{Blob, Url, HtmlImageElement, BlobPropertyBag};
 use wasm_bindgen_futures::JsFuture;
 use js_sys::{Uint8Array, Array};
 use pf_synth_shared::{CanvasDocument, PfSynthPreset};
-use crate::core::{next_delay_ms, RenderSize, render_request_params_payload};
+use crate::core::{next_delay_ms, RenderSize};
+use serde_json::json;
 use crate::log;
 use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{
@@ -295,11 +296,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let core_rc = self.core.clone();
         let geom_hash_cl = geom_hash.clone();
         let style_hash_cl = style_hash.clone();
-        let params_for_backend = params.clone();
         let full_hash_for_backend = full_hash.clone();
         let cache_key_for_backend = cache_key_for_complete.clone();
-        let theta_min_copy = theta_min;
-        let theta_max_copy = theta_max;
 
         let backend_launcher: std::rc::Rc<dyn Fn()> = {
             let cache = cache.clone();
@@ -311,7 +309,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             let last_completed_id = last_completed_id.clone();
             let core_rc = core_rc.clone();
             let payload = payload.clone();
-            let params = params_for_backend.clone();
             let schedule_key = cache_key_for_backend.clone();
             let geom_hash_cl = geom_hash_cl.clone();
             let style_hash_cl = style_hash_cl.clone();
@@ -325,7 +322,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 let last_completed_id = last_completed_id.clone();
                 let core_rc = core_rc.clone();
                 let payload = payload.clone();
-                let params = params.clone();
                 let schedule_key = schedule_key.clone();
                 let geom_hash_cloned = geom_hash_cl.clone();
                 let style_hash_cloned = style_hash_cl.clone();
@@ -363,20 +359,22 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                         loading.set(false);
                         return;
                     }
+                    // render_doc contract: POST JSON {document, size{width,height}, include_label}
+                    // document carries full CanvasDocument (includes style per trace); legacy theta/params payloads are not sent here.
                     let mut attempt = 0u32;
                     let bytes = loop {
-                        let mut payload_json = render_request_params_payload(&params, payload.size.pixels());
-                        if let Some(obj) = payload_json.as_object_mut() {
-                            obj.insert("theta_min".into(), serde_json::json!(theta_min_copy));
-                            obj.insert("theta_max".into(), serde_json::json!(theta_max_copy));
-                        }
-                        match crate::api::render_png_params(payload_json.clone()).await {
+                        let payload_json = json!({
+                            "document": payload.doc,
+                            "size": {"width": payload.size.pixels(), "height": payload.size.pixels()},
+                            "include_label": payload.include_label,
+                        });
+                        match crate::api::render_doc(payload_json.clone()).await {
                             Ok(b) => break Ok(b),
                             Err(e) => {
                                 if attempt >= 2 {
                                     break Err(e);
                                 }
-                                let delay = crate::core::next_delay_ms(attempt);
+                                let delay = next_delay_ms(attempt);
                                 attempt += 1;
                                 gloo::timers::future::sleep(std::time::Duration::from_millis(delay as u64)).await;
                             }

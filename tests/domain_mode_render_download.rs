@@ -3,12 +3,16 @@
 //! and downloading the resulting PNG renders. Leaves output files under
 //! `target/test-artifacts/domain_mode/` for manual inspection.
 //!
-//! This exercises end-to-end: build backend app -> POST /api/render with explicit theta_min/theta_max
+//! This exercises end-to-end: build backend app -> POST /api/render_doc with explicit theta_min/theta_max
 //! -> write PNG bytes to disk.
 
 use axum::http::Request;
 use axum::body::Body;
 use http_body_util::BodyExt as _;
+use pf_synth_shared::{CanvasDocument, DEFAULT_THETA_SAMPLES};
+use south_north::canvas::{CanvasEntry, PlacementSpec, StyleSpec, ThetaSpec};
+use south_north::pf_synth::core::PfSynthArgs;
+use south_north::style::{Color, Stroke};
 use tower::ServiceExt; // for oneshot
 
 fn sd() -> f64 {
@@ -61,16 +65,7 @@ async fn domain_modes_render_and_download() {
 
     // Shared params baseline (smallish size for speed but path branch): use 900px (>800 path branch threshold in backend)
     let size_px = 900u32;
-    let base_params = serde_json::json!({
-        "v": [0.0, 1.0, 1.0],
-        "c": 1,
-        "y_alpha": 1.0,
-        "y_beta": 1.0,
-        "e_alpha": 1.0,
-        "e_beta": 1.0,
-        "r_bias_px": 0.0,
-        "r_scale_px": 220.0
-    });
+    let base_args = PfSynthArgs { v: vec![0.0, 1.0, 1.0], l: None, c: 1, y_alpha: 1.0, y_beta: 1.0, e_alpha: 1.0, e_beta: 1.0, r_bias_px: 0.0, r_scale_px: 220.0 };
 
     struct Case {
         name: &'static str,
@@ -88,16 +83,24 @@ async fn domain_modes_render_and_download() {
     ];
 
     for c in cases.iter() {
+        let theta = ThetaSpec::path(c.tmin, c.tmax, DEFAULT_THETA_SAMPLES);
+        let mut style = StyleSpec::default();
+        style.stroke = Some(Stroke::new(4.0, Color::WHITE));
+        let entry = CanvasEntry {
+            args: base_args.clone(),
+            theta,
+            style,
+            placement: PlacementSpec { output_size: size_px as f64, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (size_px, size_px), entries: vec![entry] };
         let body = serde_json::json!({
-            "params": base_params,
-            "size_px": size_px,
-            "theta_min": c.tmin,
-            "theta_max": c.tmax,
-            "style": { "stroke_width": 4.0 }
+            "document": doc,
+            "size": {"width": size_px, "height": size_px},
+            "include_label": false
         });
         let req = Request::builder()
             .method("POST")
-            .uri("/api/render")
+            .uri("/api/render_doc")
             .header("content-type", "application/json")
             .body(Body::from(serde_json::to_vec(&body).unwrap()))
             .unwrap();

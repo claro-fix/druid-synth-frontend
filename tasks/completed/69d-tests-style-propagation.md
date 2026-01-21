@@ -1,5 +1,5 @@
 # 69d — Tests for style propagation
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Depends on: 69a-render-doc-endpoint, 69b-frontend-style-payload, 69c-backend-style-apply
@@ -8,9 +8,7 @@ Branch: 69-fix-api-style-construction
 Task file: tasks/69d-tests-style-propagation.md
 Outcome file (on completion): task-outcomes/69d-tests-style-propagation.md
 Next:
-- Add frontend unit test for style serialization into render_doc payload.
-- Add backend unit/integration test ensuring style is applied.
-- Add end-to-end test exercising render_doc with non-default trace color (no wasm UI; API-level).
+- None
 
 ## Purpose
 Verify style data flows end-to-end: serialized in frontend, parsed and applied in backend, observable in rendered output or logs.
@@ -42,8 +40,8 @@ Verify style data flows end-to-end: serialized in frontend, parsed and applied i
 - E2E/API: end-to-end (headless) call from assembled payload through backend to PNG; validate non-default color appears (e.g., pixel count delta or sampled RGBA channel) and no legacy /api/render is hit.
 
 ## Quality gates
-- Build: cargo check — _
-- Tests: cargo test — _
+- Build: cargo check — passed (workspace)
+- Tests: cargo test — passed
 
 ## Definition of Done
 - [ ] Tests added and green

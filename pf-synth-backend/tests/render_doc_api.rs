@@ -110,6 +110,20 @@ fn entry_with_color(color: Color, offset_x: f64) -> CanvasEntry {
     CanvasEntry { args, theta, style, placement: PlacementSpec { output_size: 64.0, offset_x, offset_y: 0.0, rotation_deg: 0.0 } }
 }
 
+fn count_channel_dominance(buf: &[u8]) -> (usize, usize, usize) {
+    let mut r_dom = 0usize;
+    let mut g_dom = 0usize;
+    let mut b_dom = 0usize;
+    for px in buf.chunks_exact(4) {
+        let (r, g, b, a) = (px[0] as u32, px[1] as u32, px[2] as u32, px[3]);
+        if a == 0 { continue; }
+        if r > g.saturating_add(2).max(b.saturating_add(2)) { r_dom += 1; }
+        else if b > r.saturating_add(2).max(g.saturating_add(2)) { b_dom += 1; }
+        else if g > r.saturating_add(2).max(b.saturating_add(2)) { g_dom += 1; }
+    }
+    (r_dom, g_dom, b_dom)
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn render_doc_rejects_empty_entries() {
     let cfg = test_cfg(512);
@@ -276,6 +290,37 @@ async fn render_doc_renders_multiple_entries() {
     let alpha_single = nonzero_alpha(&buf_single);
     let alpha_multi = nonzero_alpha(&buf_multi);
     assert!(alpha_multi > alpha_single, "adding a second entry should increase painted pixels");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_doc_preserves_distinct_styles() {
+    let cfg = test_cfg(512);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+
+    let red = entry_with_color(Color::new(1.0, 0.0, 0.2, 1.0), -18.0);
+    let blue = entry_with_color(Color::new(0.1, 0.0, 1.0, 1.0), 18.0);
+
+    let doc = CanvasDocument { version: "1.0".into(), canvas_size: (96, 64), entries: vec![red, blue] };
+    let payload = serde_json::json!({
+        "document": doc,
+        "size": {"width": 96, "height": 64},
+        "include_label": false
+    });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/render_doc")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    let (_w, _h, buf, _text) = decode_png(&body);
+    let (r_dom, _g_dom, b_dom) = count_channel_dominance(&buf);
+    assert!(r_dom > 50, "expected red-dominant pixels present");
+    assert!(b_dom > 50, "expected blue-dominant pixels present");
 }
 
 #[tokio::test(flavor = "current_thread")]

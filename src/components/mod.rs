@@ -15,7 +15,6 @@ pub mod easel_runtime_header;
 pub mod effect_rail;
 pub mod evolyarn_panel;
 pub mod gallery_grid;
-pub mod halves_debug_box;
 pub mod history_nav_buttons;
 pub mod history_strip;
 pub mod label_editor;

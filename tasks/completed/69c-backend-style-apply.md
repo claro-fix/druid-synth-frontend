@@ -1,5 +1,5 @@
 # 69c — Backend style apply
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Depends on: 69a-render-doc-endpoint, 69b-frontend-style-payload
@@ -8,9 +8,7 @@ Branch: 69-fix-api-style-construction
 Task file: tasks/69c-backend-style-apply.md
 Outcome file (on completion): task-outcomes/69c-backend-style-apply.md
 Next:
-- Parse style fields from render_doc request and apply to trace rendering.
-- Default safely when styles are absent; preserve existing defaults.
-- Supply backend expectations/fixtures to 69d for style application tests.
+- None
 
 ## Purpose
 Ensure backend consumes and applies per-trace style from render_doc payload, rendering non-default stroke/fill/blend as provided.
@@ -45,8 +43,8 @@ Ensure backend consumes and applies per-trace style from render_doc payload, ren
 - Exercised in 69d (backend style application integration).
 
 ## Quality gates
-- Build: cargo check — _
-- Tests: cargo test — _
+- Build: cargo check — passed (workspace)
+- Tests: cargo test — passed
 
 ## Definition of Done
 - [ ] Backend style application implemented and tested

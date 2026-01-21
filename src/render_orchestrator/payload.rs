@@ -261,6 +261,7 @@ mod tests {
     use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState};
     use crate::model::layer_meta::LayerMeta;
     use south_north::canvas::CanvasFill;
+    use serde_json::Value;
 
     fn base_payload() -> RenderPayload {
         let args = PfSynthArgs::with_v(vec![0.0, 1.0]);
@@ -539,6 +540,80 @@ mod tests {
                 other => panic!("unexpected fill variant: {:?}", other),
             }
         }
+    }
+
+    #[test]
+    fn render_doc_payload_carries_trace_styles() {
+        let args = PfSynthArgs::with_v(vec![1.0]);
+        let theta = ThetaSpec::path(-SN_SD * 0.5, SN_SD * 0.5, DEFAULT_THETA_SAMPLES);
+        let entry = CanvasEntry {
+            args,
+            theta,
+            style: StyleSpec::default(),
+            placement: PlacementSpec { output_size: 256.0, offset_x: 0.0, offset_y: 0.0, rotation_deg: 0.0 },
+        };
+        let doc = CanvasDocument { version: "1.0".into(), canvas_size: (256, 256), entries: vec![entry] };
+
+        let mut meta = LayerMeta::new("layer-1", "Layer 1");
+        meta.blend_mode = BlendMode::Screen;
+        meta.traces = vec![
+            TraceState {
+                id: 1,
+                theta_start: -1.0,
+                theta_end: 0.0,
+                theta_preset: crate::model::trace::TraceThetaPreset::Custom,
+                render_mode: TraceRenderMode::Stroke,
+                shading: ShadingPreset::Soft,
+                fill: true,
+                stroke_color: Color::new(1.0, 0.0, 0.0, 1.0),
+                stroke_width: 4.5,
+                fill_color: Color::new(0.0, 1.0, 0.0, 0.8),
+                fill_alpha: 0.6,
+                blend_mode: Some(BlendMode::Overlay),
+            },
+            TraceState {
+                id: 2,
+                theta_start: 0.0,
+                theta_end: 1.0,
+                theta_preset: crate::model::trace::TraceThetaPreset::Custom,
+                render_mode: TraceRenderMode::Points,
+                shading: ShadingPreset::None,
+                fill: false,
+                stroke_color: Color::new(0.0, 0.0, 1.0, 0.9),
+                stroke_width: 2.0,
+                fill_color: Color::new(1.0, 1.0, 0.0, 0.5),
+                fill_alpha: 0.5,
+                blend_mode: Some(BlendMode::Difference),
+            },
+        ];
+
+        let out = apply_activations_and_visibility(&doc, &[meta], &[1.0], &[false]);
+        assert_eq!(out.entries.len(), 2);
+        let json: Value = serde_json::to_value(&out).expect("serialize canvas doc");
+        let entries = json.get("entries").and_then(|v| v.as_array()).expect("entries array");
+        assert_eq!(entries.len(), 2);
+
+        let first_style = entries[0].get("style").expect("first style");
+        assert_eq!(first_style.get("stroke").unwrap()["width"], Value::from(4.5));
+        let first_stroke: Color = serde_json::from_value(first_style.get("stroke").unwrap()["color"].clone()).expect("first stroke color");
+        assert!((first_stroke.r - 1.0).abs() < 1e-6);
+        assert!((first_stroke.g - 0.0).abs() < 1e-6);
+        assert!((first_stroke.b - 0.0).abs() < 1e-6);
+        assert!((first_stroke.a - 1.0).abs() < 1e-6);
+        let first_fill = first_style.get("fill").expect("first fill");
+        let flat_fill = first_fill.get("Flat").expect("flat fill variant");
+        let alpha = flat_fill.get("alpha").and_then(|v| v.as_f64()).expect("alpha present");
+        assert!((alpha - 0.6).abs() < 1e-6, "fill alpha should survive serialization");
+        assert_eq!(first_style.get("blend_mode"), Some(&Value::String("Overlay".into())));
+
+        let second_style = entries[1].get("style").expect("second style");
+        assert_eq!(second_style.get("stroke").unwrap()["width"], Value::from(2.0));
+        let second_stroke: Color = serde_json::from_value(second_style.get("stroke").unwrap()["color"].clone()).expect("second stroke color");
+        assert!((second_stroke.r - 0.0).abs() < 1e-6);
+        assert!((second_stroke.g - 0.0).abs() < 1e-6);
+        assert!((second_stroke.b - 1.0).abs() < 1e-6);
+        assert!((second_stroke.a - 0.9).abs() < 1e-6);
+        assert_eq!(second_style.get("blend_mode"), Some(&Value::String("Difference".into())));
     }
 
     #[test]

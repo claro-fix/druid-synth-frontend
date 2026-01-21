@@ -1,5 +1,5 @@
 # 69a — Render doc endpoint adoption
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Depends on: 69-fix-api-style-construction (epic)
@@ -44,8 +44,8 @@ Move the app to the v2 render_doc endpoint so payloads can carry full trace styl
 - Unit/integration: basic request build to render_doc (can be covered in 69d shared tests).
 
 ## Quality gates
-- Build: cargo check — _
-- Tests: cargo test — _
+- Build: cargo check — passed (workspace)
+- Tests: cargo test — passed
 
 ## Definition of Done
 - [ ] Endpoint switched; legacy path not used

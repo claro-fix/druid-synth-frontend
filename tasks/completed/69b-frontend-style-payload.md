@@ -1,5 +1,5 @@
 # 69b — Frontend style payload
-Status: planned
+Status: done
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Depends on: 69a-render-doc-endpoint
@@ -8,9 +8,7 @@ Branch: 69-fix-api-style-construction
 Task file: tasks/69b-frontend-style-payload.md
 Outcome file (on completion): task-outcomes/69b-frontend-style-payload.md
 Next:
-- Extract per-trace style (stroke/fill/blend/mode) from LayerMeta.traces and include in render_doc payload.
-- Keep ordering deterministic; update hashing only for added fields.
-- Provide serialization expectations/fixtures to 69d for testing.
+- None
 
 ## Purpose
 Attach full trace style data to the render_doc payload so backend can render user-selected colors/blends.
@@ -44,8 +42,8 @@ Attach full trace style data to the render_doc payload so backend can render use
 - Exercised in 69d (frontend serialization unit test).
 
 ## Quality gates
-- Build: cargo check — _
-- Tests: cargo test — _
+- Build: cargo check — passed (workspace)
+- Tests: cargo test — passed
 
 ## Definition of Done
 - [ ] Style payload implemented and tested

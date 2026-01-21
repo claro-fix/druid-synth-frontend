@@ -4,14 +4,16 @@ use gloo::net::http::Request;
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 use std::{cell::RefCell, thread_local};
 
+const RENDER_DOC_PATH: &str = "/api/render_doc";
+
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 thread_local! {
-    static LAST_RENDER_PARAMS: RefCell<Option<serde_json::Value>> = RefCell::new(None);
+    static LAST_RENDER_DOC: RefCell<Option<serde_json::Value>> = RefCell::new(None);
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
-pub fn take_last_render_params() -> Option<serde_json::Value> {
-    LAST_RENDER_PARAMS.with(|slot| slot.borrow_mut().take())
+pub fn take_last_render_doc() -> Option<serde_json::Value> {
+    LAST_RENDER_DOC.with(|slot| slot.borrow_mut().take())
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
@@ -21,17 +23,17 @@ fn stub_png_bytes() -> Vec<u8> {
     BYTES.to_vec()
 }
 
-// Active render endpoint: posts parameter payloads.
-pub async fn render_png_params(payload: serde_json::Value) -> Result<Vec<u8>, String> {
+// Active render endpoint: posts CanvasDocument payloads to render_doc.
+pub async fn render_doc(payload: serde_json::Value) -> Result<Vec<u8>, String> {
     #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
     {
-        LAST_RENDER_PARAMS.with(|slot| *slot.borrow_mut() = Some(payload.clone()));
+        LAST_RENDER_DOC.with(|slot| *slot.borrow_mut() = Some(payload.clone()));
         return Ok(stub_png_bytes());
     }
 
     #[cfg(not(all(target_arch = "wasm32", feature = "test-api")))]
     {
-        let resp = Request::post("/api/render")
+        let resp = Request::post(RENDER_DOC_PATH)
             .header("Content-Type", "application/json")
             .body(serde_json::to_string(&payload).map_err(|e| e.to_string())?)
             .send()
@@ -56,5 +58,15 @@ pub async fn render_png_params(payload: serde_json::Value) -> Result<Vec<u8>, St
             ));
         }
         return resp.binary().await.map_err(|e| format!("binary: {:?}", e));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RENDER_DOC_PATH;
+
+    #[test]
+    fn render_doc_path_is_v2_only() {
+        assert_eq!(RENDER_DOC_PATH, "/api/render_doc");
     }
 }

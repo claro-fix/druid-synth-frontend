@@ -1,4 +1,8 @@
 ## Unreleased
+### Added (Task 69 – render_doc style propagation)
+- Frontend now targets `/api/render_doc` exclusively and serializes per-trace stroke/fill/blend from `LayerMeta.traces`; payload hashing remains deterministic with style inputs included.
+- Backend render_doc integration test ensures distinct trace styles survive to PNG output (channel dominance check), locking the schema and rendering behaviour.
+
 ### Deferred / Not Shipped
 - Bloom live preview was pulled from release. Code remains in tree for future experiments but is not supported, enabled, or part of the current surface.
 
