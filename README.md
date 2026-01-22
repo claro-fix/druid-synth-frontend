@@ -17,8 +17,9 @@ The left sidebar is organized into discrete panels sharing a common visual chrom
 
 | Panel | Test ID | Purpose |
 |-------|---------|---------|
-| PF Synth Controls | `panel-pf-synth-controls` | Parameters (evol/yarn, activations grid, size/scale, theta window), render policy controls, export cluster |
-| Info | `panel-info` | Keyboard shortcuts, configuration & naming (ConfigPanel + LabelEditor) |
+| Settings | `panel-settings` | Presets list plus app settings (theme, render policy, history, export defaults, shortcuts) |
+| Creator | `panel-creator` | Layers, active layer controls, inspector (authoring stack) |
+| Export | `panel-export` | Canvas sizing plus render/export cluster |
 
 Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render & export actions (Render button when Manual, Download, status line) are now unified inside the PF Synth Controls panel via the `RenderExportCluster` component. Theta/domain (window) controls migrated here from the Settings panel for tighter composition feedback.
 
@@ -314,13 +315,13 @@ api.add.emit(pf_synth_preset_editor::components::toast::ToastRequest {
 ## SplitLayout shell (default)
 The next‑generation SplitLayout shell is now the default UI (legacy gating removed). The layout is 30% left controls and 70% right workspace; the right side is split into a Primary Canvas Row (top) and a History Strip (bottom).
 
-Left panels (placeholders for now) with stable test hooks:
+Left panels with stable test hooks:
 ```
-| Controls (Gallery / Easel / Info)         |  | Primary Canvas Row |
+| Controls (Settings / Creator / Export)    |  | Primary Canvas Row |
 |-------------------------------------------|  |--------------------|
 | (scrollable)                              |  | History Strip      |
 ```
-Navigation uses `PipNav` (Gallery / Easel / Info) and panels expose data‑testids for QA.
+Navigation uses `PipNav` (Settings / Creator / Export) and panels expose data‑testids for QA.
 
 ### Resizable gutter and accessibility
 - The left/right panes are separated by a focusable vertical separator (role="separator", aria-orientation="vertical").

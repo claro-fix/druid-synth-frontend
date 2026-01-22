@@ -13,9 +13,6 @@ pub mod color_panel;
 pub mod color_picker;
 pub mod color_strip;
 pub mod color_strip_store;
-pub mod config_panel;
-pub mod easel_header;
-pub mod easel_runtime_header;
 pub mod effect_rail;
 pub mod evolyarn_panel;
 pub mod gallery_grid;
@@ -33,7 +30,6 @@ pub mod primary_canvas_row;
 pub mod region_anchor;
 pub mod render_export_cluster;
 pub mod render_metrics_overlay;
-pub mod render_policy_control;
 pub mod render_scale_section;
 pub mod render_status_util;
 pub mod settings; // new: settings helpers and future sections

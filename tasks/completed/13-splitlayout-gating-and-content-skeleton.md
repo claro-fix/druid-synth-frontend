@@ -10,14 +10,14 @@ Finalize the fixed SplitLayout shell as the default UI (legacy removed in Task 1
 
 ## Scope
 - No runtime gate. SplitLayout is the only UI shell.
-- Provide real containers for the three left pages: Gallery, Easel, Info (placeholders ok, with stable component boundaries and data-testids).
+- Provide real containers for the three left pages: Settings, Creator, Export (placeholders ok, with stable component boundaries and data-testids).
 - Right side: top = Primary Canvas Row (placeholder), bottom = History Strip (placeholder). Respect a persisted “Show recent in canvas” setting for the layout variant (visual only for now).
 - Deterministic, no network/API changes.
 
 ## Deliverables
 Implemented:
 - SettingsProvider with `AppSettings { show_recent_in_canvas: bool, version: u8 }` and SSR-safe guards (flat key `pfse:show_recent_in_canvas` behind feature `persist`).
-- `SplitLayout` structure + `data-testid` hooks: `splitlayout-root`, `panel-gallery`, `panel-easel`, `panel-info`, `workspace-top`, `workspace-bottom`.
+- `SplitLayout` structure + `data-testid` hooks: `splitlayout-root`, `panel-settings`, `panel-creator`, `panel-export`, `workspace-top`, `workspace-bottom`.
 - Variant classes: `right-pane--current-only` & `right-pane--with-recent` driven by settings.
 - Temporary toggle control to flip “Show recent in canvas” and persist.
 Pending:

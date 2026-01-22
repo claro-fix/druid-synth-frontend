@@ -124,7 +124,7 @@ async fn mounted_elements_have_token_styles() {
     let mut pip_opt = None;
     for _ in 0..20 {
         // up to ~500ms total
-        if let Ok(el) = doc.query_selector("[data-testid=pip-gallery]") {
+        if let Ok(el) = doc.query_selector("[data-testid=pip-settings]") {
             if el.is_some() {
                 pip_opt = el;
                 break;

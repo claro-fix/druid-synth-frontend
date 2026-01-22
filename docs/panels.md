@@ -16,16 +16,12 @@ Utilities introduced for panels:
 
 Panel List (Left Sidebar)
 ------------------------
-1. Interactive Panel (`data-testid="panel-interactive"`)
-   - Hosts synth parameter controls, activations grid, label editor, and size selector.
-   - Emits render triggers on size changes (`RenderTrigger::SettingsChanged`).
-2. Config Panel (`data-testid="panel-config"`)
-   - Contains render policy selector and live filename preview (exposed via `role="status"`).
-   - Filename preview auto-updates when label or size changes.
+1. Settings Panel (`data-testid="panel-settings"`)
+   - Presets list plus app-wide settings (theme, render policy, history/export defaults, keyboard shortcuts).
+2. Creator Panel (`data-testid="panel-creator"`)
+   - Layers, active layer controls, and inspector for authoring.
 3. Export Panel (`data-testid="panel-export"`)
-   - Provides manual render button (visible only in Manual mode) and download button (enabled when an image object URL is present).
-4. Info Panel (`data-testid="panel-info"`)
-   - Lists keyboard shortcuts and quick references. Purely informational.
+   - Canvas sizing and render/export controls.
 
 Accessibility Notes
 -------------------

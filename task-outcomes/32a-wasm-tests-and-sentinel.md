@@ -9,7 +9,7 @@ Changes
 -------
 1. `tests/design_tokens.rs`
 	- Converted `mounted_elements_have_token_styles` to `#[wasm_bindgen_test(async)]`.
-	- Added a 20-iteration (≈500ms) retry loop using `gloo::timers::future::sleep` to wait for Yew mount before querying `[data-testid=pip-gallery]`.
+	- Added a 20-iteration (≈500ms) retry loop using `gloo::timers::future::sleep` to wait for Yew mount before querying `[data-testid=pip-settings]`.
 	- Added per-binary completion marker `zzz_suite_completed_marker` (design_tokens-only runs).
 2. Added `tests/z_completion_sentinel.rs`
 	- Emits `wasm-tests: ALL COMPLETED SUCCESSFULLY` and injects `#wasm-tests-status[data-status="completed"]`.

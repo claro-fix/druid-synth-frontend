@@ -34,14 +34,15 @@ fn migration_backs_up_and_sets_version() {
 fn corrupt_values_quarantined() {
     #[cfg(all(feature = "persist", target_arch = "wasm32"))]
     {
-        use pf_synth_preset_editor::persistence::{self, keys};
+        use pf_synth_preset_editor::persistence;
         let win = web_sys::window().unwrap();
         let store = win.local_storage().ok().flatten().unwrap();
+        let array_key = "test:f32_array";
         // Write an invalid JSON value
-        let _ = store.set_item(&format!("pfse:{}", keys::ZOOM_SNAPS), "not-json");
+        let _ = store.set_item(&format!("pfse:{}", array_key), "not-json");
         // Attempt to read via typed helper triggers quarantine
-        let _v: Vec<f32> = persistence::get_f32_array(keys::ZOOM_SNAPS, &[]);
-        let quarantined = store.get_item("pfse:corrupt:zoom_snaps").ok().flatten();
+        let _v: Vec<f32> = persistence::get_f32_array(array_key, &[]);
+        let quarantined = store.get_item("pfse:corrupt:test:f32_array").ok().flatten();
         assert!(quarantined.is_some());
     }
 }

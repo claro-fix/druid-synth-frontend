@@ -5,7 +5,7 @@ Date: 2025-11-12
 Branch: 23-keyboard-shortcuts-and-region-nav
 
 ## Summary
-Implemented global keyboard shortcuts and region navigation to improve keyboard parity and focus control. Added platform-aware mapping, focusable anchors, and routed actions (render/save/discard/toggle/history). Included a concise shortcuts list on the Info page.
+Implemented global keyboard shortcuts and region navigation to improve keyboard parity and focus control. Added platform-aware mapping, focusable anchors, and routed actions (render/save/discard/toggle/history). Included a concise shortcuts list on the Settings panel.
 
 ## Changes
 - New `src/shortcuts.rs`: Shortcut enum, cross-platform modifier mapping, input guard, and parser.
@@ -14,7 +14,7 @@ Implemented global keyboard shortcuts and region navigation to improve keyboard 
   - Inserted four region anchors (Navigation, Left Panels, Canvas Row, History Strip).
   - Window-level keydown listener routes shortcuts: RenderNow, Save, Discard, ToggleShowRecent, HistoryPrev/Next, Region(1..4).
   - One-time toast hint on first shortcut use.
-  - Info panel renders a platform-aware shortcuts list.
+  - Settings panel renders a platform-aware shortcuts list.
 - Updated `src/lib.rs`: module wiring and test-only app mount function.
 - Docs: README “Keyboard Shortcuts (Task 23)” and CHANGELOG entry.
 

@@ -3,14 +3,14 @@ Task 13 – SplitLayout content skeleton (post-12b)
 
 Summary
 -------
-Implemented the default SplitLayout UI shell after legacy removal, providing structured panels (Gallery, Easel, Info) and workspace regions (Primary Canvas Row, History Strip placeholders) with deterministic variant layout driven by a persisted `show_recent_in_canvas` setting.
+Implemented the default SplitLayout UI shell after legacy removal, providing structured panels (Settings, Creator, Export) and workspace regions (Primary Canvas Row, History Strip placeholders) with deterministic variant layout driven by a persisted `show_recent_in_canvas` setting.
 
 Key Changes
 -----------
 - Added `SettingsProvider` (`src/settings.rs`) exposing `AppSettings { show_recent_in_canvas, version }` with SSR-safe access.
 - Migrated persistence from legacy blob `pfse:settings:ui` to flat key `pfse:show_recent_in_canvas` under feature `persist`, with one-time migration shim.
 - Updated `SplitLayout` (`src/components/split_layout.rs`) to:
-  - Provide data-testids: `splitlayout-root`, `panel-gallery`, `panel-easel`, `panel-info`, `workspace-top`, `workspace-bottom`.
+  - Provide data-testids: `splitlayout-root`, `panel-settings`, `panel-creator`, `panel-export`, `workspace-top`, `workspace-bottom`.
   - Apply variant classes `right-pane--current-only` / `right-pane--with-recent`.
   - Include temporary toggle button (`data-testid="toggle-recent"`) to flip layout and persist state.
   - Add foundational ARIA roles (application, navigation, complementary, main, region groupings).

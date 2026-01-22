@@ -60,7 +60,6 @@ pub mod virtualization; // virtualization helpers, snapshot model & buffer, hist
 
 pub use crate::history_helpers::history_filter_visible;
 
-pub use crate::components::easel_header::sanitize_label_public;
 // Batch operations & apply_change removed (Task 56 simplification)
 pub use crate::components::activations_grid::ActivationsGrid as PublicActivationsGrid;
 pub use crate::components::render_export_cluster::RenderExportCluster as PublicRenderExportCluster;
@@ -398,7 +397,7 @@ pub fn mount_pip_nav_for_tests() {
 
     #[function_component(PipHarness)]
     fn pip_harness() -> Html {
-        let page = use_state(|| PageKind::Gallery);
+        let page = use_state(|| PageKind::Settings);
         let on_change = {
             let page = page.clone();
             Callback::from(move |p: PageKind| page.set(p))

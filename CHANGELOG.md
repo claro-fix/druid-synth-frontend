@@ -101,7 +101,7 @@
 - Task 23: Keyboard shortcuts and region navigation
 	- Global handler: Render (Ctrl/Cmd+Enter), Save (Ctrl/Cmd+S, Easel), Discard (Esc, confirm)
 	- Toggle recent (Ctrl/Cmd+Shift+R), History nav (Alt+[ / Alt+])
-	- Region focus jumps (Alt+1..4) and Info page list
+	- Region focus jumps (Alt+1..4) and Settings panel list
 
 ## Unreleased
 ### Added

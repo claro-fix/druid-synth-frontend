@@ -5,7 +5,6 @@ use crate::components::toast::{ToastApi, ToastRequest, ToastKind};
 const DEFAULT_EXPORT_INCLUDE_LABEL: bool = true;
 const DEFAULT_EXPORT_FORMAT: &str = "PNG";
 const DEFAULT_EXPORT_FILENAME_PATTERN: &str = "{label}--{hash8}.png";
-const DEFAULT_EXPORT_EMBED_METADATA: bool = false;
 
 #[function_component(ExportSection)]
 pub fn export_section() -> Html {
@@ -22,20 +21,6 @@ pub fn export_section() -> Html {
     let on_export_format = Callback::from(move |e: Event| {
         let sel = e.target_dyn_into::<web_sys::HtmlSelectElement>().expect("select element");
         crate::persistence::set_string(crate::persistence::keys::EXPORT_FORMAT, &sel.value());
-    });
-
-    let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, DEFAULT_EXPORT_EMBED_METADATA);
-    let on_embed_meta = Callback::from(move |e: Event| {
-        let inp = e.target_dyn_into::<web_sys::HtmlInputElement>().expect("checkbox element");
-        crate::persistence::set_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, inp.checked());
-    });
-
-    // DPI: 0 means disabled. Persist directly on change.
-    let export_dpi = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
-    let on_export_dpi = Callback::from(move |e: Event| {
-        let sel = e.target_dyn_into::<web_sys::HtmlSelectElement>().expect("select element");
-        let v = sel.value().parse::<u32>().unwrap_or(0);
-        crate::persistence::set_u32(crate::persistence::keys::EXPORT_DPI, v);
     });
 
     // Filename pattern: keep a local buffer while typing, persist on blur.
@@ -80,18 +65,6 @@ pub fn export_section() -> Html {
                 <select id="export-format" onchange={on_export_format}>
                     <option value="PNG" selected={export_format=="PNG"}>{"PNG"}</option>
                 </select>
-            </div>
-            <div class="field">
-                <label for="export-embed-meta">{"Embed metadata (tEXt)"}</label>
-                <input id="export-embed-meta" type="checkbox" checked={embed_meta} onchange={on_embed_meta} />
-                <p class="hint">{"Adds preset, hash, size, and include_label to PNG as tEXt chunks when supported."}</p>
-            </div>
-            <div class="field">
-                <label for="export-dpi">{"DPI hint"}</label>
-                <select id="export-dpi" onchange={on_export_dpi}>
-                    { for [0,72,96,150,300].into_iter().map(|d| html!{ <option value={d.to_string()} selected={export_dpi==d}>{ if d==0 { "Disabled".to_string() } else { format!("{} DPI", d) } }</option> }) }
-                </select>
-                <p class="hint">{"Viewer hint only; does not change pixels. Uses PNG pHYs (pixels-per-meter)."}</p>
             </div>
             <div class="field">
                 <label for="export-pattern">{"Export filename pattern"}</label>

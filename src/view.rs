@@ -16,7 +16,6 @@ pub struct ViewState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewConfig {
-    pub snaps: Vec<f32>,
     pub fit_mode: bool,
     pub pre_fit_zoom: f64,
 }
@@ -34,23 +33,12 @@ impl ViewState {
 }
 
 impl ViewConfig {
-    pub fn new(snaps: Vec<f32>) -> Self {
-        let mut snaps = snaps;
-        // Dedup + sort ascending, remove non-positive
-        snaps.retain(|v| *v > 0.0);
-        snaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        snaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-        if snaps.is_empty() {
-            snaps = vec![0.5, 1.0, 2.0, 3.0]; // default baseline snaps
-        }
-        Self { snaps, fit_mode: false, pre_fit_zoom: 1.0 }
+    pub fn new() -> Self {
+        Self { fit_mode: false, pre_fit_zoom: 1.0 }
     }
 
     pub fn from_persistence() -> Self {
-        // Default snaps
-        let default = [0.5_f32, 1.0, 2.0, 3.0];
-        let snaps = crate::persistence::get_f32_array(crate::persistence::keys::ZOOM_SNAPS, &default);
-        Self::new(snaps)
+        Self::new()
     }
 }
 
@@ -96,47 +84,6 @@ pub fn clamp(state: ViewState, min_zoom: f64, max_zoom: f64, content_w: f64, con
     let cy = state.center_y.clamp(-half_h, content_h + half_h);
 
     ViewState { center_x: cx, center_y: cy, zoom }
-}
-
-pub fn nearest_snap(snaps: &[f32], zoom: f64) -> f64 {
-    let mut best = None;
-    for s in snaps {
-        let s = *s as f64;
-        let d = (s - zoom).abs();
-        best = match best {
-            None => Some((d, s)),
-            Some((bd, bz)) => {
-                if d < bd {
-                    Some((d, s))
-                } else {
-                    Some((bd, bz))
-                }
-            }
-        };
-    }
-    best.map(|(_, z)| z).unwrap_or(zoom)
-}
-
-pub fn next_snap(snaps: &[f32], zoom: f64) -> f64 {
-    let mut last = zoom as f32;
-    for s in snaps {
-        if *s as f64 > zoom + 1e-6 {
-            return *s as f64;
-        }
-        last = *s;
-    }
-    last as f64
-}
-
-pub fn prev_snap(snaps: &[f32], zoom: f64) -> f64 {
-    let mut prev = zoom as f32;
-    for s in snaps {
-        if *s as f64 >= zoom - 1e-6 {
-            break;
-        }
-        prev = *s;
-    }
-    prev as f64
 }
 
 /// Apply a target zoom around a screen anchor, returning a clamped state.
@@ -208,17 +155,8 @@ mod tests {
     }
 
     #[test]
-    fn snaps_helpers_basic() {
-        let cfg = ViewConfig::new(vec![1.0, 0.5, 2.0, 2.0]);
-        assert_eq!(cfg.snaps, vec![0.5, 1.0, 2.0, 3.0].into_iter().take(3).collect::<Vec<_>>());
-        assert!((nearest_snap(&cfg.snaps, 0.6) - 0.5).abs() < 1e-6);
-        assert!((next_snap(&cfg.snaps, 0.6) - 1.0).abs() < 1e-6);
-        assert!((prev_snap(&cfg.snaps, 1.4) - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
     fn fit_toggle_restore_pre_fit_zoom() {
-        let mut cfg = ViewConfig::new(vec![0.5, 1.0, 2.0, 3.0]);
+        let mut cfg = ViewConfig::new();
         let vb = ViewBox::new(1000.0, 1000.0);
         let mut s = ViewState::new(500.0, 500.0, 1.3);
         // Enter fit: record pre-fit zoom

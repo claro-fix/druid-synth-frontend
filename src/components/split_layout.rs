@@ -3,7 +3,6 @@ use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
 use crate::components::history_strip::HistoryStrip;
 use crate::snapshots::{SnapshotEntry, SnapshotParams};
-use crate::components::easel_runtime_header::EaselRuntimeHeader;
 use web_sys::{HtmlCanvasElement, KeyboardEvent, MouseEvent, WheelEvent};
 use wasm_bindgen::JsCast;
 
@@ -12,10 +11,9 @@ const MAX_ZOOM: f64 = 6.0;
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum PageKind {
-    Gallery,
+    Settings,
     Creator,
     Export,
-    Info,
 }
 
 #[function_component(SplitLayout)]
@@ -500,8 +498,8 @@ pub fn split_layout() -> Html {
     };
     crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
-        PageKind::Gallery => html! {
-            <div data-testid="panel-gallery" class="stack-col">
+        PageKind::Settings => html! {
+            <div data-testid="panel-settings" class="stack-col">
                 <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
@@ -568,10 +566,6 @@ pub fn split_layout() -> Html {
                         checkerboard={checkerboard.clone()}
                         render_trigger={render_trigger.clone()}
                     />
-                    <crate::components::render_scale_section::RenderScaleSection
-                        scale_px={scale_px_state.clone()}
-                        render_trigger={render_trigger.clone()}
-                    />
                     <crate::components::render_export_cluster::RenderExportCluster
                         loading={loading}
                         last_object_url={last_url}
@@ -583,45 +577,6 @@ pub fn split_layout() -> Html {
                         on_download_png={on_download_btn}
                         on_download_json={on_download_json.clone()}
                     />
-                </div>
-            }
-        }
-        PageKind::Info => {
-            crate::log("SplitLayout: building Info left_content");
-            html! {
-                <div class="rail-card rail-card--stack" data-testid="panel-info" role="region" aria-label="Information Panel">
-                    <section>
-                        <h3>{"Keyboard Shortcuts"}</h3>
-                        <ul class="lh-relaxed">
-                            <li>{"Ctrl/Cmd+Enter — Render now"}</li>
-                            <li>{"Ctrl/Cmd+S — Save snapshot (Export)"}</li>
-                            <li>{"Esc — Discard (Export, confirm)"}</li>
-                            <li>{"Ctrl/Cmd+Shift+R — Toggle Show Recent in Canvas"}</li>
-                            <li>{"Alt+[ / Alt+] — History previous/next selection"}</li>
-                            <li>{"Alt+1..4 — Focus: Nav, Left Panels, Canvas, History"}</li>
-                        </ul>
-                    </section>
-                    <section aria-label="Configuration & Naming" class="stack-8">
-                        <h3 class="h6 m-0">{"Configuration & Naming"}</h3>
-                        <crate::components::config_panel::ConfigPanel
-                            width_px_state={width_px_state.clone()}
-                            height_px_state={height_px_state.clone()}
-                            label_handle={label_handle.clone()}
-                        />
-                        <crate::components::label_editor::LabelEditor
-                            label_handle={label_handle.clone()}
-                            on_commit={Callback::from({
-                                let preset = preset.clone();
-                                let label_handle_commit = label_handle.clone();
-                                move |opt: Option<String>| {
-                                    let mut np = (*preset).clone();
-                                    np.label = opt.clone();
-                                    preset.set(np);
-                                    label_handle_commit.set(opt);
-                                }
-                            })}
-                        />
-                    </section>
                 </div>
             }
         }
@@ -785,7 +740,6 @@ pub fn split_layout() -> Html {
     let view_box = use_state(|| crate::view::ViewBox::new(content_width, content_height));
     let view_state = use_state(|| crate::view::ViewState::new(content_width * 0.5, content_height * 0.5, 1.0));
     let view_cfg = use_state(crate::view::ViewConfig::from_persistence);
-    let idle_round_timer = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
 
     // Clamp or refit when the intrinsic render size changes.
     {
@@ -841,45 +795,10 @@ pub fn split_layout() -> Html {
         })
     };
 
-    // Idle rounding after interaction ends
-    let schedule_idle_round = {
-        let view_state = view_state.clone();
-        let view_box_s = view_box.clone();
-        let view_cfg_s = view_cfg.clone();
-        let idle_round_timer = idle_round_timer.clone();
-        let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-        Callback::from(move |_: ()| {
-            // cancel existing
-            if let Some(t) = idle_round_timer.borrow_mut().take() {
-                t.cancel();
-            }
-            let view_state2 = view_state.clone();
-            let view_box2 = view_box_s.clone();
-            let view_cfg2 = view_cfg_s.clone();
-            let idle_round_timer2 = idle_round_timer.clone();
-            let update_canvas_data_attrs2 = update_canvas_data_attrs.clone();
-            let handle = gloo::timers::callback::Timeout::new(250, move || {
-                let s = *view_state2;
-                let snaps = &view_cfg2.snaps;
-                let nearest = crate::view::nearest_snap(snaps, s.zoom);
-                let tol = 0.03; // 3%
-                if ((nearest - s.zoom).abs() / nearest) <= tol && !view_cfg2.fit_mode {
-                    // round to nearest around center
-                    let vb = *view_box2;
-                    let centered = crate::view::apply_zoom(vb, s, nearest, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                    view_state2.set(centered);
-                    update_canvas_data_attrs2.emit(());
-                }
-            });
-            *idle_round_timer2.borrow_mut() = Some(handle);
-        })
-    };
-
     // Wheel handler (Ctrl+wheel smoothing)
     let _onwheel = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
-        let schedule_idle_round = schedule_idle_round.clone();
         let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |e: WheelEvent| {
             if !e.ctrl_key() {
@@ -901,18 +820,15 @@ pub fn split_layout() -> Html {
             let next = crate::view::apply_zoom(vb, s, s.zoom * factor, ax, ay, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
             view_state.set(next);
             update_canvas_data_attrs.emit(());
-            schedule_idle_round.emit(());
         })
     };
 
-    // Key handler: + / - for snaps, 0 toggles fit
+    // Key handler: 0 toggles fit
     let _onkeydown = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let view_cfg = view_cfg.clone();
         let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-        let schedule_idle_round = schedule_idle_round.clone();
-        let selected_id_clear = selected_id.clone();
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let mut cfg = (*view_cfg).clone();
@@ -921,20 +837,6 @@ pub fn split_layout() -> Html {
                 "Escape" => {
                     // Local canvas handler now defers to global shortcut parse; no-op here.
                     return;
-                }
-                "+" | "=" => {
-                    let target = crate::view::next_snap(&cfg.snaps, s.zoom);
-                    let vb = *view_box;
-                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                    view_state.set(s);
-                    schedule_idle_round.emit(());
-                }
-                "-" => {
-                    let target = crate::view::prev_snap(&cfg.snaps, s.zoom);
-                    let vb = *view_box;
-                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                    view_state.set(s);
-                    schedule_idle_round.emit(());
                 }
                 "0" => {
                     if cfg.fit_mode {
@@ -1009,7 +911,7 @@ pub fn split_layout() -> Html {
                             *first_shortcut_seen.borrow_mut() = true;
                             if let Some(api) = toast_api.clone() {
                                 api.add.emit(crate::components::toast::ToastRequest {
-                                    message: "Shortcut active. See Info page for list.".into(),
+                                    message: "Shortcut active. See Settings tab for list.".into(),
                                     action_label: None,
                                     on_action: None,
                                     kind: Some(crate::components::toast::ToastKind::Info),
@@ -1204,18 +1106,19 @@ pub fn split_layout() -> Html {
     let gutter_width = if *dock_open { GUTTER_W } else { 0.0 };
 
     html! {
-        <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
-            // Region anchors for Alt+1..4 focus jumps
-            <crate::components::region_anchor::RegionAnchor id="region-nav" label="Navigation" />
-            <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
-            <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
-            <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
-            <div
-                class="splitlayout-body"
-                ref={container_ref.clone()}
-                data-layout-cols={format!("{:.0}px,{},1fr", left_width, gutter_width)}
-                style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", left_width, gutter_width)}
-            >
+        <>
+            <div class="splitlayout-root" data-testid="splitlayout-root" role="application" aria-label="Preset Editor Application Shell">
+                // Region anchors for Alt+1..4 focus jumps
+                <crate::components::region_anchor::RegionAnchor id="region-nav" label="Navigation" />
+                <crate::components::region_anchor::RegionAnchor id="region-left" label="Left Panels" />
+                <crate::components::region_anchor::RegionAnchor id="region-canvas" label="Canvas Row" />
+                <crate::components::region_anchor::RegionAnchor id="region-history" label="History Strip" />
+                <div
+                    class="splitlayout-body"
+                    ref={container_ref.clone()}
+                    data-layout-cols={format!("{:.0}px,{},1fr", left_width, gutter_width)}
+                    style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", left_width, gutter_width)}
+                >
                 <div class={classes!("splitlayout-left", if *dock_open { "dock-open" } else { "dock-closed" })} data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
                         <PipNav current={*page} on_change={on_sel} />
@@ -1225,7 +1128,7 @@ pub fn split_layout() -> Html {
                         <span class="text-label">{"Sidebar"}</span>
                         <button class="splitlayout-dock-toggle" aria-expanded={dock_open.to_string()} aria-label={if *dock_open { "Hide sidebar" } else { "Show sidebar" }} onclick={on_toggle_dock.clone()}>{ if *dock_open { "Hide" } else { "Show" } }</button>
                     </div>
-                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Gallery => "Gallery Panel", PageKind::Creator => "Creator Panel", PageKind::Export => "Export Panel", PageKind::Info => "Info Panel" }}>{left_content}</div>
+                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Settings => "Settings Panel", PageKind::Creator => "Creator Panel", PageKind::Export => "Export Panel" }}>{left_content}</div>
                 </div>
                 // Task 48: dynamic gutter aria-valuemax uses container width * fraction (recomputed each render)
                 <div
@@ -1254,75 +1157,7 @@ pub fn split_layout() -> Html {
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
                 { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
-                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{ <EaselRuntimeHeader
-                        preset={preset.clone()}
-                        render_trigger={render_trigger.clone()}
-                        on_snapshot={on_snapshot.clone()}
-                        on_download={on_download_unit.clone()}
-                        on_zoom_in={{
-                            let view_state = view_state.clone();
-                            let view_box = view_box.clone();
-                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-                            Callback::from(move |_| {
-                                let vb = *view_box;
-                                let s = *view_state;
-                                let target = (s.zoom * 1.2).min(MAX_ZOOM);
-                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                                view_state.set(next);
-                                update_canvas_data_attrs.emit(());
-                            })
-                        }}
-                        on_zoom_out={{
-                            let view_state = view_state.clone();
-                            let view_box = view_box.clone();
-                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-                            Callback::from(move |_| {
-                                let vb = *view_box;
-                                let s = *view_state;
-                                let target = (s.zoom / 1.2).max(MIN_ZOOM);
-                                let next = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                                view_state.set(next);
-                                update_canvas_data_attrs.emit(());
-                            })
-                        }}
-                        on_zoom_reset_100={{
-                            let view_state = view_state.clone();
-                            let view_box = view_box.clone();
-                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-                            Callback::from(move |_| {
-                                let vb = *view_box;
-                                let s = *view_state;
-                                let next = crate::view::apply_zoom(vb, s, 1.0_f64.clamp(MIN_ZOOM, MAX_ZOOM), vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                                view_state.set(next);
-                                update_canvas_data_attrs.emit(());
-                            })
-                        }}
-                        on_zoom_fit_toggle={{
-                            let view_state = view_state.clone();
-                            let view_box = view_box.clone();
-                            let view_cfg = view_cfg.clone();
-                            let update_canvas_data_attrs = update_canvas_data_attrs.clone();
-                            Callback::from(move |_| {
-                                let mut cfg = (*view_cfg).clone();
-                                let mut s = *view_state;
-                                if cfg.fit_mode {
-                                    cfg.fit_mode = false;
-                                    let target = cfg.pre_fit_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-                                    let vb = *view_box;
-                                    s = crate::view::apply_zoom(vb, s, target, vb.width * 0.5, vb.height * 0.5, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
-                                } else {
-                                    cfg.fit_mode = true;
-                                    cfg.pre_fit_zoom = s.zoom;
-                                    let vb = *view_box;
-                                    let fit_s = crate::view::fit(vb, content_width, content_height, 0.0);
-                                    s.zoom = fit_s.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-                                }
-                                view_cfg.set(cfg);
-                                view_state.set(s);
-                                update_canvas_data_attrs.emit(());
-                            })
-                        }}
-                    /> } } else { html!{} } }
+                </div>
                     { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
                         <div class="previous-restore">
                             // Omit explicit type="button" to avoid raw identifier mapping edge cases in the wasm test harness.
@@ -1360,8 +1195,8 @@ pub fn split_layout() -> Html {
                 /* Removed splitlayout-variant-toggle control per request */
                 { html!{} /* Dev metrics overlay disabled to avoid default gutter artifacts */ }
             </div>
-            </div>
         </div>
+        </>
     }
 }
 

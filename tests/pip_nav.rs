@@ -20,19 +20,19 @@ async fn wait_for(doc: &web_sys::Document, selector: &str) -> web_sys::Element {
 async fn pip_nav_switches_active() {
     pf_synth_preset_editor::mount_pip_nav_for_tests();
     let doc = web_sys::window().unwrap().document().unwrap();
-    let pip_gallery = wait_for(&doc, "[data-testid=pip-gallery]").await;
+    let pip_settings = wait_for(&doc, "[data-testid=pip-settings]").await;
     let pip_creator = wait_for(&doc, "[data-testid=pip-creator]").await;
 
-    let gallery_class = pip_gallery.get_attribute("class").unwrap_or_default();
+    let settings_class = pip_settings.get_attribute("class").unwrap_or_default();
     let creator_class_initial = pip_creator.get_attribute("class").unwrap_or_default();
-    assert!(gallery_class.contains("pip--active"));
+    assert!(settings_class.contains("pip--active"));
     assert!(!creator_class_initial.contains("pip--active"));
 
     pip_creator.dyn_ref::<web_sys::HtmlElement>().expect("pip creator is an element").click();
     sleep(Duration::from_millis(10)).await;
 
-    let gallery_class_after = pip_gallery.get_attribute("class").unwrap_or_default();
+    let settings_class_after = pip_settings.get_attribute("class").unwrap_or_default();
     let creator_class_after = pip_creator.get_attribute("class").unwrap_or_default();
     assert!(creator_class_after.contains("pip--active"));
-    assert!(!gallery_class_after.contains("pip--active"));
+    assert!(!settings_class_after.contains("pip--active"));
 }

@@ -213,7 +213,7 @@ Acceptance
 
 ## G1. Data‑testids map
 - Regions: `splitlayout-root`, `splitlayout-gutter`, `workspace-top`, `workspace-bottom`.
-- Panels: `panel-easel`, `panel-gallery`, `panel-info`.
+- Panels: `panel-settings`, `panel-creator`, `panel-export`.
 - Controls: `render-now`, `toggle-recent`.
 
 ## G2. PR review checklist (layout)

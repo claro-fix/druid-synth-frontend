@@ -41,10 +41,8 @@ This is the normative design system for PFSE. It defines the visual “laws” u
   - Token swatches
   - Test hooks naming scheme
   - Browser support & non‑goals
-  - Versioning & change control
-
----
-
+  - Regions: `splitlayout-root`, `splitlayout-gutter`, `workspace-top`, `workspace-bottom`.
+  - Panels: `panel-settings`, `panel-creator`, `panel-export`.
 # Part 1 — Foundations (normative)
 
 ## A1. Design Tokens and Theming (SG-A1)
@@ -375,7 +373,7 @@ Rules
 
 - Regions: `splitlayout-root`, `splitlayout-gutter`, `workspace-top`, `workspace-bottom`.
 - Controls: kebab-case ids reflecting action (e.g., `render-now`, `toggle-recent`).
-- Panels: `panel-easel`, `panel-gallery`, `panel-info`.
+- Panels: `panel-settings`, `panel-creator`, `panel-export`.
 - Naming rules: kebab-case, stable across refactors; avoid including visual text in test hooks.
 
 ## Browser support & non-goals

@@ -66,7 +66,6 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     let view_box = use_state(|| crate::view::ViewBox::new(content_w, content_h));
     let view_state = use_state(|| initial_view_state(content_w, content_h));
     let cfg = use_state(crate::view::ViewConfig::from_persistence);
-    let idle_timer = use_mut_ref(|| Option::<gloo::timers::callback::Timeout>::None);
     let dragging = use_mut_ref(|| false);
     let last_pos = use_mut_ref(|| (0.0_f64, 0.0_f64));
 
@@ -132,43 +131,11 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         });
     }
 
-    // Idle snap rounding scheduler
-    let schedule_idle_round = {
-        let idle_timer = idle_timer.clone();
-        let view_state = view_state.clone();
-        let cfg = cfg.clone();
-        Callback::from(move |_: ()| {
-            // Cancel previous
-            if let Some(t) = idle_timer.borrow_mut().take() {
-                drop(t);
-            }
-            // If in fit mode, don't round
-            if (*cfg).fit_mode {
-                return;
-            }
-            // Snapshot current values and capture clones for inner timeout closure
-            let vs = *view_state;
-            let snaps = (*cfg).snaps.clone();
-            let view_state_cl = view_state.clone();
-            let handle = gloo::timers::callback::Timeout::new(250, move || {
-                let nearest = crate::view::nearest_snap(&snaps, vs.zoom);
-                let rel = ((nearest - vs.zoom).abs() / nearest).abs();
-                if rel <= 0.03 {
-                    // Round by setting zoom directly; keep center the same
-                    let next = crate::view::ViewState { zoom: nearest, ..vs };
-                    view_state_cl.set(next);
-                }
-            });
-            *idle_timer.borrow_mut() = Some(handle);
-        })
-    };
-
     // Wheel (Ctrl+wheel => zoom at cursor)
     let on_wheel = {
         let canvas_ref = canvas_ref.clone();
         let view_box = view_box.clone();
         let view_state = view_state.clone();
-        let schedule_idle_round = schedule_idle_round.clone();
         Callback::from(move |e: WheelEvent| {
             if !e.ctrl_key() {
                 return;
@@ -185,36 +152,18 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
                 let clamped = crate::view::clamp(zoomed, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
                 view_state.set(clamped);
                 view_box.set(vb);
-                schedule_idle_round.emit(());
             }
         })
     };
 
-    // Keyboard: + / - snaps; 0 toggles fit
+    // Keyboard: 0 toggles fit
     let on_keydown = {
         let view_box = view_box.clone();
         let view_state = view_state.clone();
         let cfg = cfg.clone();
-        let schedule_idle_round = schedule_idle_round.clone();
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
-            if key == "+" || key == "=" {
-                let target = crate::view::next_snap(&(*cfg).snaps, view_state.zoom);
-                let vb = *view_box;
-                let cx = vb.width * 0.5;
-                let cy = vb.height * 0.5;
-                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
-                view_state.set(next);
-                schedule_idle_round.emit(());
-            } else if key == "-" {
-                let target = crate::view::prev_snap(&(*cfg).snaps, view_state.zoom);
-                let vb = *view_box;
-                let cx = vb.width * 0.5;
-                let cy = vb.height * 0.5;
-                let next = crate::view::apply_zoom(vb, *view_state, target, cx, cy, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
-                view_state.set(next);
-                schedule_idle_round.emit(());
-            } else if key == "0" {
+            if key == "0" {
                 // Fit toggle
                 let mut next_cfg = (*cfg).clone();
                 if !next_cfg.fit_mode {
