@@ -2,7 +2,8 @@ use yew::prelude::*;
 use gloo_timers::callback::Timeout;
 
 use crate::components::canvas_store::use_canvas_store;
-use crate::components::color_panel::ColorPanel;
+use crate::components::color_chip::ColorChip;
+use crate::components::color_picker::ColorPicker;
 use crate::components::toast::{ToastApi, ToastKind, ToastRequest};
 use crate::layer_validation::{validate_non_negative, validate_r_scale_px, validate_stroke_width, validate_theta_range};
 use crate::model::layer_meta::LayerMeta;
@@ -383,6 +384,17 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
         CanvasFill::Flat { color, alpha } => Color::new(color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)),
         _ => Color::WHITE,
     };
+    let stroke_picker_open = use_state(|| false);
+    let fill_picker_open = use_state(|| false);
+    {
+        let fill_picker_open = fill_picker_open.clone();
+        use_effect_with(fill_enabled, move |enabled| {
+            if !*enabled {
+                fill_picker_open.set(false);
+            }
+            || ()
+        });
+    }
 
     let on_set_style_contour = {
         let entry = props.entry.clone();
@@ -523,25 +535,71 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
                     </select>
                 </label>
             </div>
-            <ColorPanel
-                label={if is_points { "Point color".to_string() } else { "Stroke color".to_string() }}
-                color={primary_color}
-                on_change={on_primary_color}
-                data_testid={Some("stroke-color-panel".to_string())}
-            />
+            <div class="card card--subtle stack-4" aria-label="Stroke color">
+                <div class="row gap-4 items-center justify-between">
+                    <span class="text-label">{ if is_points { "Point color" } else { "Stroke color" } }</span>
+                    <ColorChip
+                        color={primary_color}
+                        on_open_picker={{
+                            let stroke_picker_open = stroke_picker_open.clone();
+                            Callback::from(move |_| stroke_picker_open.set(true))
+                        }}
+                    />
+                </div>
+                if *stroke_picker_open {
+                    <ColorPicker
+                        color={primary_color}
+                        on_change={on_primary_color.clone()}
+                        on_close={{
+                            let stroke_picker_open = stroke_picker_open.clone();
+                            Callback::from(move |_| stroke_picker_open.set(false))
+                        }}
+                    />
+                }
+            </div>
             {
                 if is_points {
                     html! {}
                 } else {
                     html! {
-                        <div class="stack-6">
-                            <div class="rail-form-grid">
-                                <label class="column" aria-label="Fill toggle">
-                                    <span class="caption text-dim">{"Fill"}</span>
-                                    <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
-                                </label>
+                        <div
+                            class={classes!("card", "card--subtle", "stack-4", (!fill_enabled).then_some("card--muted"))}
+                            aria-label="Fill color"
+                            aria-disabled={(!fill_enabled).to_string()}
+                        >
+                            <div class="row gap-4 items-center justify-between">
+                                <span class="text-label">{"Fill color"}</span>
+                                <button class={classes!("btn", if fill_enabled { "btn-primary" } else { "btn-ghost" })} aria-pressed={fill_enabled.to_string()} onclick={on_toggle_fill.clone()} data-testid="toggle-fill">{"Fill"}</button>
                             </div>
-                            <ColorPanel label={"Fill color".to_string()} color={fill_color} on_change={on_fill_color} data_testid={Some("fill-color-panel".to_string())} />
+                            {
+                                if fill_enabled {
+                                    html! {
+                                        <>
+                                            <div class="row justify-end">
+                                                <ColorChip
+                                                    color={fill_color}
+                                                    on_open_picker={{
+                                                        let fill_picker_open = fill_picker_open.clone();
+                                                        Callback::from(move |_| fill_picker_open.set(true))
+                                                    }}
+                                                />
+                                            </div>
+                                            if *fill_picker_open {
+                                                <ColorPicker
+                                                    color={fill_color}
+                                                    on_change={on_fill_color.clone()}
+                                                    on_close={{
+                                                        let fill_picker_open = fill_picker_open.clone();
+                                                        Callback::from(move |_| fill_picker_open.set(false))
+                                                    }}
+                                                />
+                                            }
+                                        </>
+                                    }
+                                } else {
+                                    html! {<p class="caption text-dim m-0">{"Fill is disabled."}</p>}
+                                }
+                            }
                         </div>
                     }
                 }
@@ -664,12 +722,24 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         return html! { <div class="text-dim">{"No layer entry"}</div> };
     };
     let selected_trace = use_state(|| 0usize);
+    let trace_stroke_picker_open = use_state(|| false);
+    let trace_fill_picker_open = use_state(|| false);
     {
         let selected_trace = selected_trace.clone();
         let layer_id = selected_id.clone();
         use_effect_with(layer_id, move |_| {
             selected_trace.set(0);
             || {}
+        });
+    }
+    {
+        let trace_stroke_picker_open = trace_stroke_picker_open.clone();
+        let trace_fill_picker_open = trace_fill_picker_open.clone();
+        let selected_trace = selected_trace.clone();
+        use_effect_with(selected_trace, move |_| {
+            trace_stroke_picker_open.set(false);
+            trace_fill_picker_open.set(false);
+            || ()
         });
     }
     let on_change = {
@@ -812,6 +882,17 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
     let trace_count = meta.traces.len();
     let theta_start_timer = use_mut_ref(|| Option::<Timeout>::None);
     let theta_end_timer = use_mut_ref(|| Option::<Timeout>::None);
+    {
+        let trace_fill_picker_open = trace_fill_picker_open.clone();
+        let render_mode = active_trace.render_mode.clone();
+        let fill_enabled = active_trace.fill;
+        use_effect_with((fill_enabled, render_mode), move |(fill_enabled, mode)| {
+            if !*fill_enabled || matches!(mode, TraceRenderMode::Points) {
+                trace_fill_picker_open.set(false);
+            }
+            || ()
+        });
+    }
 
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
@@ -1020,22 +1101,39 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             <div class="trace-color-card card card--subtle stack-4" aria-label="Stroke color">
                                 <div class="row gap-4 items-center justify-between">
                                     <span class="text-label">{"Stroke color"}</span>
+                                    <ColorChip
+                                        color={active_trace.stroke_color}
+                                        on_open_picker={{
+                                            let trace_stroke_picker_open = trace_stroke_picker_open.clone();
+                                            Callback::from(move |_| trace_stroke_picker_open.set(true))
+                                        }}
+                                    />
                                 </div>
-                                <ColorPanel
-                                    label={"Stroke".to_string()}
-                                    color={active_trace.stroke_color}
-                                    compact={true}
-                                    on_change={{
-                                        let metas = metas_state.clone();
-                                        let selected_trace = selected_trace.clone();
-                                        Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_color = c))
-                                    }}
-                                />
+                                if *trace_stroke_picker_open {
+                                    <ColorPicker
+                                        color={active_trace.stroke_color}
+                                        on_change={{
+                                            let metas = metas_state.clone();
+                                            let selected_trace = selected_trace.clone();
+                                            Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.stroke_color = c))
+                                        }}
+                                        on_close={{
+                                            let trace_stroke_picker_open = trace_stroke_picker_open.clone();
+                                            Callback::from(move |_| trace_stroke_picker_open.set(false))
+                                        }}
+                                    />
+                                }
                             </div>
                             <div
-                                class={classes!("trace-color-card", "card", "card--subtle", "stack-4", (!active_trace.fill).then_some("card--muted"))}
+                                class={classes!(
+                                    "trace-color-card",
+                                    "card",
+                                    "card--subtle",
+                                    "stack-4",
+                                    (!active_trace.fill || matches!(active_trace.render_mode, TraceRenderMode::Points)).then_some("card--muted")
+                                )}
                                 aria-label="Fill color"
-                                aria-disabled={(!active_trace.fill).to_string()}
+                                aria-disabled={(!active_trace.fill || matches!(active_trace.render_mode, TraceRenderMode::Points)).to_string()}
                             >
                                 <div class="row gap-4 items-center justify-between">
                                     <span class="text-label">{"Fill color"}</span>
@@ -1067,16 +1165,31 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                 {
                                     if active_trace.fill && !matches!(active_trace.render_mode, TraceRenderMode::Points) {
                                         html! {
-                                            <ColorPanel
-                                                label={"Fill".to_string()}
-                                                color={active_trace.fill_color}
-                                                compact={true}
-                                                on_change={{
-                                                    let metas = metas_state.clone();
-                                                    let selected_trace = selected_trace.clone();
-                                                    Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_color = c))
-                                                }}
-                                            />
+                                            <>
+                                                <div class="row justify-end">
+                                                    <ColorChip
+                                                        color={active_trace.fill_color}
+                                                        on_open_picker={{
+                                                            let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                            Callback::from(move |_| trace_fill_picker_open.set(true))
+                                                        }}
+                                                    />
+                                                </div>
+                                                if *trace_fill_picker_open {
+                                                    <ColorPicker
+                                                        color={active_trace.fill_color}
+                                                        on_change={{
+                                                            let metas = metas_state.clone();
+                                                            let selected_trace = selected_trace.clone();
+                                                            Callback::from(move |c: Color| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_color = c))
+                                                        }}
+                                                        on_close={{
+                                                            let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                            Callback::from(move |_| trace_fill_picker_open.set(false))
+                                                        }}
+                                                    />
+                                                }
+                                            </>
                                         }
                                     } else if matches!(active_trace.render_mode, TraceRenderMode::Points) {
                                         html! {<p class="caption text-dim m-0">{"Fill not applicable in Points mode."}</p>}

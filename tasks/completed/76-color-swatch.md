@@ -6,11 +6,9 @@ Branch: 76-color-swatch
 Task file: tasks/76-color-swatch.md
 Outcome file: task-outcomes/76-color-swatch.md
 Next:
-- Lock UI spec fidelity for chip, picker, swatch palette, and colorstrip placement (bottom in both views) with tokens and spacing.
-- Finalize state model and conversions using south_north color types (Color/OKLCH/HSL/RGB/HEX) with deterministic harmony seed.
-- Enumerate data-testids/ARIA and keyboard model for all controls (chip icons, OKLCH plane/slider, fields, swatches, strip, receive modal stub).
-- Write acceptance/tests plan (unit for conversions, wasm/manual for UI) and doc notes (UI spec usage, harmony defaults).
-- Implementation plan: wire chip → picker → swatch → strip flows; enforce FIFO; clamp inputs/validation errors; no native color input.
+- Document shared ColorStrip usage across chip/picker/swatch/receive flows (FIFO 6, black seed, append on apply/close/copy/swatch) and align layout/tokens with UI Layout Spec/Style Guide.
+- Finish receive modal: list strip entries via shared ColorStrip without remove, selectable with keyboard, Esc to close, return focus to opener.
+- Verify data-testids/ARIA coverage now implemented (HEX/RGB/HSL/OKLCH inputs, sliders, swatches, strip, modal) and note manual/wasm checks.
 
 ## Purpose
 Deliver a Color Swatch component that lets users view/edit a color (OKLCH-first), generate harmony-based swatches, and manage a small color history. It must reuse south_north color/harmony APIs to stay DRY and deterministic.

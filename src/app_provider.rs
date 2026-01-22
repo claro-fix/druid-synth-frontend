@@ -239,13 +239,15 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         let dispatch_ctx = RenderDispatcherContext::new(dispatcher);
         return html! {
             <crate::settings::SettingsProvider>
-                <yew::ContextProvider<CanvasStoreContext> context={canvas_store_ctx}>
-                    <yew::ContextProvider<OrchestratorContext> context={ctx}>
-                        <yew::ContextProvider<RenderDispatcherContext> context={dispatch_ctx}>
-                            { for props.children.iter() }
-                        </yew::ContextProvider<RenderDispatcherContext>>
-                    </yew::ContextProvider<OrchestratorContext>>
-                </yew::ContextProvider<CanvasStoreContext>>
+                <crate::components::color_strip_store::ColorStripProvider>
+                    <yew::ContextProvider<CanvasStoreContext> context={canvas_store_ctx}>
+                        <yew::ContextProvider<OrchestratorContext> context={ctx}>
+                            <yew::ContextProvider<RenderDispatcherContext> context={dispatch_ctx}>
+                                { for props.children.iter() }
+                            </yew::ContextProvider<RenderDispatcherContext>>
+                        </yew::ContextProvider<OrchestratorContext>>
+                    </yew::ContextProvider<CanvasStoreContext>>
+                </crate::components::color_strip_store::ColorStripProvider>
             </crate::settings::SettingsProvider>
         };
     }
@@ -253,7 +255,9 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
     {
         return html! {
             <crate::settings::SettingsProvider>
-                { for props.children.iter() }
+                <crate::components::color_strip_store::ColorStripProvider>
+                    { for props.children.iter() }
+                </crate::components::color_strip_store::ColorStripProvider>
             </crate::settings::SettingsProvider>
         };
     }

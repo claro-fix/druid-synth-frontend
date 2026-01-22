@@ -78,6 +78,44 @@ pub fn hue_rotate(color: Color, degrees: f32) -> Color {
     hsl_to_color(HslColor { h_deg: wrap_hue_deg(hsl.h_deg + degrees), ..hsl })
 }
 
+/// Convert linear Color to 8-digit hex (#RRGGBBAA) using sRGB transform.
+pub fn color_to_hex_rgba(color: Color) -> String {
+    let (r, g, b, a) = color_linear_to_srgb(color);
+    format!("#{:02X}{:02X}{:02X}{:02X}", to_u8(r), to_u8(g), to_u8(b), to_u8(a))
+}
+
+/// Convert linear Color to 6-digit hex (#RRGGBB) dropping alpha.
+pub fn color_to_hex_rgb(color: Color) -> String {
+    let (r, g, b, _a) = color_linear_to_srgb(color);
+    format!("#{:02X}{:02X}{:02X}", to_u8(r), to_u8(g), to_u8(b))
+}
+
+/// Parse #RRGGBB or #RRGGBBAA (case-insensitive) into linear Color.
+pub fn parse_hex_to_color(input: &str) -> Option<Color> {
+    let val = input.trim();
+    if !val.starts_with('#') {
+        return None;
+    }
+    let hex = &val[1..];
+    let (r, g, b, a) = match hex.len() {
+        6 => {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            (r, g, b, 255u8)
+        }
+        8 => {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
+            (r, g, b, a)
+        }
+        _ => return None,
+    };
+    Some(Color::from_srgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0))
+}
+
 pub fn harmony_colors(color: Color, kind: HarmonyKind, seed_deg: f32, step_deg: f32) -> Vec<Color> {
     let base_hsl = color_to_hsl(color);
     let base_h = wrap_hue_deg(base_hsl.h_deg + seed_deg);
@@ -124,6 +162,14 @@ fn linear_to_srgb(c_lin: f32) -> f32 {
     }
 }
 
+fn color_linear_to_srgb(c: Color) -> (f32, f32, f32, f32) {
+    (linear_to_srgb(c.r), linear_to_srgb(c.g), linear_to_srgb(c.b), clamp01(c.a))
+}
+
+fn to_u8(v: f32) -> u8 {
+    (v * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,5 +209,17 @@ mod tests {
         let triadic = harmony_colors(base, HarmonyKind::Triadic, 0.0, 30.0);
         let hues: Vec<f32> = triadic.iter().map(|c| color_to_hsl(*c).h_deg.round()).collect();
         assert_eq!(hues, vec![60.0, 180.0, 300.0]);
+    }
+
+    #[test]
+    fn hex_round_trip_rgba() {
+        let c = Color::from_srgb(0.2, 0.4, 0.6, 0.8);
+        let hex = color_to_hex_rgba(c);
+        assert_eq!(hex, "#336699CC");
+        let back = parse_hex_to_color(&hex).unwrap();
+        assert!((back.r - c.r).abs() < 1e-3);
+        assert!((back.g - c.g).abs() < 1e-3);
+        assert!((back.b - c.b).abs() < 1e-3);
+        assert!((back.a - c.a).abs() < 1e-3);
     }
 }

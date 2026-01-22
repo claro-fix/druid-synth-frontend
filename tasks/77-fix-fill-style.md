@@ -1,0 +1,1 @@
+when I enable "fill mode" and pick a fill color, it does not render with fill 

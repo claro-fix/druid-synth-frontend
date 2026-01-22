@@ -503,7 +503,6 @@ pub fn split_layout() -> Html {
         PageKind::Gallery => html! {
             <div data-testid="panel-gallery" class="stack-col">
                 <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
-                <crate::components::color_harmony_panel::ColorHarmonyPanel />
                 <crate::components::settings_panel::SettingsPanel />
             </div>
         },

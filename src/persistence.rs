@@ -135,6 +135,7 @@ pub mod keys {
     pub const ACTIVATIONS_RES: &str = "acts:res";
     pub const ACTIVATIONS_VALUES: &str = "acts:vals";
     pub const ACTIVATIONS_MUTED: &str = "acts:muted";
+    pub const COLOR_STRIP: &str = "color_strip"; // array<hex string>
     pub const ACTIVATIONS_EDIT: &str = "acts:edit";
     // App settings (flat keys)
     pub const THEME: &str = "theme"; // "Dark" | "Light"
@@ -179,6 +180,7 @@ pub mod keys {
     pub const ACTIVATIONS_RES: &str = "";
     pub const ACTIVATIONS_VALUES: &str = "";
     pub const ACTIVATIONS_MUTED: &str = "";
+    pub const COLOR_STRIP: &str = "";
     pub const ACTIVATIONS_EDIT: &str = "";
     // Settings: placeholders (persistence disabled)
     pub const THEME: &str = "";
