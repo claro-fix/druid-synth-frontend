@@ -4,7 +4,7 @@ use yew::prelude::*;
 pub struct RenderControlsProps {
     pub loading: bool,
     pub last_object_url: Option<String>,
-    pub trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub trigger: Callback<crate::render_dispatcher::RenderRequest>,
     pub args_log: Vec<crate::RenderArgs>,
     /// Current canvas width in pixels
     pub width_px: u32,
@@ -53,7 +53,7 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     let on_render = {
         let trigger = props.trigger.clone();
         Callback::from(move |_e: MouseEvent| {
-            trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+            trigger.emit(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton));
         })
     };
     let spinner = if props.loading {
@@ -63,7 +63,7 @@ pub fn render_controls(props: &RenderControlsProps) -> Html {
     };
     // Deterministic status line with size/policy/debounce formatting
     let policy = crate::persistence::get_render_trigger_policy();
-    let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
+    let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 400);
     let formatted = format_status_line(props.width_px, props.height_px, &policy, debounce_ms);
     let status_text = if props.last_object_url.is_some() {
         html! { <span class="hint" role="note" aria-live="off">{format!("Ready — {}", formatted)}</span> }
@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn status_line_formatting() {
         use crate::persistence::RenderTriggerPolicy as P;
-        assert_eq!(format_status_line(1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+        assert_eq!(format_status_line(1400, 1400, &P::AutoDebounced, 400), "1400×1400 px (render 1400) • Debounced • 400 ms");
         assert_eq!(format_status_line(1920, 1080, &P::Manual, 500), "1920×1080 px (render 1080) • Manual • 500 ms");
         assert_eq!(format_status_line(1024, 1024, &P::AutoImmediate, 150), "1024×1024 px (render 1024) • Immediate • 150 ms");
     }

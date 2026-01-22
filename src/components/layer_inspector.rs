@@ -7,7 +7,6 @@ use crate::components::toast::{ToastApi, ToastKind, ToastRequest};
 use crate::layer_validation::{validate_non_negative, validate_r_scale_px, validate_stroke_width, validate_theta_range};
 use crate::model::layer_meta::LayerMeta;
 use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceThetaPreset};
-use crate::render_orchestrator::RenderTrigger;
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode};
 use south_north::style::{BlendMode, Color, Stroke};
 use web_sys::MouseEvent;
@@ -355,7 +354,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
                 </label>
             </div>
             <crate::components::theta_window_section::ThetaWindowSection
-                render_trigger={Callback::from(|_rt: RenderTrigger| {})}
+                render_trigger={Callback::from(|_rt: crate::render_dispatcher::RenderRequest| {})}
                 on_change={on_theta_window_change}
             />
         </div>

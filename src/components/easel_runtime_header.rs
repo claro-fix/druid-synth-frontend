@@ -5,7 +5,7 @@ use yew::prelude::*;
 #[derive(Properties, PartialEq, Clone)]
 pub struct EaselRuntimeHeaderProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
     #[prop_or_default]
     pub on_snapshot: Callback<()>,
     #[prop_or_default]
@@ -27,7 +27,7 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
 
     let on_render_now = {
         let cb = props.render_trigger.clone();
-        Callback::from(move |_| cb.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest))
+        Callback::from(move |_| cb.emit(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton)))
     };
 
     let on_save_snapshot = {
@@ -73,7 +73,8 @@ pub fn easel_runtime_header(props: &EaselRuntimeHeaderProps) -> Html {
             </div>
             <button class="btn" onclick={on_download.clone()} aria-label="Download PNG">{"Download"}</button>
             <button class="btn" onclick={on_save_snapshot.clone()} aria-label="Save snapshot">{"Save"}</button>
-            <button class="btn" onclick={on_render_now} disabled={render_disabled} aria-label="Render now">{"Render"}</button>
+            <button class="btn" onclick={on_render_now} disabled={render_disabled} aria-label="Render now (Ctrl/Cmd+Enter)" title="Shortcut: Ctrl/Cmd+Enter">{"Render"}</button>
+            <span class="hint" aria-hidden="true">{"Ctrl/Cmd+Enter"}</span>
         </div>
     }
 }

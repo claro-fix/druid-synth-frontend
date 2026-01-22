@@ -69,7 +69,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     pub fn new_rc(
         clock: C,
         debounce_ms: u32,
-        max_wait_ms: u32,
         doc: UseStateHandle<CanvasDocument>,
         metas: UseStateHandle<Vec<LayerMeta>>,
         preset: UseStateHandle<PfSynthPreset>,
@@ -89,7 +88,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         last_completed_id: std::rc::Rc<std::cell::RefCell<u64>>,
         on_execute: Option<Callback<crate::RenderArgs>>,
     ) -> std::rc::Rc<std::cell::RefCell<Self>> {
-        let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms, max_wait_ms)));
+        let core = std::rc::Rc::new(std::cell::RefCell::new(OrchestratorCore::new(debounce_ms)));
         super::globals::install_core_for_metrics(core.clone());
         let inner = Self {
             clock,
@@ -123,8 +122,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
     pub fn set_debounce_ms(&mut self, debounce_ms: u32) {
         let mut core = self.core.borrow_mut();
         core.debounce_ms = debounce_ms;
-        let now = self.clock.now_ms();
-        core.recompute_max_wait(now);
     }
 
     pub(crate) fn build_pending(payload: RenderPayload) -> Result<PendingRender, String> {
@@ -164,7 +161,6 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 let mut core = self.core.borrow_mut();
                 core.request(now, trigger.clone(), cache_key.clone());
                 core.debounce_deadline = Some(now);
-                core.max_wait_deadline = Some(now);
             }
             self.poll();
             return;
@@ -505,7 +501,7 @@ mod tests {
     fn dedupe_uses_cache_key_from_pending() {
         let payload = base_payload();
         let pending = RenderOrchestrator::<StubClock>::build_pending(payload).expect("pending ok");
-        let mut core = OrchestratorCore::new(100, 500);
+        let mut core = OrchestratorCore::new(100);
         core.last_render_hash = Some(pending.cache_key.clone());
         core.request(0, RenderTrigger::ExplicitUserRequest, pending.cache_key.clone());
         assert_eq!(core.metrics.skipped_hash_match, 1, "explicit request with matching cache key should skip");

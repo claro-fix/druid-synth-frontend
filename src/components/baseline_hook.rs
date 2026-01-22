@@ -19,7 +19,7 @@ pub fn use_baseline_api(
     activations: UseStateHandle<Vec<f32>>,
     muted: UseStateHandle<Vec<bool>>,
     acts_reset_token: UseStateHandle<u64>,
-    render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 ) -> BaselineApi {
     let baseline_snapshot = use_state(|| None::<crate::snapshots::baseline::BaselineSnapshot>);
 
@@ -94,7 +94,7 @@ pub fn use_baseline_api(
                 bs.apply(&preset, &scale_px_state, &c_state_local, &activations, &muted);
                 let next = (*acts_reset_token).wrapping_add(1);
                 acts_reset_token.set(next);
-                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                render_trigger_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
                 if let Some(api) = toast_api.as_ref() {
                     api.add.emit(crate::components::toast::ToastRequest {
                         message: "Baseline snapshot restored".into(),

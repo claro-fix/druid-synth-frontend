@@ -7,7 +7,7 @@ use crate::components::settings::helpers::DEFAULT_ZOOM_SNAPS;
 // Defaults from PLAN.md
 const DEFAULT_THEME: &str = "Dark"; // Dark|Light
 const DEFAULT_RENDER_POLICY: &str = "debounced"; // persistence code for AutoDebounced
-const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 300;
+const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 400;
 const DEFAULT_HISTORY_K: u32 = 8;
 const DEFAULT_MAX_HISTORY: u32 = 64;
 const DEFAULT_RENDER_PX: u32 = 1400;
@@ -307,12 +307,13 @@ pub fn settings_panel() -> Html {
 
     // Orchestrator (manual render trigger) acquired before html! macro to avoid parser confusion
     let orchestrator = crate::render_orchestrator::use_render_orchestrator();
+    let dispatcher = crate::render_dispatcher::use_render_dispatcher();
     let activations_handle = orchestrator.as_ref().and_then(|s| s.activations_handle());
     let muted_handle = orchestrator.as_ref().and_then(|s| s.muted_handle());
     let canvas_store = use_canvas_store();
     let toast_api_manual = toast_api.clone();
     let on_manual_render = {
-        let orchestrator_local = orchestrator.clone();
+        let dispatcher_local = dispatcher.clone();
         let canvas_store = canvas_store.clone();
         let activations_handle = activations_handle.clone();
         let muted_handle = muted_handle.clone();
@@ -320,7 +321,7 @@ pub fn settings_panel() -> Html {
             let Some(store) = canvas_store.as_ref() else {
                 return;
             };
-            let Some(svc) = orchestrator_local.as_ref() else {
+            let Some(dispatcher) = dispatcher_local.as_ref() else {
                 return;
             };
             let acts = activations_handle.as_ref().map(|h| (**h).clone()).unwrap_or_default();
@@ -330,7 +331,7 @@ pub fn settings_panel() -> Html {
             let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
             let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &acts, &muted);
             let payload = crate::render_orchestrator::assemble_payload(doc_for_render, size, include_label);
-            svc.request(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest, payload);
+            dispatcher.dispatch(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton), payload);
             if let Some(api) = toast_api_manual.clone() {
                 api.add.emit(crate::components::toast::ToastRequest {
                     message: "Render requested".into(),

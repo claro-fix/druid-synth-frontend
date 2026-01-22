@@ -8,8 +8,8 @@ use crate::persistence;
 #[derive(Properties, PartialEq, Clone)]
 pub struct EvolYarnProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    /// Debounced render trigger callback. Called with SettingsChanged after 250 ms of inactivity.
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    /// Debounced render callback. Emits CompositionChanged after 250 ms of inactivity.
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
 #[function_component(EvolYarnPanel)]
@@ -27,7 +27,7 @@ pub fn evolyarn_panel(props: &EvolYarnProps) -> Html {
             }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(120, move || {
-                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }));
         })
     };

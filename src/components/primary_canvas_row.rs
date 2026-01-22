@@ -16,6 +16,7 @@ pub struct PrimaryCanvasRowProps {
     pub current: Option<SnapshotEntry>,
     pub previous: Option<SnapshotEntry>,
     pub show_recent: bool,
+    pub loading: bool,
     /// Live preview URL (e.g., bloom progressive frame) shown when available.
     pub live_url: Option<String>,
     /// Live preview canvas surface (persistent per size) when available.
@@ -31,6 +32,7 @@ impl PartialEq for PrimaryCanvasRowProps {
         self.current == other.current
             && self.previous == other.previous
             && self.show_recent == other.show_recent
+            && self.loading == other.loading
             && self.live_url == other.live_url
             && self.preview_canvas.is_some() == other.preview_canvas.is_some()
             && self.content_width == other.content_width
@@ -339,13 +341,24 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     } else {
         html! {}
     };
+    let loading_overlay = if props.loading {
+        html! {
+            <div class="canvas-loading-overlay" role="status" aria-live="polite">
+                <span class="spinner" aria-hidden="true"></span>
+                <span class="loading-label">{"Rendering..."}</span>
+            </div>
+        }
+    } else {
+        html! {}
+    };
     // Always single view (previous duplicate canvas removed per Task 50 update).
     // Recent chip removed (feature deprecated).
     let chip = html! {};
     html! {
-        <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single">
+        <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" aria-busy={props.loading.to_string()}>
             { chip }
             { overlay_cta }
+            { loading_overlay }
             { canvas_el }
         </div>
     }

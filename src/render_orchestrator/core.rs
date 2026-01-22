@@ -1,7 +1,5 @@
-use crate::history_ring;
-
 /// Kind of trigger causing a render request.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenderTrigger {
     SettingsChanged,
     ViewChanged,
@@ -38,11 +36,9 @@ pub struct OrchestratorMetrics {
 #[derive(Debug, Default, Clone)]
 pub struct OrchestratorCore {
     pub debounce_ms: u32,
-    pub max_wait_ms: u32,
     pub next_req_id: u64,
     pub in_flight_req_id: Option<u64>,
     pub debounce_deadline: Option<u64>,
-    pub max_wait_deadline: Option<u64>,
     pub pending_hash: Option<String>,
     pub last_render_hash: Option<String>,
     pub pending_trigger: Option<RenderTrigger>,
@@ -50,21 +46,8 @@ pub struct OrchestratorCore {
 }
 
 impl OrchestratorCore {
-    pub fn new(debounce_ms: u32, max_wait_ms: u32) -> Self {
-        Self { debounce_ms, max_wait_ms, next_req_id: 1, ..Default::default() }
-    }
-    pub fn recompute_max_wait(&mut self, now: u64) {
-        let mut new_mw = self.debounce_ms.saturating_mul(2);
-        if new_mw < 400 {
-            new_mw = 400;
-        }
-        if new_mw > 3000 {
-            new_mw = 3000;
-        }
-        self.max_wait_ms = new_mw;
-        if self.pending_hash.is_some() && self.max_wait_deadline.is_none() {
-            self.max_wait_deadline = Some(now + self.max_wait_ms as u64);
-        }
+    pub fn new(debounce_ms: u32) -> Self {
+        Self { debounce_ms, next_req_id: 1, ..Default::default() }
     }
     pub fn request(&mut self, now: u64, trigger: RenderTrigger, hash: String) {
         self.metrics.total_requests += 1;
@@ -74,20 +57,13 @@ impl OrchestratorCore {
         }
         self.pending_hash = Some(hash);
         self.pending_trigger = Some(trigger);
-        if self.debounce_deadline.is_none() {
-            self.debounce_deadline = Some(now + self.debounce_ms as u64);
-        }
-        if self.max_wait_deadline.is_none() {
-            self.max_wait_deadline = Some(now + self.max_wait_ms as u64);
-        }
+        self.debounce_deadline = Some(now + self.debounce_ms as u64);
     }
     pub fn should_execute(&self, now: u64) -> bool {
         if self.pending_hash.is_none() {
             return false;
         }
-        let ready_debounce = self.debounce_deadline.map(|d| now >= d).unwrap_or(false);
-        let force_max = self.max_wait_deadline.map(|d| now >= d).unwrap_or(false);
-        ready_debounce || force_max
+        self.debounce_deadline.map(|d| now >= d).unwrap_or(false)
     }
     pub fn mark_executing(&mut self) -> Option<(u64, String, Option<RenderTrigger>)> {
         let hash = self.pending_hash.take()?;
@@ -96,7 +72,6 @@ impl OrchestratorCore {
         self.next_req_id = self.next_req_id.wrapping_add(1);
         self.in_flight_req_id = Some(req_id);
         self.debounce_deadline = None;
-        self.max_wait_deadline = None;
         self.metrics.executed += 1;
         self.metrics.in_flight = true;
         Some((req_id, hash, trig))
@@ -134,7 +109,7 @@ mod core_tests {
 
     #[test]
     fn single_execution_per_burst_with_same_hash() {
-        let mut core = OrchestratorCore::new(100, 500);
+        let mut core = OrchestratorCore::new(100);
         core.request(0, RenderTrigger::SettingsChanged, "h".into());
         core.request(10, RenderTrigger::SettingsChanged, "h".into());
         core.request(20, RenderTrigger::ViewChanged, "h".into());

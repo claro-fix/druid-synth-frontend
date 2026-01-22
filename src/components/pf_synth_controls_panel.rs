@@ -3,7 +3,7 @@ use yew::prelude::*;
 #[derive(Properties, PartialEq, Clone)]
 pub struct PfSynthControlsPanelProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
     pub scale_px_state: UseStateHandle<u32>,
     pub width_px_state: UseStateHandle<u32>,
     pub height_px_state: UseStateHandle<u32>,

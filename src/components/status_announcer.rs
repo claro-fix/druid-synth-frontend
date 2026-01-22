@@ -1,7 +1,7 @@
 use yew::prelude::*;
 
 /// Visually-hidden live region that announces render start/finish events.
-/// Driven by polling the global orchestrator metrics snapshot at 300 ms.
+/// Driven by polling the global orchestrator metrics snapshot at 400 ms.
 /// Guarantees a single mounted instance via a thread-local guard.
 #[function_component(StatusAnnouncer)]
 pub fn status_announcer() -> Html {
@@ -47,7 +47,7 @@ pub fn status_announcer() -> Html {
         let text = text.clone();
         let svc = svc.clone();
         use_effect_with((), move |_| {
-            let interval = gloo::timers::callback::Interval::new(300, move || {
+            let interval = gloo::timers::callback::Interval::new(400, move || {
                 // Read from orchestrator service snapshot via context.
                 if let Some(svc) = svc.as_ref() {
                     let snap = svc.snapshot();

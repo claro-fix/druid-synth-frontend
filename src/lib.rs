@@ -24,6 +24,7 @@ mod pages;
 pub mod params_validation;
 pub mod persistence;
 mod primes;
+pub mod render_dispatcher;
 pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
 pub mod ui_constants;

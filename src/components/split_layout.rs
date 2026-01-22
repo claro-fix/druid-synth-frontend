@@ -46,6 +46,7 @@ pub fn split_layout() -> Html {
     let domain_mode = use_state(|| crate::core::DomainMode::Custom { min: -crate::core::SD * 0.5, max: crate::core::SD * 0.5 });
     // Orchestrator service (must be declared before we derive activation/muted hooks from it)
     let orchestrator_service = crate::render_orchestrator::use_render_orchestrator();
+    let render_dispatcher = crate::render_dispatcher::use_render_dispatcher();
     // Source of truth for activations/muted now comes from OrchestratorService (AppProvider).
     // Hooks must be top-level; declare fallback then replace if service provides handles.
     let fallback_activations = use_state(|| vec![0.0_f32; 8]);
@@ -107,6 +108,7 @@ pub fn split_layout() -> Html {
     // Snapshot of orchestrator state (live image URL, status) shared across panels.
     let orchestrator_snapshot = orchestrator_service.as_ref().map(|s| s.snapshot());
     let live_preview_url = orchestrator_snapshot.as_ref().and_then(|s| s.object_url.clone());
+    let canvas_loading = orchestrator_snapshot.as_ref().map(|s| s.loading || s.backend_in_flight).unwrap_or(false);
     #[cfg(target_arch = "wasm32")]
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
     #[cfg(not(target_arch = "wasm32"))]
@@ -182,25 +184,26 @@ pub fn split_layout() -> Html {
             || ()
         });
     }
-    let render_trigger = {
-        let orchestrator_service = orchestrator_service.clone();
+    let dispatch_render = {
+        let dispatcher = render_dispatcher.clone();
         let canvas_store = canvas_store.clone();
         let activations = activations.clone();
         let muted = muted.clone();
         let include_label = include_label.clone();
         let render_size = render_size.clone();
-        Callback::from(move |t: crate::render_orchestrator::RenderTrigger| {
+        Callback::from(move |req: crate::render_dispatcher::RenderRequest| {
             let Some(store) = canvas_store.as_ref() else {
                 return;
             };
-            let Some(svc) = orchestrator_service.as_ref() else {
+            let Some(dispatcher) = dispatcher.as_ref() else {
                 return;
             };
             let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &(*activations), &(*muted));
             let payload = crate::render_orchestrator::assemble_payload(doc_for_render, *render_size, *include_label);
-            svc.request(t, payload);
+            dispatcher.dispatch(req, payload);
         })
     };
+    let render_trigger = dispatch_render.clone();
     // Trigger render when the canvas document or layer metadata (traces/shading) change.
     let composition_deps = if let Some(store) = canvas_store.as_ref() {
         let doc_serialized = serde_json::to_string(&(*store.doc)).unwrap_or_default();
@@ -210,17 +213,17 @@ pub fn split_layout() -> Html {
         (String::new(), String::new(), *include_label)
     };
     {
-        let render_trigger_cb = render_trigger.clone();
+        let dispatch_render_cb = dispatch_render.clone();
         use_effect_with(composition_deps, move |_| {
             crate::log("SplitLayout: composition changed -> render trigger");
-            render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             || ()
         });
     }
     // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.
     {
         let activations = activations.clone();
-        let render_trigger_cb = render_trigger.clone();
+        let dispatch_render_cb = dispatch_render.clone();
         let prev_hash = use_mut_ref(|| 0_u64);
         use_effect_with((*activations).clone(), move |acts: &Vec<f32>| {
             use std::hash::{Hash, Hasher};
@@ -238,7 +241,7 @@ pub fn split_layout() -> Html {
             if h != *prev_hash.borrow() {
                 *prev_hash.borrow_mut() = h;
                 crate::log("SplitLayout: activations changed -> render trigger");
-                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::ActivationsChanged));
             }
             || ()
         });
@@ -246,7 +249,7 @@ pub fn split_layout() -> Html {
     // Trigger render when muted state changes (content hash diff).
     {
         let muted = muted.clone();
-        let render_trigger_cb = render_trigger.clone();
+        let dispatch_render_cb = dispatch_render.clone();
         let prev_hash = use_mut_ref(|| 0_u64);
         use_effect_with((*muted).clone(), move |m: &Vec<bool>| {
             use std::hash::{Hash, Hasher};
@@ -264,7 +267,7 @@ pub fn split_layout() -> Html {
             if h != *prev_hash.borrow() {
                 *prev_hash.borrow_mut() = h;
                 crate::log("SplitLayout: muted changed -> render trigger");
-                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::MutedChanged));
             }
             || ()
         });
@@ -272,19 +275,19 @@ pub fn split_layout() -> Html {
     // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
     let on_sel = {
         let page = page.clone();
-        let render_trigger = render_trigger.clone();
+        let dispatch_render = dispatch_render.clone();
         Callback::from(move |kind: PageKind| {
             if matches!(kind, PageKind::Export) {
-                render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                dispatch_render.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::ExportTab));
             }
             page.set(kind)
         })
     };
     // Grid change callback triggers a settings-changed render (debounced by orchestrator)
     let on_grid_change = {
-        let render_trigger = render_trigger.clone();
+        let dispatch_render = dispatch_render.clone();
         use_callback((), move |_: (), _| {
-            render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            dispatch_render.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
         })
     };
     // Download callbacks (mouse and unit) for reuse
@@ -553,13 +556,7 @@ pub fn split_layout() -> Html {
             let last_url = snapshot.as_ref().and_then(|s| s.object_url.clone());
             let error_message = snapshot.as_ref().and_then(|s| s.error_message.clone());
             let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
-            let on_render_now = {
-                let render_trigger = render_trigger.clone();
-                Callback::from(move |e: web_sys::MouseEvent| {
-                    let _ = &e;
-                    render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
-                })
-            };
+            let on_render_now = dispatch_render.clone();
             let on_download_btn = on_download_mouse.clone();
             html! {
                 <div data-testid="panel-export" class="stack-col">
@@ -993,7 +990,7 @@ pub fn split_layout() -> Html {
     {
         let app_settings = app_settings.clone();
         let selected_id = selected_id.clone();
-        let render_trigger_cb = render_trigger.clone();
+        let dispatch_render_cb = dispatch_render.clone();
         let on_snapshot_cb = on_snapshot.clone();
         let on_restore_previous_cb = on_restore_previous.clone();
         let page_handle = page.clone();
@@ -1078,7 +1075,7 @@ pub fn split_layout() -> Html {
                             }
                             crate::shortcuts::Shortcut::RenderNow => {
                                 ke.prevent_default();
-                                render_trigger_cb.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
+                                dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton));
                             }
                             crate::shortcuts::Shortcut::Save => {
                                 // Save (only meaningful in Export where the canvas is visible)
@@ -1337,10 +1334,11 @@ pub fn split_layout() -> Html {
                         <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             show_recent={recent_enabled}
-                                live_url={live_preview_url.clone()}
-                                preview_canvas={live_preview_canvas.clone()}
-                                content_width={*width_px_state}
-                                content_height={*height_px_state} />
+                            loading={canvas_loading}
+                            live_url={live_preview_url.clone()}
+                            preview_canvas={live_preview_canvas.clone()}
+                            content_width={*width_px_state}
+                            content_height={*height_px_state} />
                     } } else { html!{} } }
                 </div>
                 { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }

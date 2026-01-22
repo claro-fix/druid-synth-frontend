@@ -140,6 +140,7 @@ pub mod keys {
     pub const THEME: &str = "theme"; // "Dark" | "Light"
     pub const RENDER_TRIGGER_POLICY: &str = "render_trigger_policy"; // "OnDemand"|"Debounced"|"OnRelease"
     pub const RENDER_DEBOUNCE_MS: &str = "render_debounce_ms"; // number
+    pub const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 400; // default debounce time
     pub const HISTORY_K: &str = "history_k"; // number
     pub const MAX_HISTORY: &str = "max_history"; // number
     pub const DEFAULT_RENDER_PX: &str = "default_render_px"; // number (512..5600)
@@ -183,6 +184,7 @@ pub mod keys {
     pub const THEME: &str = "";
     pub const RENDER_TRIGGER_POLICY: &str = "";
     pub const RENDER_DEBOUNCE_MS: &str = "";
+    pub const DEFAULT_RENDER_DEBOUNCE_MS: u32 = 400; // default debounce fallback when persistence is disabled
     pub const HISTORY_K: &str = "";
     pub const MAX_HISTORY: &str = "";
     pub const DEFAULT_RENDER_PX: &str = "";

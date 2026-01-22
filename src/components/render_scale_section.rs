@@ -3,7 +3,7 @@ use yew::prelude::*;
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderScaleSectionProps {
     pub scale_px: UseStateHandle<u32>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
 const MIN_SCALE: u32 = 12;
@@ -26,7 +26,7 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
             }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
-                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
             }));
         })
     };

@@ -45,7 +45,7 @@ fn sanitize_label(input: &str) -> String {
 #[derive(Properties, PartialEq)]
 pub struct EaselHeaderProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
 #[function_component(EaselHeader)]
@@ -82,15 +82,11 @@ pub fn easel_header(props: &EaselHeaderProps) -> Html {
             preset.set(p);
             // Trigger render respecting policy
             let policy = get_render_trigger_policy();
-            match policy {
-                RenderTriggerPolicy::Manual => {
-                    // Manual still should allow explicit request
-                    render_trigger.emit(crate::render_orchestrator::RenderTrigger::ExplicitUserRequest);
-                }
-                _ => {
-                    render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
-                }
-            }
+            let req = match policy {
+                RenderTriggerPolicy::Manual => crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton),
+                _ => crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged),
+            };
+            render_trigger.emit(req);
         })
     };
 

@@ -25,7 +25,7 @@ pub struct RenderExportClusterProps {
     pub width_px: u32,
     pub height_px: u32,
     pub can_manual_render: bool,
-    pub on_render_now: Callback<web_sys::MouseEvent>,
+    pub on_render_now: Callback<crate::render_dispatcher::RenderRequest>,
     pub on_download_png: Callback<web_sys::MouseEvent>,
     pub on_download_json: Callback<web_sys::MouseEvent>,
 }
@@ -36,7 +36,7 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let request_toast_id = use_state(|| None::<u64>);
     let policy = crate::persistence::get_render_trigger_policy();
-    let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 300);
+    let debounce_ms = crate::persistence::get_u32(crate::persistence::keys::RENDER_DEBOUNCE_MS, 400);
     let render_px = props.width_px.min(props.height_px);
     let status_core = format_status_line(props.width_px, props.height_px, render_px, &policy, debounce_ms);
     let prefix = status_prefix(props.loading, props.last_object_url.is_some());
@@ -92,7 +92,8 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                     request_toast_id.set(Some(id));
                 }
             }
-            on_render_now.emit(e);
+            let _ = e; // event unused; kept for future extension
+            on_render_now.emit(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton));
         })
     };
 
@@ -100,7 +101,12 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
         <div class="render-export-cluster stack-8" data-testid="render-export-cluster" aria-label="Render & Export" role="group">
             <div class="row gap-2 items-center">
                 { if props.can_manual_render {
-                    html! { <button class="btn" data-testid="render-now" aria-label="Render Now" onclick={on_render_click.clone()} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button> }
+                    html! {
+                        <>
+                            <button class="btn" data-testid="render-now" aria-label="Render Now (Ctrl/Cmd+Enter)" title="Shortcut: Ctrl/Cmd+Enter" onclick={on_render_click.clone()} disabled={props.loading}>{ if props.loading {"Rendering..."} else {"Render"} }</button>
+                            <span class="hint" aria-hidden="true">{"Ctrl/Cmd+Enter"}</span>
+                        </>
+                    }
                 } else { html! {} } }
                 <span class="status-line hint" data-testid="status-line" role="status" aria-live="polite">{ status_line }</span>
             </div>
@@ -123,7 +129,7 @@ mod tests {
     #[test]
     fn status_line_formats() {
         use crate::persistence::RenderTriggerPolicy as P;
-        assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+        assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 400), "1400×1400 px (render 1400) • Debounced • 400 ms");
     }
 
     #[test]

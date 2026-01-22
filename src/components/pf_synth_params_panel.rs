@@ -7,14 +7,14 @@
 //!
 //! Contract
 //! - Inputs: preset state, render trigger, render scale state (px), canvas size state (width/height), checkerboard flag, and Angular Intensity state (1..12).
-//! - Behaviour: validates C via `params_validation::validate_c`; schedules `RenderTrigger::SettingsChanged` after 250 ms of idle time.
+//! - Behaviour: validates C via `params_validation::validate_c`; schedules auto render (CompositionChanged) after 250 ms of idle time.
 
 use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct PfSynthParamsPanelProps {
     pub preset: UseStateHandle<pf_synth_shared::PfSynthPreset>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
     pub scale_px: UseStateHandle<u32>,
     pub width_px: UseStateHandle<u32>,
     pub height_px: UseStateHandle<u32>,
@@ -42,7 +42,7 @@ pub fn pf_synth_params_panel(props: &PfSynthParamsPanelProps) -> Html {
             }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
-                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }));
         })
     };

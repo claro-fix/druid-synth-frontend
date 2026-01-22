@@ -107,7 +107,7 @@ pub struct CanvasSettingsSectionProps {
     pub aspect_value: UseStateHandle<String>,
     pub ratio_locked: UseStateHandle<bool>,
     pub checkerboard: UseStateHandle<bool>,
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
 const MIN_SIZE: u32 = crate::scale_validation::SCALE_MIN;
@@ -126,7 +126,7 @@ pub fn canvas_settings_section(props: &CanvasSettingsSectionProps) -> Html {
             }
             let rt2 = rt.clone();
             *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
-                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
             }));
         })
     };

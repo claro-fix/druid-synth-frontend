@@ -21,7 +21,7 @@ mod tests {
     use crate::persistence::RenderTriggerPolicy as P;
     #[test]
     fn formats() {
-        assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 300), "1400×1400 px (render 1400) • Debounced • 300 ms");
+        assert_eq!(format_status_line(1400, 1400, 1400, &P::AutoDebounced, 400), "1400×1400 px (render 1400) • Debounced • 400 ms");
         assert_eq!(format_status_line(1920, 1080, 1080, &P::Manual, 500), "1920×1080 px (render 1080) • Manual • 500 ms");
     }
 }

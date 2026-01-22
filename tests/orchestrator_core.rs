@@ -7,28 +7,29 @@ fn advance(core: &mut OrchestratorCore, now: u64) -> bool {
 
 #[test]
 fn debounce_coalesces_multiple_requests() {
-    let mut core = OrchestratorCore::new(250, 1200);
+    let mut core = OrchestratorCore::new(250);
     core.request(0, RenderTrigger::ViewChanged, "h1".into());
     core.request(50, RenderTrigger::ViewChanged, "h2".into());
     core.request(100, RenderTrigger::ViewChanged, "h3".into());
     assert_eq!(core.metrics.total_requests, 3);
-    // Not ready before debounce deadline (0 + 250)
-    assert_eq!(advance(&mut core, 200), false);
-    assert!(advance(&mut core, 251));
+    // Trailing deadline follows the last request (100 + 250)
+    assert_eq!(advance(&mut core, 300), false);
+    assert!(advance(&mut core, 350));
     let (req_id, hash, _) = core.mark_executing().unwrap();
     assert_eq!(req_id, 1);
     assert_eq!(hash, "h3"); // last hash wins
 }
 
 #[test]
-fn max_wait_enforces_execution_on_long_burst() {
-    let mut core = OrchestratorCore::new(250, 600);
-    // Continuous requests every 100ms for >600ms
+fn trailing_debounce_waits_for_gap() {
+    let mut core = OrchestratorCore::new(250);
+    // Continuous requests every 100ms for >600ms should keep pushing the trailing deadline.
     for t in (0..700).step_by(100) {
         core.request(t, RenderTrigger::ViewChanged, format!("h{t}"));
     }
-    // Should execute at max_wait (>=600)
-    assert!(advance(&mut core, 601));
+    // Not ready until debounce after the last request at t=600 (debounce 250 => ready at >=850)
+    assert!(!advance(&mut core, 700));
+    assert!(advance(&mut core, 851));
     let (req_id, hash, _) = core.mark_executing().unwrap();
     assert_eq!(req_id, 1);
     assert_eq!(hash, "h600");
@@ -36,7 +37,7 @@ fn max_wait_enforces_execution_on_long_burst() {
 
 #[test]
 fn hash_skip_when_idle_and_same_hash() {
-    let mut core = OrchestratorCore::new(100, 300);
+    let mut core = OrchestratorCore::new(100);
     core.request(0, RenderTrigger::SettingsChanged, "same".into());
     assert!(advance(&mut core, 101));
     let (req_id, hash, _) = core.mark_executing().unwrap();
@@ -50,7 +51,7 @@ fn hash_skip_when_idle_and_same_hash() {
 
 #[test]
 fn stale_completion_increments_metric() {
-    let mut core = OrchestratorCore::new(50, 200);
+    let mut core = OrchestratorCore::new(50);
     core.request(0, RenderTrigger::ViewChanged, "h1".into());
     assert!(advance(&mut core, 51));
     let (req_id, hash, _) = core.mark_executing().unwrap();
@@ -68,7 +69,7 @@ fn stale_completion_increments_metric() {
 
 #[test]
 fn metrics_invariants_with_latency() {
-    let mut core = OrchestratorCore::new(50, 200);
+    let mut core = OrchestratorCore::new(50);
     core.request(0, RenderTrigger::SettingsChanged, "h1".into());
     assert!(advance(&mut core, 51));
     let (id1, h1, _) = core.mark_executing().unwrap();

@@ -7,8 +7,8 @@ pub struct ParamsProps {
     pub r_scale_px: UseStateHandle<f64>,
     /// Optional external state for C param (1..=12)
     pub c_param: Option<UseStateHandle<u32>>, 
-    /// Debounced render trigger (SettingsChanged)
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    /// Debounced render request (CompositionChanged)
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
 #[function_component(PfSynthParamsPanel)]
@@ -22,7 +22,7 @@ pub fn pfsynth_params_panel(props: &ParamsProps) -> Html {
             if let Some(t) = debounce.borrow_mut().take() { t.cancel(); }
             let rt2 = rt.clone();
             let handle = gloo::timers::callback::Timeout::new(250, move || {
-                rt2.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             });
             *debounce.borrow_mut() = Some(handle);
         })

@@ -9,11 +9,11 @@
 //! - Presents theta window mode select and custom min/max inputs.
 //! - Normalizes custom bounds (swap & clamp) on blur using `theta::normalize_custom_bounds`.
 //! - Emits persistence writes deterministically.
-//! - Invokes provided render trigger callback when effective range changes.
+//! - Invokes provided render dispatcher callback when effective range changes.
 //!
 //! Props contract (FRP, minimal):
 //! - `on_change`: Callback invoked after committing a change (mode or bounds) with tuple (DomainMode, min, max).
-//! - `render_trigger`: Callback<RenderTrigger> – used to request SettingsChanged render.
+//! - `render_trigger`: Callback<RenderRequest> – used to request auto render on composition changes.
 //! Determinism: No timers; debounced behavior left to parent if desired.
 use yew::prelude::*;
 use crate::core::{DomainMode, ThetaPreset};
@@ -23,7 +23,7 @@ use crate::validation::{validate_theta_domain, ValidationError};
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct ThetaWindowSectionProps {
-    pub render_trigger: Callback<crate::render_orchestrator::RenderTrigger>,
+    pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
     pub on_change: Callback<(DomainMode, f32, f32)>,
 }
 
@@ -121,7 +121,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
             tmax_state.set(maxv);
             mode_state.set(new_mode.clone());
             on_change.emit((new_mode, minv, maxv));
-            render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+            render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
         })
     };
 
@@ -153,7 +153,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                 }
                 mode_state.set(new_mode.clone());
                 on_change.emit((new_mode, disp_min, disp_max));
-                render_trigger.emit(crate::render_orchestrator::RenderTrigger::SettingsChanged);
+                render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }
         })
     };

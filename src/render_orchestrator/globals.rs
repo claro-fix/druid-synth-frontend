@@ -15,11 +15,6 @@ pub fn set_global_debounce_ms(ms: u32) {
         if let Some(rc) = c.borrow().as_ref() {
             let mut core = rc.borrow_mut();
             core.debounce_ms = ms;
-            #[cfg(target_arch = "wasm32")]
-            let now = js_sys::Date::now() as u64;
-            #[cfg(not(target_arch = "wasm32"))]
-            let now = 0_u64;
-            core.recompute_max_wait(now);
         }
     });
 }
