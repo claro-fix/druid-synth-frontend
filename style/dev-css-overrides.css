@@ -1,0 +1,22 @@
+/* dev-css-overrides.css */
+
+/* Hide specific elements for development purposes */
+[data-testid="layer-list"].rail-card.rail-card--stack {
+    display: none;
+}
+
+.stack-8.rail-section[aria-label="Cartesian Xform"] {
+    display: none;
+}
+
+.stack-8.rail-section[aria-label="Effect Toolbar"] {
+    display: none;
+}
+
+[data-testid="workspace-top"].splitlayout-right-top {
+    display: none;
+}
+
+.previous-restore {
+    display: none;
+}
