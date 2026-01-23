@@ -330,6 +330,61 @@ async fn render_doc_preserves_distinct_styles() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn render_doc_applies_fill() {
+    let cfg = test_cfg(512);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+
+    let mut stroke_doc = minimal_doc();
+    stroke_doc.canvas_size = (96, 96);
+    if let Some(entry) = stroke_doc.entries.first_mut() {
+        entry.style.stroke = Some(Stroke::new(6.0, Color::new(0.9, 0.2, 0.2, 1.0)));
+        entry.style.fill = CanvasFill::Stroke;
+        entry.placement.output_size = 80.0;
+    }
+
+    let mut fill_doc = stroke_doc.clone();
+    if let Some(entry) = fill_doc.entries.first_mut() {
+        entry.style.fill = CanvasFill::flat_with_alpha(Color::new(0.9, 0.2, 0.2, 1.0), 0.65);
+    }
+
+    let make_req = |doc: CanvasDocument| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/render_doc")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&serde_json::json!({
+                    "document": doc,
+                    "size": {"width": 96, "height": 96},
+                    "include_label": false
+                }))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+
+    let resp_stroke = app.clone().oneshot(make_req(stroke_doc)).await.unwrap();
+    let resp_fill = app.clone().oneshot(make_req(fill_doc)).await.unwrap();
+
+    assert_eq!(resp_stroke.status(), axum::http::StatusCode::OK);
+    assert_eq!(resp_fill.status(), axum::http::StatusCode::OK);
+
+    let body_stroke = resp_stroke.into_body().collect().await.unwrap().to_bytes();
+    let body_fill = resp_fill.into_body().collect().await.unwrap().to_bytes();
+
+    let (_w_stroke, _h_stroke, buf_stroke, _text) = decode_png(&body_stroke);
+    let (_w_fill, _h_fill, buf_fill, _text) = decode_png(&body_fill);
+
+    let alpha_stroke = nonzero_alpha(&buf_stroke);
+    let alpha_fill = nonzero_alpha(&buf_fill);
+    assert!(alpha_fill > alpha_stroke, "fill should add interior coverage beyond stroke-only");
+
+    let (r_dom, _g_dom, _b_dom) = count_channel_dominance(&buf_fill);
+    assert!(r_dom > 50, "filled entry should paint its color");
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn render_doc_returns_400_on_malformed_json() {
     let cfg = test_cfg(256);
     let app = build_app(&cfg);

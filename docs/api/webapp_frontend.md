@@ -39,4 +39,4 @@ Coverage to add
 - Replicator unit: K>1 produces K entries; ghost/material toggle keeps or drops the fundamental; order is deterministic.
 - Serialization: round-trip the assembled document to JSON to guarantee the payload shape sent to the backend.
 - Integration/wasm: drive the orchestrator with two traces (stroke + points, distinct colors/theta) and assert the built document contains both entries before dispatch. Once backend endpoint exists, add a golden PNG/color-sample check.
-- After traces are expanded, the orchestrator still collapses the document to the first entry’s params when calling `/api/render`; style and placement are not sent. As a result, selected colors/fills/offsets are not reflected in backend renders yet. This documents the status quo; the API surface above is what the UI exposes and expects.
+- The orchestrator now sends the expanded `CanvasDocument` to `/api/render_doc`, preserving stroke/fill/blend and placement for all entries; the legacy `/api/render` path is removed.

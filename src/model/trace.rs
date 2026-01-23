@@ -127,11 +127,12 @@ fn default_stroke_width() -> f32 {
 }
 
 fn default_fill_color() -> Color {
-    Color::new(1.0, 1.0, 1.0, 0.0)
+    // Seed a visible alpha so newly toggled fills are not transparent
+    Color::new(1.0, 1.0, 1.0, 0.35)
 }
 
 fn default_fill_alpha() -> f32 {
-    1.0
+    0.35
 }
 
 impl Default for TraceState {

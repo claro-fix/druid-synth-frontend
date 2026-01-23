@@ -23,7 +23,7 @@ As an Editor, I can see the list of saved presets and load one by clicking its n
 Acceptance:
 - GET /api/presets returns `{ entries: [{ name, hash }] }`.
 - List displays names sorted by name; clicking loads `/api/presets/:hash`.
-- Loaded preset populates all panels; preview triggers `POST /api/render` (small).
+- Loaded preset populates all panels; preview triggers `POST /api/render_doc` (small).
 - Error cases: 404 shows inline toast and disables preview.
 
 E2E:
@@ -38,7 +38,7 @@ As an Editor, I can toggle binary activation coefficients and see the preview up
 Acceptance:
 - Grid shows prime and value; binary toggle with Space/Click.
 - Undo buffer per cell (depth 16); Ctrl+Z/Y works on focused cell.
-- Debounced 250ms POST /api/render; cancels in-flight on new change.
+- Debounced 250ms POST /api/render_doc; cancels in-flight on new change.
 
 E2E:
 1) Focus cell for prime 5 → Space toggles 0↔1.  
@@ -106,7 +106,7 @@ As an Editor, I can render a large image and download the PNG.
 
 Acceptance:
 - Render panel offers sizes S/M/L (512/1080/2160).  
-- POST /api/render with size → `image/png` download via blob URL.  
+- POST /api/render_doc with size → `image/png` download via blob URL.  
 - Optional overlay label controlled by checkbox.
 
 E2E:

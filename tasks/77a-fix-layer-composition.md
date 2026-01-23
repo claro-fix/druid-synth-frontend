@@ -18,3 +18,13 @@ pf-synth-backend has these logs
 2026-01-22T18:44:23.547902Z ERROR tower_http::trace::on_failure: response failed classification=Status code: 504 Gateway Timeout latency=20002 ms
 2026-01-22T18:44:23.972002Z ERROR tower_http::trace::on_failure: response failed classification=Status code: 504 Gateway Timeout latency=20002 ms
 
+# Findings (frontend/backend)
+- render_doc payload carries multiple `CanvasEntry` items; south_north keeps them and sorts layers by `order` only—no code drops later layers. The apparent “only top layer” is due to timeouts when rendering giant frames.
+- Backend defaults: `MAX_RENDER_PX=5600`, `RENDER_TIMEOUT_MS=20000`. Two 5600×5600 layers routinely exceed the 20s limit, returning 504 before a composed image is delivered.
+- Path renders ignore `CanvasFill::Flat` in south_north, so lower layers that rely on fill appear invisible even when the request succeeds (tracked in task 77b).
+
+# Next (frontend/backend coordination)
+- Exercise a multi-layer render_doc call at moderate size (e.g., 640–1024 px) to confirm both layers appear; add/align integration coverage.
+- Consider capping frontend preview size when stacking layers, or surface a warning if size × layer_count risks timeout; optionally expose a per-request size limit tighter than `MAX_RENDER_PX`.
+- Coordinate with south_north 77a/77b fixes: ensure path fills render and multi-layer composition test passes at small sizes; then revisit perf/timeout for large canvases.
+

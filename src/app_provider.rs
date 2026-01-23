@@ -28,7 +28,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             version: 1,
         };
         let preset = use_state(|| initial_preset.clone());
-        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720);
+        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512);
         let initial_size = match persisted_scale {
             512 => crate::core::RenderSize::Px512,
             700 => crate::core::RenderSize::Px700,

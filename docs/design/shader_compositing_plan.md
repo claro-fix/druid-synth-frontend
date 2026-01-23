@@ -2,7 +2,7 @@
 
 Status: Draft
 Owner: Frontend + Render Orchestration
-Related: `AGENTS.md`, `UI_LAYOUT_SPEC.md`, `south_north` `StyleSpec`, backend `/api/render` style payload
+Related: `AGENTS.md`, `UI_LAYOUT_SPEC.md`, `south_north` `StyleSpec`, backend `/api/render_doc` payload
 
 ## Objectives
 - Bring trace sidebar parity back: stroke + fill color, HSL/OKLCH editing, per-trace toggles.
@@ -14,7 +14,7 @@ Related: `AGENTS.md`, `UI_LAYOUT_SPEC.md`, `south_north` `StyleSpec`, backend `/
 - UI: Trace tabs exist; shading UI limited to presets + fill toggle; no color picker per trace; inputs not keyed to selection.
 - Model: `TraceState` has theta, render mode, shading preset, fill flag; no color fields.
 - Orchestrator: Uses params-only payload; discards trace/style data; hashes payload without style.
-- Backend: `/api/render` already accepts `style` (stroke_hex, stroke_width, fill_hex, fill_alpha, background) but frontend never sends it.
+- Backend: `/api/render_doc` accepts `CanvasDocument` entries with stroke/fill/blend; frontend must send full style per trace.
 - south_north: `CanvasEntry` + `StyleSpec` supports stroke, flat/radial fill, blend mode, z. No explicit “trace” concept needed.
 
 ## Requirements
@@ -47,8 +47,7 @@ Related: `AGENTS.md`, `UI_LAYOUT_SPEC.md`, `south_north` `StyleSpec`, backend `/
    - Fill: use `CanvasFill::Flat` (and optionally `Radial` later) with explicit alpha.
 
 5) **Backend compatibility**
-   - Short-term: continue using `/api/render` params path but populate `style` (stroke_hex, stroke_width, fill_hex, fill_alpha, background).
-   - Mid-term: add `/api/render_doc` that accepts `CanvasDocument` to preserve multi-trace + blend; backend routes to south_north `render::Renderer` with `StyleSpec` per entry.
+   - Active path: `/api/render_doc` accepts `CanvasDocument` to preserve multi-trace + blend; backend routes to south_north `render::Renderer` with `StyleSpec` per entry.
 
 ## Open Questions
 - Compost mode policy surface: minimal enum or user-editable sequence? (deferred)

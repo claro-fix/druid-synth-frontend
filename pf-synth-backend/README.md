@@ -2,16 +2,13 @@
  
  Small Axum service that renders PF Synth presets to PNG and serves preset CRUD for the editor.
  
- ## Endpoints
- - GET /health — liveness probe
- - GET /api/limits — server limits (max_render_px, render_timeout_ms)
- - POST /api/presets — save preset {preset,name} (local storage)
- - GET /api/presets — list presets
- - GET /api/presets/:hash — fetch preset by hash
- - DELETE /api/presets/:hash — delete preset by hash
- - POST /api/render — render PNG from params payload
-   - Body: { params: PfSynthArgs, size_px?: number, theta_min?: f64, theta_max?: f64, style?: { stroke_hex?, stroke_width?, fill_hex?, fill_alpha?, background? } }
-   - Response: image/png (bytes)
+## Endpoints
+- GET /health — liveness probe
+- GET /api/limits — server limits (max_render_px, render_timeout_ms)
+- POST /api/presets — save preset {preset,name} (local storage)
+- GET /api/presets — list presets
+- GET /api/presets/:hash — fetch preset by hash
+- DELETE /api/presets/:hash — delete preset by hash
 - POST /api/render_doc — document-based render (PNG response)
   - Body: { document: CanvasDocument, size: { width: u32, height: u32 }, include_label?: bool }
   - Validation: width/height > 0 and <= max_render_px (each axis); document.entries non-empty
@@ -28,21 +25,8 @@
    - Backend: cargo run -p pf-synth-backend
    - Frontend: trunk serve (proxy configured in Trunk.toml)
  
- ## Debug save (optional, deterministic)
- - PFSE_DEBUG_SAVE=1 — enable saving rendered PNGs to disk
- - PFSE_DEBUG_SAVE_DIR — directory to write into (default: $TMP/pfse-renders)
- - Filename format: render_{hash8}_{size}px.png
- 
- ## Example (optional)
- - Save to ./data/renders/tmp during local testing:
-   PFSE_DEBUG_SAVE=1 PFSE_DEBUG_SAVE_DIR=./data/renders/tmp cargo run -p pf-synth-backend
- 
- ## Curl sanity check (optional)
- - curl -s -X POST localhost:8080/api/render -H 'Content-Type: application/json' -d '{"params":{"v":[0,1,0,1],"r_scale_px":256.0,"r_bias_px":0.0,"c":1,"y_alpha":1.0,"y_beta":1.0,"e_alpha":1.0,"e_beta":1.0},"size_px":512}' -o out.png
- 
- ## Notes
- - PNGs are returned with Content-Type: image/png and Cache-Control: no-store.
- - Large canvases use a denser sampling path; small canvases use a fast points mask.
+## Notes
+- PNGs are returned with Content-Type: image/png and Cache-Control: no-store.
 # PF Synth Backend
 
 This service provides a simple filesystem-backed API for managing PfSynth presets.

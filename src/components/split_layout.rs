@@ -9,6 +9,18 @@ use wasm_bindgen::JsCast;
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 6.0;
 
+fn render_size_from_px(px: u32) -> crate::core::RenderSize {
+    match px {
+        512 => crate::core::RenderSize::Px512,
+        700 => crate::core::RenderSize::Px700,
+        1400 => crate::core::RenderSize::Px1400,
+        2100 => crate::core::RenderSize::Px2100,
+        2800 => crate::core::RenderSize::Px2800,
+        5600 => crate::core::RenderSize::Px5600,
+        v => crate::core::RenderSize::Custom(v),
+    }
+}
+
 #[derive(PartialEq, Clone, Copy)]
 pub enum PageKind {
     Settings,
@@ -85,8 +97,8 @@ pub fn split_layout() -> Html {
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
     let r_bias_px = use_state(|| 0.0_f64);
-    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
-    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 720));
+    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
+    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
     let orientation_state = use_state(|| crate::components::canvas_settings_section::Orientation::Square);
     let aspect_value_state = use_state(|| "1:1".to_string());
     let ratio_locked_state = use_state(|| true);
@@ -98,7 +110,7 @@ pub fn split_layout() -> Html {
     // Recent render args log (for dev inspection)
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     // Current render size tier derived from scale_px_state
-    let render_size = use_state(|| crate::core::RenderSize::Custom(720));
+    let render_size = use_state(|| render_size_from_px((*width_px_state).max(*height_px_state)));
     // Shared label state for panels
     let label_handle = use_state(|| preset.label.clone());
     // Mirror of scale_px_state as floating value for radius calculations
@@ -162,15 +174,7 @@ pub fn split_layout() -> Html {
             if *r_scale_px != s_f {
                 r_scale_px.set(s_f);
             }
-            let rs = match max_dim {
-                512 => crate::core::RenderSize::Px512,
-                700 => crate::core::RenderSize::Px700,
-                1400 => crate::core::RenderSize::Px1400,
-                2100 => crate::core::RenderSize::Px2100,
-                2800 => crate::core::RenderSize::Px2800,
-                5600 => crate::core::RenderSize::Px5600,
-                v => crate::core::RenderSize::Custom(v),
-            };
+            let rs = render_size_from_px(max_dim);
             if *render_size != rs {
                 render_size.set(rs);
             }
@@ -202,6 +206,27 @@ pub fn split_layout() -> Html {
         })
     };
     let render_trigger = dispatch_render.clone();
+    // Keep document args and orchestrator radius in sync when radial scale changes, and trigger render.
+    {
+        let canvas_store = canvas_store.clone();
+        let r_scale_px = r_scale_px.clone();
+        let orchestrator_service = orchestrator_service.clone();
+        let dispatch_render_cb = dispatch_render.clone();
+        use_effect_with(*r_scale_px, move |scale: &f64| {
+            if let Some(store) = canvas_store.as_ref() {
+                let mut doc = (*store.doc).clone();
+                for entry in doc.entries.iter_mut() {
+                    entry.args.r_scale_px = *scale;
+                }
+                store.doc.set(doc);
+            }
+            if let Some(svc) = orchestrator_service.as_ref() {
+                svc.set_radius_params(0.0, *scale);
+            }
+            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
+            || ()
+        });
+    }
     // Trigger render when the canvas document or layer metadata (traces/shading) change.
     let composition_deps = if let Some(store) = canvas_store.as_ref() {
         let doc_serialized = serde_json::to_string(&(*store.doc)).unwrap_or_default();

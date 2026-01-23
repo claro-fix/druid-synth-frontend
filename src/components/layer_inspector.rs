@@ -1108,6 +1108,32 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                         }}
                                                     />
                                                 </div>
+                                                <div class="rail-form-grid">
+                                                    <label class="column" aria-label="Fill alpha">
+                                                        <span class="caption text-dim">{"Fill alpha"}</span>
+                                                        <input
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0"
+                                                            max="1"
+                                                            value={format!("{:.2}", active_trace.fill_alpha)}
+                                                            oninput={{
+                                                                let metas = metas_state.clone();
+                                                                let selected_trace = selected_trace.clone();
+                                                                Callback::from(move |e: InputEvent| {
+                                                                    if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                        if let Ok(raw) = inp.value().parse::<f32>() {
+                                                                            let clamped = raw.clamp(0.0, 1.0);
+                                                                            update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.fill_alpha = clamped);
+                                                                        }
+                                                                    }
+                                                                })
+                                                            }}
+                                                            class="input input--numeric"
+                                                            aria-label="Fill alpha"
+                                                        />
+                                                    </label>
+                                                </div>
                                                 if *trace_fill_picker_open {
                                                     <ColorPicker
                                                         color={active_trace.fill_color}

@@ -1,5 +1,5 @@
 # 77b — Fix fill style not rendering
-Status: planned
+Status: in progress
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: GPT-5.1-Codex-Max)
 Related: AGENTS.md → render orchestration
@@ -9,30 +9,29 @@ Branch: 77b-fix-fill-style
 Task file: tasks/77b-fix-fill-style.md
 Outcome file (on completion): task-outcomes/77b-fix-fill-style.md
 Next:
-- Reproduce fill toggle + color/alpha in UI and inspect outgoing render_doc payload.
-- Ensure trace fill/shading fields flow from Layer Inspector state into `LayerMeta` and expanded `CanvasDocument`.
-- Add/adjust tests to prove fill color/alpha reach render_doc JSON and the rendered PNG shows non-default fill.
+- Reproduce fill toggle + color/alpha in UI and confirm payload carries fill.
+- Patch backend renderer to apply fill color/alpha (currently dropped) for all render paths.
+- Add/adjust tests to prove fill survives to render payload and is visible in the rendered PNG.
 
 ## Purpose
-When “Fill” is enabled and a fill color is chosen, renders still come back stroke-only. We need the frontend to propagate trace fill (color + alpha) into the render_doc payload so the backend can paint fills as already supported.
+When “Fill” is enabled and a fill color is chosen, renders still come back stroke-only. Frontend payload already contains fill, but `pf-synth-backend` drops it (ignores `fill_color_opt` and renders stroke-only). We need the backend to honor fill and the frontend to keep propagating it.
 
 ## Observed problems (current state)
-- New traces added from the UI call `TraceState::default`, which sets `fill_color` alpha to 0.0, so enabling Fill yields a transparent fill unless the user re-picks color; default trace creation is in [src/components/layer_inspector.rs](src/components/layer_inspector.rs) and `TraceState` defaults live in [src/model/trace.rs](src/model/trace.rs).
-- Layer Inspector exposes fill toggle and color but no fill alpha control; alpha remains whatever default the trace carried, which for new traces is 0.0, leading to invisible fills; fill UI is in the “Fill color” card in [src/components/layer_inspector.rs](src/components/layer_inspector.rs).
-- Payload expansion already maps fill/shading into `CanvasFill` via `expand_traces` in [src/render_orchestrator/payload.rs](src/render_orchestrator/payload.rs); however, if `fill_color` or `fill_alpha` stay at transparent defaults, the backend receives a valid payload but renders stroke-only.
-- Fill style is effectively absent by default for new traces (fill=false and alpha=0), and the UI offers only a binary on/off; we only need a solid fill (no style dropdown), reusing the existing color swatch chip already present in the trace UI.
+- Frontend sends fill payload (color + alpha) when Fill is on, but `pf-synth-backend` ignores it: `fill_color_opt` is parsed then discarded and all render paths build stroke-only layers [pf-synth-backend/src/lib.rs](pf-synth-backend/src/lib.rs).
+- Because backend never applies fill, output images match stroke-only even when payload includes fill.
+- Frontend defaults for traces currently use nonzero fill alpha (0.35), so UI is fine; primary fix is backend application of fill.
 
 ## Expected behavior
-- Any trace with Fill turned on should send a `CanvasFill::Flat` using the chosen color and alpha in the render_doc payload built by `expand_traces` ([src/render_orchestrator/payload.rs](src/render_orchestrator/payload.rs)).
-- New traces should start with a visible, nonzero fill alpha (or inherit the seeded layer defaults) so Fill-on produces visible interior without extra clicks.
-- UI should allow setting or at least preserving nonzero fill alpha alongside color for stroke-mode traces in [src/components/layer_inspector.rs](src/components/layer_inspector.rs); Points mode keeps its existing auto-fill behavior. Fill style remains “solid only” (no dropdown), using the existing color swatch chip for selection.
+- Any trace with Fill turned on should render a visible interior: backend must honor fill color/alpha for all render paths (polyline large/small and points fallback).
+- render_doc payload continues to carry `CanvasFill::Flat` with chosen color/alpha from frontend.
+- Points mode remains auto-fill (alpha 1.0) as today.
 
 ## Scope
-- In-scope: Frontend state → payload wiring for trace fill/shading; UI controls in Layer Inspector; render payload assembly/tests.
-- Out-of-scope: Backend render_doc handler (already supports fill), new color picker features, persistence key changes.
+- In-scope: Backend render pipeline in `pf-synth-backend` to apply fill color/alpha; frontend payload wiring verification; tests.
+- Out-of-scope: New color picker features, persistence key changes, south_north API changes beyond consuming existing fill.
 
 ## Assumptions & constraints
-- Assumption: Backend render_doc applies `CanvasFill` and style as sent (confirmed by backend examples/tests).
+- Assumption: south_north supports filled layers when provided a fill color (confirmed by available Layer constructors); we only need to pass fill through.
 - Constraint: Deterministic payloads; no timing-based state. Keep feature gating/persist rules unchanged.
 
 ## Invariants & contracts
@@ -42,29 +41,26 @@ When “Fill” is enabled and a fill color is chosen, renders still come back s
 - Public API surface: None new; render_doc payload shape unchanged.
 
 ## Deliverables
-- Code: `src/components/layer_inspector.rs`, `src/model/trace.rs` (if needed), `src/render_orchestrator/payload.rs`.
-- Tests: Frontend unit/serde tests for fill propagation; optional wasm/integration if feasible.
+- Code: `pf-synth-backend/src/lib.rs` (apply fill in render paths); frontend files only if minor wiring tweaks needed.
+- Tests: Backend unit/integration test proving fill-on yields nonzero interior alpha; optional frontend serde/payload check.
 - Docs: Task outcome summary; changelog note if user-visible.
 
 ## Acceptance (verifier checklist)
-- [ ] Enabling Fill on a stroke trace with custom fill color/alpha produces a render with visible fill (PNG shows non-stroke interior) and the render_doc payload carries that color/alpha via `CanvasFill::Flat` (see mapping in [src/render_orchestrator/payload.rs](src/render_orchestrator/payload.rs)).
-- [ ] New traces created via the UI no longer start with transparent fill (defaults in [src/model/trace.rs](src/model/trace.rs) or creation callsites in [src/components/layer_inspector.rs](src/components/layer_inspector.rs) yield a nonzero alpha when Fill is on).
+- [ ] Enabling Fill on a stroke trace with custom fill color/alpha produces a render with visible fill (PNG interior alpha > 0) and the render_doc payload carries that color/alpha via `CanvasFill::Flat`.
+- [ ] Backend uses fill across all render paths (large/small polyline and points fallback) instead of stroke-only.
 - [ ] Points mode continues to auto-fill from stroke color with alpha=1.0.
-- [ ] render_doc payload JSON contains the chosen fill color/alpha and blend/shading as set in the UI.
 - [ ] Existing stroke-only behavior remains unchanged when Fill is off.
+- [ ] Tests cover fill-on rendering and pass.
 
 ## Tasks
-- [ ] Fix trace defaults so newly added traces (created in [src/components/layer_inspector.rs](src/components/layer_inspector.rs)) inherit a nontransparent fill alpha/color when Fill is enabled; adjust `TraceState::default` in [src/model/trace.rs](src/model/trace.rs) or set explicit defaults at creation.
-- [ ] Audit Layer Inspector bindings to `TraceState.fill`, `fill_color`, `fill_alpha`, `render_mode`, `shading` and expose/preserve fill alpha so user choice survives UI round-trips (card in [src/components/layer_inspector.rs](src/components/layer_inspector.rs)); keep fill style “solid only” and reuse the existing ColorChip component for selection.
-- [ ] Ensure `apply_activations_and_visibility`/`expand_traces` map trace fill/shading into `CanvasFill` and style without clobbering user values (already in [src/render_orchestrator/payload.rs](src/render_orchestrator/payload.rs); adjust only if needed).
-- [ ] Add/update unit test asserting fill survives serialization (`render_doc_payload_carries_trace_styles` or new case) and yields flat fill with provided alpha.
-- [ ] (Optional) Add wasm/integration check: toggle fill, set color/alpha, verify payload or rendered alpha > 0 inside shape.
-- [ ] Update task outcome; add changelog entry if UI-visible.
+- [ ] Backend: apply fill color/alpha when provided — wire `fill_color_opt` into rendered layers for large/small polyline paths and points fallback in [pf-synth-backend/src/lib.rs](pf-synth-backend/src/lib.rs); ensure blend mode respected.
+- [ ] Backend test: request with fill on (nonzero alpha) yields rendered frame with interior alpha > 0 and distinct from stroke-only.
+- [ ] Frontend: validate payload still carries fill; no major changes expected.
+- [ ] Update task outcome; add changelog entry if user-visible.
 
 ## Tests
-- Unit: `fill_toggle_sets_canvasfill` — fill=true yields `CanvasFill::Flat` with chosen color/alpha in serialized doc.
-- Unit: `points_mode_forces_fill_alpha_one` — points mode uses stroke color with alpha=1.0.
-- (Optional wasm) `fill_ui_updates_payload` — toggle fill in UI and assert payload contains fill fields (feature `test-api`).
+- Backend unit/integration: fill-on request produces nonzero interior alpha; stroke-only control stays unchanged.
+- Frontend (optional): serde/payload check that fill fields remain present.
 
 ## Edge cases
 - Fill off → stroke-only, no fill sent.

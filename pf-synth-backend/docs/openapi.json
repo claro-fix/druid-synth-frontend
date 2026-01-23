@@ -3,9 +3,9 @@
   "info": { "title": "PF Synth Backend API", "version": "0.1.0" },
   "paths": {
     "/health": { "get": { "responses": {"200": {"description": "OK"}} } },
-    "/api/render": {
+    "/api/render_doc": {
       "post": {
-        "summary": "Render PNG from preset",
+        "summary": "Render PNG from CanvasDocument",
         "requestBody": {
           "required": true,
           "content": {
@@ -13,11 +13,15 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "preset": {"type": "object"},
-                  "size": {"type": "string", "enum": ["small","medium","large"]},
+                  "document": {"type": "object"},
+                  "size": {
+                    "type": "object",
+                    "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}},
+                    "required": ["width","height"]
+                  },
                   "include_label": {"type": "boolean"}
                 },
-                "required": ["preset","size"]
+                "required": ["document","size"]
               }
             }
           }
@@ -28,7 +32,8 @@
             "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}
           },
           "400": {"description": "Invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
-          "500": {"description": "Internal", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+          "413": {"description": "TooLarge", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "500": {"description": "RenderFailed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
