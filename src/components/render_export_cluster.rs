@@ -57,13 +57,13 @@ pub fn render_export_cluster(props: &RenderExportClusterProps) -> Html {
                         }
                         // Also ensure any "Render requested" toast is removed by message, as a guard
                         api.dismiss_message.emit("Render requested".to_string());
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: "Render complete".into(),
-                            action_label: None,
-                            on_action: None,
-                            kind: Some(crate::components::toast::ToastKind::Success),
-                            duration_ms: Some(1400),
-                        });
+                        // api.add.emit(crate::components::toast::ToastRequest {
+                        //     message: "Render complete".into(),
+                        //     action_label: None,
+                        //     on_action: None,
+                        //     kind: Some(crate::components::toast::ToastKind::Success),
+                        //     duration_ms: Some(1400),
+                        // });
                     }
                 }
             }

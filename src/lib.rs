@@ -11,6 +11,7 @@ mod a11y_audio_help;
 pub mod audio_cues;
 pub mod color_utils;
 mod components;
+pub mod contexts;
 mod core;
 mod events;
 pub mod export;
@@ -57,6 +58,8 @@ pub mod theta; // theta presets and Shadow Domain helpers
 pub mod validation; // Task 60: theta domain validation helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
+pub mod aria;
+pub mod classnames;
 
 pub use crate::history_helpers::history_filter_visible;
 

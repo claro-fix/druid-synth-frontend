@@ -42,3 +42,6 @@ pub mod thumbnail;
 pub mod thumbnail_size_slider;
 pub mod toast;
 pub mod undo_redo_controls;
+pub mod atoms;
+pub mod molecules;
+pub mod organisms;

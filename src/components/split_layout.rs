@@ -680,16 +680,15 @@ pub fn split_layout() -> Html {
             if *id != 0 && *id != *last_announced.borrow() {
                 *last_announced.borrow_mut() = *id;
                 if let Some(api) = toast_api.as_ref() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "Render complete".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Success),
-                        duration_ms: None,
-                    });
+                    // api.add.emit(crate::components::toast::ToastRequest {
+                    //     message: "Render complete".into(),
+                    //     action_label: None,
+                    //     on_action: None,
+                    //     kind: Some(crate::components::toast::ToastKind::Success),
+                    //     duration_ms: None,
+                    // });
                 }
             }
-            || ()
         });
     }
     // Loading toast lifecycle: announce when orchestrator enters loading state, then success toast (above) supersedes.
