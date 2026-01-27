@@ -1154,7 +1154,6 @@ pub fn split_layout() -> Html {
                     </div>
                     <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Settings => "Settings Panel", PageKind::Creator => "Creator Panel", PageKind::Export => "Export Panel" }}>{left_content}</div>
                 </div>
-                // Task 48: dynamic gutter aria-valuemax uses container width * fraction (recomputed each render)
                 <div
                     class="splitlayout-gutter"
                     role="separator"
@@ -1199,34 +1198,10 @@ pub fn split_layout() -> Html {
                             content_height={*height_px_state} />
                     } } else { html!{} } }
                 </div>
-                { { crate::log("SplitLayout: after PrimaryCanvasRow block, before HistoryStrip"); html!{} } }
-                { if matches!(*page, PageKind::Export) { html!{
-                    <div class="splitlayout-right-bottom" data-testid="workspace-bottom" role="region" aria-label="History Strip">
-                        <HistoryStrip
-                            entries={items_vec.clone()}
-                            show_recent={recent_enabled}
-                            previous_id={previous_snapshot.as_ref().map(|e| e.id)}
-                            selected_id={*selected_id}
-                            on_select={{
-                                let selected_id = selected_id.clone();
-                                Callback::from(move |id: u64| selected_id.set(Some(id)))
-                            }}
-                            on_restore_previous={Some(on_restore_previous.clone())}
-                        />
-                    </div>
-                } } else { html!{} } }
-                { { crate::log("SplitLayout: after HistoryStrip block"); html!{} } }
-                /* Removed splitlayout-variant-toggle control per request */
-                { html!{} /* Dev metrics overlay disabled to avoid default gutter artifacts */ }
+                
+                
             </div>
         </div>
         </>
     }
 }
-
-/*
-TODO:
-- Replace temporary nav buttons with PipNav.
-- Populate panels with real controls and content.
-- Introduce accessibility roles & region jump shortcuts.
-*/

@@ -418,7 +418,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                                 decoded_cache2.borrow_mut().put(key_for_decoded, decoded);
                             });
                             *last_completed_id.borrow_mut() = req_id;
-                            crate::history_ring::push_snapshot(&full_hash_cloned, &url);
+                            // Commented out to disable history push functionality
+                            // crate::history_ring::push_snapshot(&full_hash_cloned, &url);
                         }
                         Err(e) => {
                             {
