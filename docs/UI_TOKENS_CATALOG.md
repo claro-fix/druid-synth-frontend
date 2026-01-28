@@ -48,6 +48,20 @@ This document lists the exact literal values for all theme and shared tokens. Th
     - --pfse-anim-standard: 240ms
     - --pfse-anim-deliberate: 375ms
     - --pfse-anim-extended: 600ms
+  - Animation easing
+    - --pfse-ease-standard: cubic-bezier(0.4, 0, 0.2, 1)
+    - --pfse-ease-in: cubic-bezier(0.4, 0, 1, 1)
+    - --pfse-ease-out: cubic-bezier(0, 0, 0.2, 1)
+    - --pfse-ease-linear: linear
+  - State/feedback
+    - --pfse-active-scale: 0.98
+    - --pfse-selection-bg: #E6E9EE
+    - --pfse-error-shake-distance: 8px
+  - Organism microinteractions
+    - --pfse-toast-slide-duration: 160ms
+    - --pfse-modal-backdrop-fade: 375ms
+    - --pfse-input-flash-bg: #FFF9C4
+    - --pfse-validation-pulse: 160ms
 
 ## Dark theme tokens (.theme-dark)
 - Background
