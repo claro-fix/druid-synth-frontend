@@ -1,32 +1,34 @@
-# 81 — Apply Playful Styles: Mid-Level Elements
+
+# 88B — Apply Playful Styles: Molecules (Mid-Level)
 Status: planned
 Milestone: R1
 Owner: claro-fix (implementation: agentic-llm; model: auto-detect)
 Related: PLAN.md → Design System Migration; IMPLEMENTATION.md → Styling Overhaul; AGENTS.md → Frontend
 Depends on: 80-apply-high-level-styles
 
-Branch: 81-apply-mid-level-styles
-Task file: tasks/81-apply-mid-level-styles.md
-Outcome file (on completion): task-outcomes/81-apply-mid-level-styles.md
+Branch: 88b-apply-mid-level-styles
+Task file: tasks/88b-apply-mid-level-styles.md
+Outcome file (on completion): task-outcomes/88b-apply-mid-level-styles.md
 Next:
-- Refactor styles for cards, form groups, headers, and sections.
-- Ensure consistent padding, margins, and alignment for mid-level elements.
+- Refactor styles for all canonical molecules as defined in [Ideal Web Molecules (RFC)](../docs/ux/ideal_molecule_elements.md).
+- Ensure consistent padding, margins, and alignment for all molecule patterns.
 - Add hover, focus, and active states for group elements where applicable.
 - Remove redundant selectors and ensure all styles are modular.
-- Add new utility classes for mid-level containers and group elements.
+- Add new utility classes for molecule containers and group elements.
 
 ## Purpose
-To enhance the design of mid-level elements in the PF Synth UI, ensuring they align with the playful, tactile, and inviting design ethos. This task focuses on containers, group elements, and sections that structure the interface, creating a cohesive and engaging user experience.
+To enhance the design of all mid-level (molecule) elements in the PF Synth UI, ensuring they align with the playful, tactile, and inviting design ethos. This task covers every molecule enumerated in the canonical [Ideal Web Molecules (RFC)](../docs/ux/ideal_molecule_elements.md), with explicit mapping to selectors and patterns to be styled or refactored.
+
 
 ## Scope
 - **In-scope**:
-  - Refactoring styles for cards, form groups, headers, and sections.
-  - Adding hover, focus, and active states for group elements.
-  - Ensuring consistent padding, margins, and alignment.
+  - Refactoring styles for all molecules listed below.
+  - Adding hover, focus, and active states for molecule group elements.
+  - Ensuring consistent padding, margins, and alignment for all molecules.
   - Removing redundant or legacy selectors.
 - **Out-of-scope**:
   - High-level foundational styles (e.g., grids, utilities).
-  - Low-level interactive elements (e.g., buttons, toggles).
+  - Low-level interactive elements (e.g., atoms: buttons, toggles, etc.).
 
 ## Assumptions & constraints
 - **Assumption**: High-level foundational styles are already implemented.
@@ -52,75 +54,35 @@ To enhance the design of mid-level elements in the PF Synth UI, ensuring they al
 - [ ] No new console errors or warnings in the browser.
 - [ ] Visual regression tests pass for all mid-level elements.
 
-## Tasks
-### 1. Refactor Styles for Cards
-- Open `style/components/cards.css`.
-- Update the following:
-  - **Padding and Margins**:
-    - Ensure consistent padding inside `.card`, `.card-header`, and `.card-body`.
-    - Add `--pfse-spacing-*` tokens for margins between cards.
-  - **Hover and Focus States**:
-    - Add hover effects to `.card` (e.g., subtle shadow or border change).
-    - Ensure `.card-header` has a distinct focus state.
-  - **Alignment**:
-    - Ensure `.card` content aligns consistently with the grid system.
-- Save and validate changes.
 
-### 2. Refactor Styles for Form Groups
-- Open `style/components/forms.css`.
-- Update the following:
-  - **Spacing**:
-    - Add consistent spacing between form fields using `--pfse-spacing-*` tokens.
-    - Ensure `.form-group` has adequate padding and margins.
-  - **Alignment**:
-    - Align labels and inputs consistently within `.form-group`.
-  - **Hover and Focus States**:
-    - Add hover and focus states to `.form-group` containers.
-- Save and validate changes.
+## Molecule Enumeration & Mapping
 
-### 3. Refactor Styles for Headers
-- Open `style/components/headers.css` (or create if missing).
-- Update the following:
-  - **Typography**:
-    - Use `--pfse-font-size-h2` and `--pfse-font-size-h3` for headers.
-    - Ensure headers have consistent line heights using `--pfse-line-height-*` tokens.
-  - **Spacing**:
-    - Add consistent margins above and below headers.
-  - **Hover and Focus States**:
-    - Add subtle hover effects to interactive headers.
-- Save and validate changes.
+This task covers the following molecules (see [Ideal Web Molecules (RFC)](../docs/ux/ideal_molecule_elements.md)):
 
-### 4. Refactor Styles for Sections
-- Open `style/components/sections.css` (or create if missing).
-- Update the following:
-  - **Padding and Margins**:
-    - Ensure `.section` containers have consistent padding using `--pfse-spacing-*` tokens.
-    - Add margins between `.section` containers.
-  - **Borders and Backgrounds**:
-    - Add subtle borders or background colors to `.section` containers.
-  - **Alignment**:
-    - Ensure `.section` content aligns consistently with the grid system.
-- Save and validate changes.
+1. **Labeled Input** — Style `.form-row`, `.labeled-input`, and ensure label/input alignment and spacing.
+2. **Button Group** — Style `.button-group`, `.btn-group`, and ensure grouped button spacing and focus states.
+3. **Input with Icon** — Style `.input-icon`, `.input-with-icon`, and ensure icon alignment and input focus.
+4. **Form Row** — Style `.form-row`, `.form-group`, and ensure error/help text is styled and accessible.
+5. **Card** — Style `.card`, `.card-header`, `.card-body`, and ensure padding, margin, and hover/focus states.
+6. **List Item** — Style `.list-item`, `.menu-item`, and ensure icon, checkbox, and button alignment.
+7. **Avatar with Status** — Style `.avatar-status`, `.avatar`, `.status-dot` for alignment and color.
+8. **Modal Header** — Style `.modal-header`, `.modal-title`, and ensure close button accessibility.
+9. **Progress Bar with Label** — Style `.progress-group`, `.progress`, and ensure label alignment and color.
+10. **Toggle Row** — Style `.toggle-row`, `.toggle`, and ensure label/toggle alignment and spacing.
+11. **Alert/Message** — Style `.alert`, `.message`, and ensure icon, text, and button layout.
+12. **Tooltip** — Style `.tooltip`, `.has-tooltip`, and ensure correct positioning and contrast.
+13. **Badge** — Style `.badge`, `.status-badge`, and ensure color, size, and contrast.
 
-### 5. Add New Utility Classes
-- Open `style/utilities/` and create or update the following:
-  - **Containers**:
-    - `.container-card`, `.container-form-group`: Add utility classes for consistent container styles.
-  - **Alignment**:
-    - `.align-center`, `.align-left`, `.align-right`: Add alignment utilities for group elements.
-  - **Spacing**:
-    - `.spacing-sm`, `.spacing-md`, `.spacing-lg`: Add utilities for consistent spacing.
-- Save and validate changes.
+For each molecule:
+- Enumerate all selectors and classes in use.
+- Refactor markup and CSS to match the canonical molecule definition.
+- Validate accessibility and responsive behavior.
 
-### 6. Remove Redundant Selectors
-- Audit all CSS files for unused or legacy selectors.
-- Remove `.args-empty` and `.previous-restore` if no longer in use.
-- Save and verify no regressions.
+---
 
-### 7. Test and Validate
-- Run visual regression tests for all mid-level elements.
-- Verify no new console errors or warnings in the browser.
-- Test in multiple browsers to ensure consistency.
+## References
+- [Ideal Web Molecules (RFC)](../docs/ux/ideal_molecule_elements.md)
+- [Ideal Atomic Elements (RFC)](../docs/ux/ideal_atomic_elements.md)
 
 ## Tests
 - **Unit**:
