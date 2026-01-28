@@ -10,6 +10,11 @@
   box-shadow: 0 6px 16px rgba(0,0,0,0.30);
   border-radius: var(--pfse-radius-md);
   font-family: var(--pfse-font-sans);
+  transition:
+    opacity var(--pfse-anim-micro) var(--pfse-ease-standard),
+    transform var(--pfse-anim-swift) var(--pfse-ease-standard),
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 
 /* Variant accents */

@@ -14,16 +14,65 @@
 .splitlayout-left-header.toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--pfse-spacing-2); }
 .splitlayout-left-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pfse-spacing-3); box-sizing: border-box; }
 .splitlayout-dock-handle { display: none; align-items: center; justify-content: space-between; gap: var(--pfse-spacing-2); padding: var(--pfse-spacing-2) var(--pfse-spacing-3); border-bottom: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-secondary); }
-.splitlayout-dock-toggle { border: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-primary); color: var(--pfse-text-high); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-1) var(--pfse-spacing-2); cursor: pointer; }
+.splitlayout-dock-toggle {
+  border: 1px solid var(--pfse-border-primary);
+  background: var(--pfse-surface-primary);
+  color: var(--pfse-text-high);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-1) var(--pfse-spacing-2);
+  cursor: pointer;
+  transition:
+    background var(--pfse-anim-standard) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-standard) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-standard) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-standard) var(--pfse-ease-standard);
+}
 .splitlayout-dock-toggle:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: 1px; }
 .splitlayout-left.dock-closed .splitlayout-left-scroll { display: none; }
 .splitlayout-left.dock-closed .splitlayout-left-header { border-bottom: none; }
 .splitlayout-left.dock-closed { border-top: none; min-width: 0; width: 0; max-width: 0; padding: 0; border-right: none; }
 
-.splitlayout-hide-btn { border: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-primary); color: var(--pfse-text-high); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-1) var(--pfse-spacing-2); cursor: pointer; white-space: nowrap; }
+.splitlayout-hide-btn {
+  border: 1px solid var(--pfse-border-primary);
+  background: var(--pfse-surface-primary);
+  color: var(--pfse-text-high);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-1) var(--pfse-spacing-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--pfse-anim-standard) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-standard) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-standard) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-standard) var(--pfse-ease-standard);
+}
 .splitlayout-hide-btn:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: 1px; }
 
-.splitlayout-show-tab { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5; border: 1px solid var(--pfse-border-primary); background: var(--pfse-surface-primary); color: var(--pfse-text-high); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-2) var(--pfse-spacing-3); box-shadow: 0 2px 8px rgba(0,0,0,0.35); cursor: pointer; }
+.splitlayout-show-tab {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  border: 1px solid var(--pfse-border-primary);
+  background: var(--pfse-surface-primary);
+  color: var(--pfse-text-high);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  cursor: pointer;
+  transition:
+    background var(--pfse-anim-standard) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-standard) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-standard) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-standard) var(--pfse-ease-standard);
+}
 .splitlayout-show-tab:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: 1px; }
 
 /* Gutter */

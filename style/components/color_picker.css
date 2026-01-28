@@ -11,6 +11,9 @@
     linear-gradient(to right, var(--pfse-surface-primary), var(--pfse-accent-secondary));
   overflow: hidden;
   cursor: crosshair;
+  transition:
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    background var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 .picker-plane:focus-visible {
   outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
@@ -38,24 +41,27 @@
 }
 
 .picker-hue input[type="range"],
-.picker-hue .slider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 14px;
-  border-radius: var(--pfse-radius-sm);
-  background: linear-gradient(
-    90deg,
-    #ff0000 0%,
-    #ffff00 16%,
-    #00ff00 33%,
-    #00ffff 50%,
-    #0000ff 66%,
-    #ff00ff 83%,
-    #ff0000 100%
-  );
-  border: 1px solid var(--pfse-border-secondary);
-  padding: 0;
+  .picker-hue .slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    border-radius: var(--pfse-radius-sm);
+    background: linear-gradient(
+      90deg,
+      #ff0000 0%,
+      #ffff00 16%,
+      #00ff00 33%,
+      #00ffff 50%,
+      #0000ff 66%,
+      #ff00ff 83%,
+      #ff0000 100%
+    );
+    border: 1px solid var(--pfse-border-secondary);
+    padding: 0;
+    transition:
+      border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+      background var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 .picker-hue input[type="range"]:focus-visible,
 .picker-hue .slider:focus-visible {
