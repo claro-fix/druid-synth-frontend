@@ -1,6 +1,27 @@
-/* Base styles derived from design tokens */
 :root, .theme-dark, .theme-light {
   color-scheme: light dark;
+}
+
+/* Global transitions for interactive elements */
+button, [role="button"], input, select, textarea, .card, .panel {
+  transition:
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-instant) var(--pfse-ease-standard);
+}
+
+/* Focus-visible state (accessible) */
+button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+  outline-offset: 2px;
+}
+
+/* Active state (press) */
+button:active, [role="button"]:active {
+  transform: scale(var(--pfse-active-scale));
 }
 
 html, body {

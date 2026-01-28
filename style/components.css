@@ -2,8 +2,36 @@
 .panel { background: var(--pfse-surface-primary); border: 1px solid var(--pfse-border-primary); border-radius: var(--pfse-radius-md); padding: var(--pfse-spacing-4); box-sizing: border-box; }
 .panel > h3 { font-size: var(--pfse-font-size-h3); margin: 0 0 var(--pfse-spacing-3); color: var(--pfse-text-muted); font-weight: 600; }
 
+
 /* Critical button (no-wrap + min width) */
-.btn-critical { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--pfse-border-secondary); background: var(--pfse-surface-secondary); color: var(--pfse-text-high); cursor:pointer; border-radius: var(--pfse-radius-md); min-width: 140px; min-height: var(--pfse-control-height-md); white-space: nowrap; padding: var(--pfse-spacing-2) var(--pfse-spacing-3); }
-.btn-critical:hover { background: color-mix(in srgb, var(--pfse-surface-secondary) 85%, var(--pfse-text-high) 15%); }
-.btn-critical:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: 2px; }
-.btn-critical:focus { outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset: 2px; }
+.btn-critical {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--pfse-border-secondary);
+	background: var(--pfse-surface-secondary);
+	color: var(--pfse-text-high);
+	cursor: pointer;
+	border-radius: var(--pfse-radius-md);
+	min-width: 140px;
+	min-height: var(--pfse-control-height-md);
+	white-space: nowrap;
+	padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
+	transition:
+		background var(--pfse-anim-micro) var(--pfse-ease-standard),
+		color var(--pfse-anim-micro) var(--pfse-ease-standard),
+		border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+		box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard),
+		outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+		transform var(--pfse-anim-instant) var(--pfse-ease-standard);
+}
+.btn-critical:hover {
+	background: color-mix(in srgb, var(--pfse-surface-secondary) 85%, var(--pfse-text-high) 15%);
+}
+.btn-critical:focus-visible {
+	outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+	outline-offset: 2px;
+}
+.btn-critical:active {
+	transform: scale(var(--pfse-active-scale));
+}
