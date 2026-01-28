@@ -358,6 +358,15 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     // render_doc contract: POST JSON {document, size{width,height}, include_label}
                     // document carries full CanvasDocument (includes style per trace); legacy theta/params payloads are not sent here.
                     let mut attempt = 0u32;
+                    // Prevent backend call if any entry has empty or all-zero activation vector
+                    let has_empty_or_all_zero = payload.doc.entries.iter().any(|entry| {
+                        let v = &entry.args.v;
+                        v.is_empty() || v.iter().all(|&x| x == 0.0)
+                    });
+                    if has_empty_or_all_zero {
+                        loading.set(false);
+                        return;
+                    }
                     let bytes = loop {
                         let payload_json = json!({
                             "document": payload.doc,

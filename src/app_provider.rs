@@ -1,4 +1,5 @@
 use yew::prelude::*;
+use std::borrow::Cow;
 
 #[derive(Properties, PartialEq)]
 pub struct AppProviderProps {
@@ -262,3 +263,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         };
     }
 }
+
+// Add a function to validate activation values
+

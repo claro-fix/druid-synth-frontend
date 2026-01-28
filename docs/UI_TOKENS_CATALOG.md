@@ -41,6 +41,13 @@ This document lists the exact literal values for all theme and shared tokens. Th
   - --pfse-panel-width-right: 70vw
  - History / Thumbnails
   - --pfse-thumb-size: 72px (dynamic runtime override for history strip sizing)
+  - Animation durations
+    - --pfse-anim-instant: 40ms
+    - --pfse-anim-micro: 100ms
+    - --pfse-anim-swift: 160ms
+    - --pfse-anim-standard: 240ms
+    - --pfse-anim-deliberate: 375ms
+    - --pfse-anim-extended: 600ms
 
 ## Dark theme tokens (.theme-dark)
 - Background

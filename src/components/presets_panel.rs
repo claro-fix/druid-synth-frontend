@@ -1,3 +1,40 @@
+use std::future::Future;
+use gloo::timers::future::TimeoutFuture;
+/// Retry a backend call once after 1s if it returns ClientError::Internal (500-class).
+/// On persistent failure, emits a toast error if api is provided.
+async fn retry_once_on_500<F, Fut, T>(
+    fut_factory: F,
+    toast_api: Option<&crate::components::toast::ToastApi>,
+    fail_message: &str,
+) -> Result<T, crate::api2::presets_client::ClientError>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<T, crate::api2::presets_client::ClientError>>,
+{
+    match fut_factory().await {
+        Ok(val) => Ok(val),
+        Err(crate::api2::presets_client::ClientError::Internal(_)) => {
+            TimeoutFuture::new(1000).await;
+            match fut_factory().await {
+                Ok(val) => Ok(val),
+                Err(crate::api2::presets_client::ClientError::Internal(msg)) => {
+                    if let Some(api) = toast_api {
+                        api.add.emit(crate::components::toast::ToastRequest {
+                            message: fail_message.to_string(),
+                            action_label: None,
+                            on_action: None,
+                            kind: Some(crate::components::toast::ToastKind::Error),
+                            duration_ms: None,
+                        });
+                    }
+                    Err(crate::api2::presets_client::ClientError::Internal(msg))
+                }
+                Err(e) => Err(e),
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
 use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
@@ -17,15 +54,21 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
         let entries = entries.clone();
         let loading = loading.clone();
         let selected = selected.clone();
+        let toast_api = toast_api.clone();
         Callback::from(move |_e: web_sys::MouseEvent| {
             loading.set(true);
             let entries = entries.clone();
             let loading = loading.clone();
             let selected = selected.clone();
+            let toast_api = toast_api.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    match crate::api2::presets_client::wasm::list().await {
+                    match retry_once_on_500(
+                        || crate::api2::presets_client::wasm::list(),
+                        toast_api.as_ref(),
+                        "Server unavailable. Please try again later."
+                    ).await {
                         Ok(mut list) => {
                             list.entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                             // Clear selection if missing
@@ -48,12 +91,18 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
 
     // Initial load
     {
+        let toast_api = toast_api.clone();
         use_effect_with((), move |_| {
             // initial load (no mouse event)
+            let toast_api = toast_api.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let _ = crate::api2::presets_client::wasm::list().await;
+                    let _ = retry_once_on_500(
+                        || crate::api2::presets_client::wasm::list(),
+                        toast_api.as_ref(),
+                        "Server unavailable. Please try again later."
+                    ).await;
                 }
             });
             || ()
@@ -78,7 +127,11 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                 wasm_bindgen_futures::spawn_local(async move {
                     #[cfg(target_arch = "wasm32")]
                     {
-                        match crate::api2::presets_client::wasm::save(&name, &p, fail_on_conflict).await {
+                        match retry_once_on_500(
+                            || crate::api2::presets_client::wasm::save(&name, &p, fail_on_conflict),
+                            toast_api.as_ref(),
+                            "Server unavailable. Please try again later."
+                        ).await {
                             Ok(resp) => {
                                 if let Some(api) = toast_api.as_ref() {
                                     api.add.emit(crate::components::toast::ToastRequest {
@@ -134,7 +187,11 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    match crate::api2::presets_client::wasm::delete(&hash).await {
+                    match retry_once_on_500(
+                        || crate::api2::presets_client::wasm::delete(&hash),
+                        toast_api.as_ref(),
+                        "Server unavailable. Please try again later."
+                    ).await {
                         Ok(()) => {
                             if let Some(api) = toast_api.as_ref() {
                                 api.add.emit(crate::components::toast::ToastRequest {
@@ -180,7 +237,11 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    match crate::api2::presets_client::wasm::get(&hash).await {
+                    match retry_once_on_500(
+                        || crate::api2::presets_client::wasm::get(&hash),
+                        toast_api2.as_ref(),
+                        "Server unavailable. Please try again later."
+                    ).await {
                         Ok(p) => {
                             preset2.set(p);
                         }

@@ -592,8 +592,9 @@ pub fn activations_grid(props: &Props) -> Html {
             let refresh = refresh.clone();
             Callback::from(move |ke: KeyboardEvent| {
                 if ke.key() == "Enter" {
-                    if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
+                    if let Ok(mut v) = (*edit_state)[cell_index].parse::<f32>() {
                         if v.is_finite() {
+                            v = v.max(0.0).round();
                             let mut a = (*a_state).clone();
                             let prev = a[cell_index];
                             a[cell_index] = v;
@@ -604,6 +605,9 @@ pub fn activations_grid(props: &Props) -> Html {
                                 h[cell_index].push(prev);
                                 histories.set(h);
                             }
+                            let mut s = (*edit_state).clone();
+                            s[cell_index] = format!("{}", v as u32);
+                            edit_state.set(s);
                             last_change.set(Some(ChangeKind::PerCell(cell_index)));
                             refresh.emit(());
                             ke.prevent_default();
@@ -633,8 +637,9 @@ pub fn activations_grid(props: &Props) -> Html {
             let histories = cell_histories.clone();
             let last_change = last_change.clone();
             Callback::from(move |_| {
-                if let Ok(v) = (*edit_state)[cell_index].parse::<f32>() {
-                    if v.is_finite() && v >= 0.0 {
+                if let Ok(mut v) = (*edit_state)[cell_index].parse::<f32>() {
+                    if v.is_finite() {
+                        v = v.max(0.0).round();
                         let mut a = (*a_state).clone();
                         let prev = a[cell_index];
                         a[cell_index] = v;
@@ -645,6 +650,9 @@ pub fn activations_grid(props: &Props) -> Html {
                             h[cell_index].push(prev);
                             histories.set(h);
                         }
+                        let mut s = (*edit_state).clone();
+                        s[cell_index] = format!("{}", v as u32);
+                        edit_state.set(s);
                         last_change.set(Some(ChangeKind::PerCell(cell_index)));
                         refresh.emit(());
                     }
@@ -661,10 +669,10 @@ pub fn activations_grid(props: &Props) -> Html {
             Callback::from(move |_e: MouseEvent| {
                 let mut a = (*a_state).clone();
                 let prev = a[cell_index];
-                a[cell_index] = (a[cell_index] + 1.0).max(0.0);
+                a[cell_index] = (a[cell_index] + 1.0).max(0.0).round();
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                s[cell_index] = format_compact_f32(a[cell_index]);
+                s[cell_index] = format!("{}", a[cell_index] as u32);
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone();
@@ -686,10 +694,10 @@ pub fn activations_grid(props: &Props) -> Html {
             Callback::from(move |_e: MouseEvent| {
                 let mut a = (*a_state).clone();
                 let prev = a[cell_index];
-                a[cell_index] = (a[cell_index] - 1.0).clamp(-12.0, 12.0);
+                a[cell_index] = (a[cell_index] - 1.0).max(0.0).round();
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
-                s[cell_index] = format_compact_f32(a[cell_index]);
+                s[cell_index] = format!("{}", a[cell_index] as u32);
                 edit_state.set(s);
                 crate::persistence::set_json(crate::persistence::keys::ACTIVATIONS_VALUES, &a);
                 let mut h = (*histories).clone();
@@ -721,19 +729,19 @@ pub fn activations_grid(props: &Props) -> Html {
                 role={AttrValue::from("spinbutton")}
                 class={AttrValue::from(classes)}
                 tabindex={AttrValue::from(if is_tabstop { "0" } else { "-1" })}
-                aria_label={AttrValue::from(format!("Prime {} index {} value {}{}{}", prime, idx1, val_display,
+                aria_label={AttrValue::from(format!("Prime {} index {} value {}{}{}", prime, idx1, format!("{}", (*a_state)[i] as u32),
                     if is_muted { ", muted" } else { "" }, if is_selected { ", selected" } else { "" }))}
                 aria_rowindex={AttrValue::from(aria_rowindex)}
                 aria_colindex={AttrValue::from(aria_colindex)}
                 aria_selected={AttrValue::from(if is_selected { "true" } else { "false" })}
                 aria_checked={AttrValue::from("false")}
-                aria_valuemin={AttrValue::from("-12")}
+                aria_valuemin={AttrValue::from("0")}
                 aria_valuemax={AttrValue::from("12")}
-                aria_valuenow={AttrValue::from(format_compact_f32((*a_state)[i]))}
-                aria_valuetext={AttrValue::from(format_compact_f32((*a_state)[i]))}
+                aria_valuenow={AttrValue::from(format!("{}", (*a_state)[i] as u32))}
+                aria_valuetext={AttrValue::from(format!("{}", (*a_state)[i] as u32))}
                 header_index={idx1}
                 prime={prime}
-                value_display={AttrValue::from(val_display.clone())}
+                value_display={AttrValue::from(format!("{}", (*a_state)[i] as u32))}
                 input_disabled={false}
                 is_muted={is_muted}
                 on_click={onclick_cell}

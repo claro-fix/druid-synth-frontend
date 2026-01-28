@@ -8,20 +8,6 @@
 //! - `role: String` — The ARIA role for the live region. Default is `"status"`.
 //! - `children: Children` — The content to render inside the live region.
 //!
-//! ## Usage Example
-//! ```rust
-//! use yew::prelude::*;
-//! use crate::components::atoms::LiveRegion;
-//!
-//! #[function_component(App)]
-//! fn app() -> Html {
-//!     html! {
-//!         <LiveRegion aria_live={"polite".to_string()} role={"status".to_string()}>
-//!             {"This content will be announced by screen readers."}
-//!         </LiveRegion>
-//!     }
-//! }
-//! ```
 
 use yew::prelude::*;
 

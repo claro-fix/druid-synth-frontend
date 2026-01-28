@@ -1,3 +1,12 @@
+/* Hide native number input spin buttons (arrows) for all browsers */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield; /* Firefox */
+}
 @font-face{font-family:"Imperial Script"; src:url("../Imperial_Script/ImperialScript-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; font-display:swap}
 /* Activation card styling and state variants */
 .activation-card{background:var(--pfse-surface-secondary); border:1px solid var(--pfse-border-secondary); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; position:relative; min-height:140px}

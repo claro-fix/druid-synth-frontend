@@ -3,6 +3,7 @@ pub mod errors;
 pub mod middleware;
 pub mod routes;
 pub mod storage;
+pub mod validation;
 
 use axum::{
     Router,
@@ -118,6 +119,12 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
         return Err(ApiError::Invalid { code: "empty_document".into(), message: "document must contain at least one entry".into() });
     }
 
+    // Validate all activation vectors in the document (all entries must be non-empty and not all zero)
+    use crate::validation::validate_activations;
+    for entry in &body.document.entries {
+        validate_activations(&entry.args.v)?;
+    }
+
     let include_label = body.include_label;
     let doc = body.document;
     let size = (body.size.width as usize, body.size.height as usize);
@@ -215,6 +222,14 @@ async fn post_preset(
     Json(body): Json<PostPresetBody>,
 ) -> Result<axum::response::Response, ApiError> {
     let fail = matches!(q.fail_on_conflict, Some(v) if v != 0);
+        // Validate activation values before writing preset
+        use crate::validation::validate_activations;
+        // Accept both variants, but treat as f64 for validation (Binary: 1.0/0.0, Counts: as f64)
+        let activations: Vec<f64> = match &body.preset.activation {
+            pf_synth_shared::Activation::Counts { v } => v.iter().map(|&x| x as f64).collect(),
+            pf_synth_shared::Activation::Binary { v } => v.iter().map(|&b| if b { 1.0 } else { 0.0 }).collect(),
+        };
+        validate_activations(&activations)?;
     match crate::storage::write_preset(&state.cfg, &body.name, &body.preset, fail) {
         Ok((hash, final_name)) => {
             let resp_body = serde_json::json!({"hash": hash, "name": final_name});

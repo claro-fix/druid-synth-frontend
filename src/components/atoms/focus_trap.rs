@@ -8,22 +8,6 @@
 //! - `on_deactivate: Option<Callback<()>>` — Optional callback triggered when the focus trap is deactivated.
 //! - `children: Children` — The content to render inside the focus trap.
 //!
-//! ## Usage Example
-//! ```rust
-//! use yew::prelude::*;
-//! use crate::components::atoms::FocusTrap;
-//!
-//! #[function_component(App)]
-//! fn app() -> Html {
-//!     let is_active = use_state(|| true);
-//!
-//!     html! {
-//!         <FocusTrap active={*is_active}>
-//!             <div>{"This is a modal."}</div>
-//!         </FocusTrap>
-//!     }
-//! }
-//! ```
 
 use yew::prelude::*;
 use wasm_bindgen::prelude::*;

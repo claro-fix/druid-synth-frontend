@@ -25,6 +25,12 @@ pub enum ApiError {
     RenderFailed { code: Cow<'static, str>, message: Cow<'static, str> },
     #[error("conflict")]
     Conflict { code: Cow<'static, str>, message: Cow<'static, str> },
+
+    #[error("unsupported value")]
+    UnsupportedValue { message: Cow<'static, str> },
+
+    #[error("invalid activation set")]
+    InvalidActivationSet { message: Cow<'static, str> },
 }
 
 #[derive(Serialize)]
@@ -64,6 +70,18 @@ impl IntoResponse for ApiError {
                 (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response()
             }
             ApiError::Conflict { code, message } => (StatusCode::CONFLICT, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
+
+            ApiError::UnsupportedValue { message } => (
+                StatusCode::BAD_REQUEST,
+                axum::Json(ErrorBody { code: "unsupported_value", message, trace_id: None }),
+            )
+                .into_response(),
+
+            ApiError::InvalidActivationSet { message } => (
+                StatusCode::BAD_REQUEST,
+                axum::Json(ErrorBody { code: "invalid_activation_set", message, trace_id: None }),
+            )
+                .into_response(),
         }
     }
 }

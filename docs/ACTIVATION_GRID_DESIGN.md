@@ -10,8 +10,8 @@ Defines the authoritative visual + interaction specification for the activation 
 - Grid container: `grid-template-columns: repeat(2, minmax(160px, 1fr)); gap: var(--pfse-spacing-3);` (class: `.activation-grid-container`).
 - Card layout (three zones):
   1) Identity row: two equal pills — left `<index>` (monotonic), right `<value>` (prime-at-index including 1). Mute tint applies to both.
-  2) Value row (primary): centered numeric input chip with inline +/- buttons. Input uses the Theta Window style (`tw-input` family) for rounded/material feel. Optional text “Value” caption above on focus. No dedicated “0” button; clamping/typing covers reset.
-  3) Controls row: single speaker toggle (mute/unmute) aligned right; no tile-click-to-mute, no clear button.
+  2) Value row (primary): centered numeric input chip with inline +/- buttons. Input uses the rounded/material feel. Optional text “Value” caption above on focus. No dedicated “0” button; clamping/typing covers reset.
+  3) Single speaker toggle (mute/unmute) activates or deactivates the value.
 
 ## Spacing & Sizing
 - Card padding: `var(--pfse-spacing-3)` outer; internal gap `var(--pfse-spacing-2)`.
@@ -69,20 +69,7 @@ Deprecated (remove in code + CSS): `.row-top`, `.row-coeff`, `.row-incdec`, `.ro
 
 ## Minimalist Principles Applied
 - Hierarchy: Identity pills pair index (monotonic) with prime-at-index to reinforce mapping; value edit sits center stage as primary control.
-- Reduced redundancy: Removed dedicated zero/clear button and tile-click mute; single mute control only.
-- Consistency: Inputs/buttons follow Theta Window form language (rounded/material, accent focus).
 
-## Performance Considerations
-- Still no virtualization for 6-card page; deterministic slice to avoid thrash.
-- Debounce external to card; card emits value changes immediately.
-
-## Future Extensions (Non-blocking)
-- Optional badge for “Muted” beside pills.
-- Tooltip for prime details (factorization) on the prime pill.
-- Long-press repeat for +/- if not yet implemented.
-
-## Dev-only Elements
-- Any instructional tips must remain debug-only (`cfg!(debug_assertions)` or `dev_overlay` feature) and absent in release.
 
 ## Test IDs (v4)
 - `activation-pill-index-<index>` (index pill)
@@ -100,19 +87,4 @@ Deprecated (remove in code + CSS): `.row-top`, `.row-coeff`, `.row-incdec`, `.ro
 - [x] Focus and selection visually distinct.
 - [x] Live regions present & isolated.
 - [x] Paging feedback surfaced via live region.
-- [x] No tile-click side effects (mute/clear removed).
 - [ ] Revalidate contrast if prime hue tints are applied.
-
-## Source of Truth
-Implementation lives in:
-- `src/components/activation_card.rs`
-- `src/components/activations_grid.rs`
-- `style/components/activation_card.css`
-
-Changes to any of the above affecting public layout must update this spec.
-
-## Migration Notes
-- Remove legacy rows/actions (`row-incdec`, `row-mute-clear`, clear/zero buttons) from code and CSS; adopt v4 selectors above.
-- Ensure grid container class is applied (`.activation-grid-container`).
-- Tokenize gaps with `var(--pfse-spacing-*)`; radius and focus ring match Theta Window inputs.
-- Update ARIA/test IDs per v4 list.

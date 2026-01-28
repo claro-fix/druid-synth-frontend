@@ -58,7 +58,9 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                     <div class="activation-value-row" data-testid={format!("activation-value-row-{}", props.header_index)}>
                         <input
                             aria-label={format!("Activation value for prime {} at index {}", prime_display, props.header_index)}
-                            type="text"
+                            type="number"
+                            min="0"
+                            step="1"
                             value={props.value_display.clone()}
                             disabled={props.input_disabled}
                             onkeydown={props.on_keydown.clone()}
@@ -78,7 +80,13 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                             aria-label={if props.is_muted { format!("Unmute activation {} (prime {})", props.header_index, prime_display) } else { format!("Mute activation {} (prime {})", props.header_index, prime_display) }}
                             onclick={props.on_mute.clone()}
                             data-testid={format!("activation-mute-{}", props.header_index)}>
-                            <span aria-hidden="true">{ if props.is_muted { "🔇" } else { "🔊" } }</span>
+                            <span aria-hidden="true">{
+                                match (props.value_display.as_str(), props.is_muted) {
+                                    ("0" | "0.0", _) => html! {},
+                                    (_, false) => html! { "👁️" },
+                                    (_, true) => html! { "🙈" },
+                                }
+                            }</span>
                         </button>
                         <button class="activation-btn activation-btn--inc" aria-label={format!("Increase coefficient {}", props.header_index)} onclick={props.on_inc.clone()} data-testid={format!("activation-inc-{}", props.header_index)}>
                             <span aria-hidden="true">{"+"}</span>
