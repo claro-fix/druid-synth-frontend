@@ -19,6 +19,10 @@
   background: transparent;
   color: var(--pfse-text-high);
   cursor: pointer;
+  transition:
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 
 .effect-rail__add:hover {
@@ -26,9 +30,9 @@
 }
 
 .effect-rail__add:focus-visible,
-.rail-btn:focus-visible {
-  outline: var(--pfse-focus-ring);
-  outline-offset: 2px;
+  .rail-btn:focus-visible {
+    outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+    outline-offset: 2px;
 }
 
 .effect-rail__add-label {
@@ -45,6 +49,9 @@
   background: var(--pfse-surface-secondary);
   min-height: var(--pfse-control-height-md);
   min-width: 180px;
+  transition:
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    background var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 
 .effect-slot--replicator {

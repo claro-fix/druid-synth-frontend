@@ -1,6 +1,19 @@
 /* Component: Tabs/Pips */
 .pip-nav { display: flex; gap: var(--pfse-spacing-2); padding: var(--pfse-spacing-2) var(--pfse-spacing-3); }
-.pip-nav .pip { background: transparent; color: var(--pfse-text-muted); border: none; padding: var(--pfse-spacing-2); cursor: pointer; border-radius: var(--pfse-radius-sm); transition: background 120ms ease, color 120ms ease; }
+.pip-nav .pip {
+	background: transparent;
+	color: var(--pfse-text-muted);
+	border: none;
+	padding: var(--pfse-spacing-2);
+	cursor: pointer;
+	border-radius: var(--pfse-radius-sm);
+	transition:
+		background var(--pfse-anim-micro) var(--pfse-ease-standard),
+		color var(--pfse-anim-micro) var(--pfse-ease-standard);
+}
 .pip-nav .pip.pip--active { color: var(--pfse-text-high); font-weight: 600; border-bottom: 2px solid var(--pfse-accent-primary); }
 .pip-nav .pip:hover { background: var(--pfse-bg-hover); color: var(--pfse-text-high); }
-.pip-nav .pip:focus-visible { outline: 2px solid var(--pfse-focus-ring); outline-offset: 2px; }
+.pip-nav .pip:focus-visible {
+	outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+	outline-offset: 2px;
+}

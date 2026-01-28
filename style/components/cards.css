@@ -7,6 +7,10 @@
   box-sizing: border-box;
   max-width: 100%;
   overflow-wrap: anywhere;
+  transition:
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 .param-row {
   display:flex; 

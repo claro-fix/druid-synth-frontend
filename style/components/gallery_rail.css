@@ -49,6 +49,10 @@
   border: 1px solid var(--pfse-border-secondary);
   background: var(--pfse-surface-primary);
   color: var(--pfse-text-high);
+  transition:
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard);
 }
 
 .rail-chip[aria-pressed="true"],
@@ -63,10 +67,10 @@
 }
 
 .rail-chip:focus-visible,
-.rail-btn:focus-visible,
-.rail-list-item:focus-visible {
-  outline: var(--pfse-focus-ring);
-  outline-offset: 2px;
+  .rail-btn:focus-visible,
+  .rail-list-item:focus-visible {
+    outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+    outline-offset: 2px;
 }
 
 .rail-btn {
