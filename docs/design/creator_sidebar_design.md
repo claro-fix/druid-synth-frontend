@@ -48,12 +48,6 @@ Mobile stacking
 ---------------
 - Same order, single column. effect rail is a horizontal scroll strip at the top of the layer area. Grids collapse to 1-col; keep 12 px vertical gaps.
 
-effect toolbar box anatomy
---------------------
-- Box padding 12 px; 8 px gap between label and controls; 8 px between controls.
-- Title row: effect name, clone, close (Replicator: no close; has toggle for off/ghost/material). Focused box surfaces inline <= / => reposition buttons before the close.
-- Controls row(s): compact inputs; prefer dials/sliders for continuous values (e.g., rotation, mutX/mutY), steppers for K. Inline bypass/off toggle keeps the box in place without deletion.
-- Focused titlebar layout callout: [title text] · ["<="] ["=>"] · [close] · [bypass/off]. Replicator omits close but keeps bypass/off.
 
 State/visibility rules
 ----------------------
