@@ -1,5 +1,20 @@
 /* Component: Activations grid */
-.cell { display: flex; flex-direction: column; align-items: stretch; padding: var(--pfse-spacing-2); background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-secondary); border-radius: var(--pfse-radius-md); text-align: left; font-size: 15px; line-height: var(--pfse-line-height-body); transition: background 160ms ease, outline 80ms ease, box-shadow 160ms ease; }
+.cell {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	padding: var(--pfse-spacing-2);
+	background: var(--pfse-surface-secondary);
+	border: 1px solid var(--pfse-border-secondary);
+	border-radius: var(--pfse-radius-md);
+	text-align: left;
+	font-size: 15px;
+	line-height: var(--pfse-line-height-body);
+	transition:
+		background var(--pfse-anim-swift) var(--pfse-ease-standard),
+		outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+		box-shadow var(--pfse-anim-swift) var(--pfse-ease-standard);
+}
 .cell--selected { outline: 2px solid var(--pfse-accent-primary); }
 .cell--inactive { background: var(--pfse-surface-secondary); }
 .cell--active { background: color-mix(in srgb, var(--pfse-success) 18%, var(--pfse-surface-secondary) 82%); }
@@ -40,9 +55,23 @@
 .cell-prime--primary{font-weight:600; letter-spacing:.5px;}
 
 /* Editable input affordance */
-.coeff-input--editable{cursor:text; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); padding:4px 8px; border-radius:6px; transition:background 140ms ease, box-shadow 140ms ease;}
-.coeff-input--editable:hover{background:var(--pfse-surface-secondary);}
-.coeff-input--editable:focus{outline:none; box-shadow:0 0 0 2px var(--pfse-accent-primary);}
+.coeff-input--editable {
+	cursor: text;
+	background: var(--pfse-surface-primary);
+	border: 1px solid var(--pfse-border-secondary);
+	padding: 4px 8px;
+	border-radius: 6px;
+	transition:
+		background var(--pfse-anim-micro) var(--pfse-ease-standard),
+		box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard);
+}
+.coeff-input--editable:hover {
+	background: var(--pfse-surface-secondary);
+}
+.coeff-input--editable:focus {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--pfse-accent-primary);
+}
 
 /* Zero button (numeric reset) */
 .coeff-zero-btn{min-width:48px; font-size:18px; font-weight:600; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:8px; color:var(--pfse-text-high); text-shadow:0 1px 2px rgba(0,0,0,0.6);}

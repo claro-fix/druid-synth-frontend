@@ -1,4 +1,5 @@
 /* Component: Buttons */
+
 .btn {
   background: var(--pfse-accent-primary);
   color: var(--pfse-bg);
@@ -6,16 +7,30 @@
   border-radius: var(--pfse-radius-sm);
   padding: var(--pfse-spacing-2) var(--pfse-spacing-3);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 80ms ease;
+  transition:
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-instant) var(--pfse-ease-standard);
 }
 
-.btn:focus { outline: var(--pfse-focus-ring); }
+.btn:focus-visible {
+  outline: var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color);
+  outline-offset: 2px;
+}
 
-.btn:hover { background: color-mix(in srgb, var(--pfse-accent-primary) 86%, var(--pfse-surface-primary) 14%); }
+.btn:hover {
+  background: color-mix(in srgb, var(--pfse-accent-primary) 86%, var(--pfse-surface-primary) 14%);
+}
 
-.btn:active { transform: scale(.98); }
+.btn:active {
+  transform: scale(var(--pfse-active-scale));
+}
 
 /* Compact, icon-only swatch button for color picks */
+
 .btn-swatch {
   width: 24px;
   height: 24px;
@@ -27,12 +42,17 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+  transition:
+    background var(--pfse-anim-micro) var(--pfse-ease-standard),
+    border-color var(--pfse-anim-micro) var(--pfse-ease-standard),
+    box-shadow var(--pfse-anim-micro) var(--pfse-ease-standard),
+    outline var(--pfse-anim-instant) var(--pfse-ease-standard),
+    transform var(--pfse-anim-instant) var(--pfse-ease-standard);
 }
 
 .btn-swatch:hover { background: var(--pfse-surface-primary); border-color: var(--pfse-border-secondary); }
 
-.btn-swatch:active { transform: scale(.98); }
+.btn-swatch:active { transform: scale(var(--pfse-active-scale)); }
 
 .btn-swatch[aria-pressed="true"] {
   border-color: var(--pfse-accent-primary);
