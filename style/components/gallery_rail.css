@@ -145,10 +145,6 @@
   gap: var(--pfse-spacing-2);
 }
 
-.rail-section:first-of-type {
-  border-top: none;
-  padding-top: 0;
-}
 
 /* Compact grid helper to prevent input overflow inside rail sections */
 .rail-form-grid {

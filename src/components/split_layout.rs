@@ -534,9 +534,9 @@ pub fn split_layout() -> Html {
             html! {
                 <div data-testid="panel-creator" class="stack-col">
                     <crate::components::layer_list::LayerList />
-                    <div class="rail-card rail-card--stack" role="region" aria-label="Active layer" data-testid="panel-active-layer">
+                    <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
                         <div class="rail-header">
-                            <div class="rail-title">{"Active Layer"}</div>
+                            <div class="rail-title">{"Synthesizer Controls"}</div>
                         </div>
                         <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                             preset={preset.clone()}

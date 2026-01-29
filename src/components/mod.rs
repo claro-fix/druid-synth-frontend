@@ -14,7 +14,6 @@ pub mod color_picker;
 pub mod color_strip;
 pub mod color_strip_store;
 pub mod effect_rail;
-pub mod evolyarn_panel;
 pub mod gallery_grid;
 pub mod history_nav_buttons;
 pub mod history_strip;
@@ -23,7 +22,6 @@ pub mod layer_inspector;
 pub mod layer_list;
 pub mod notification_boundary;
 pub mod pf_synth_controls_panel; // PF Synth Controls Panel (renamed from interactive_panel)
-pub mod pf_synth_params_panel;
 pub mod pip_nav;
 pub mod presets_panel;
 pub mod primary_canvas_row;

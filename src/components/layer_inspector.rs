@@ -217,12 +217,12 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
         })
     };
     html! {
-        <div class="rail-card rail-card--stack" data-testid="layer-args-section">
+        <div class="rail-card rail-card--stack" data-testid="panel-growth-knobs">
             <div class="rail-header">
-                <div class="rail-title">{"PF Synth Args"}</div>
+                <div class="rail-title">{"Growth Knobs"}</div>
             </div>
             <div class="rail-section">
-                <div class="rail-form-grid">
+                <div class="growth-knobs-card rail-form-grid">
                     <label class="column" aria-label="Yarn alpha">
                         <span class="caption text-dim">{"Yarn α"}</span>
                         <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_alpha)} oninput={on_yarn_alpha} class="input" />
@@ -239,8 +239,8 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                         <span class="caption text-dim">{"Evolution β"}</span>
                         <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_beta)} oninput={on_evol_beta} class="input" />
                     </label>
-                    <label class="column" aria-label="Radial scale px">
-                        <span class="caption text-dim">{"Radial scale (px)"}</span>
+                    <label class="column" aria-label="Zoom Factor">
+                        <span class="caption text-dim">{"Zoom Factor"}</span>
                         <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
                     </label>
                 </div>
@@ -851,7 +851,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                         })
                     }}
                 >
-                    <div class="rail-title">{"Traces"}</div>
+                    <div class="rail-title">{"Tracing & Shading"}</div>
                     <div class="rail-actions gap-4">
                         <button class="rail-btn" aria-label="Duplicate trace" onclick={on_duplicate_trace.clone()}> {"Duplicate"} </button>
                         <button class="rail-btn" aria-label="Delete trace" onclick={on_delete_trace.clone()} disabled={trace_count <= 1}> {"Delete"} </button>
@@ -896,7 +896,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                         <button class="rail-btn" aria-label="Move trace left" onclick={on_move_trace_left.clone()} disabled={*selected_trace == 0}> {"←"} </button>
                         <button class="rail-btn" aria-label="Move trace right" onclick={on_move_trace_right.clone()} disabled={*selected_trace + 1 >= trace_count}> {"→"} </button>
                     </div>
-                    <div class="stack-4" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
+                    <div class="rail-card stack-4 trace-shade-editor" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
                         <div class="trace-form-grid" style="--trace-col-width: 160px;">
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>

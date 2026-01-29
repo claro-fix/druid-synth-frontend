@@ -1,3 +1,16 @@
+.fade-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--pfse-anim-micro) var(--pfse-ease-standard);
+}
+
+.fade-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--pfse-anim-micro) var(--pfse-ease-standard);
+}
 /* Hide native number input spin buttons (arrows) for all browsers */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
@@ -6,6 +19,17 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 input[type="number"] {
   -moz-appearance: textfield; /* Firefox */
+  background-color: var(--pfse-surface-secondary);
+  border-radius: var(--pfse-radius-md);
+  padding: var(--pfse-spacing-2);
+  color: var(--pfse-text-high);
+  font-family: var(--pfse-font-mono);
+  border: 1px solid var(--pfse-border-secondary);
+}
+
+/* labels above the numeric inputs */
+label span.caption {
+  margin-bottom: var(--pfse-spacing-2)
 }
 @font-face{font-family:"Imperial Script"; src:url("../Imperial_Script/ImperialScript-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; font-display:swap}
 /* Activation card styling and state variants */
@@ -20,7 +44,6 @@ input[type="number"] {
 /* State classes based on value sign & mute */
 .cell--pos .activation-card-weight{color:var(--success)}
 .cell--neg .activation-card-weight{color:var(--danger)}
-.cell--muted{opacity:.45; filter:saturate(.3)}
 .cell--muted .activation-card-weight{color:var(--muted)}
 
 /* Nonzero cue: accent rail + squared top-left */
@@ -43,7 +66,7 @@ input[type="number"] {
 .activation-pill{flex:1; background:var(--pfse-surface-primary); border:1px solid var(--pfse-border-secondary); border-radius:var(--pfse-radius-md); padding:6px 10px; text-align:center; font-size:14px; font-weight:600; letter-spacing:.3px}
 .activation-pill--meta{flex:0 0 auto; min-width:72px; letter-spacing:.15px; font-size:20px; font-weight:600; color:var(--pfse-text-high); font-family:"Imperial Script","Space Grotesk",system-ui,sans-serif; line-height:1.05}
 .activation-value-row{display:flex; gap:var(--pfse-spacing-2); align-items:center; justify-content:center}
-.activation-value-input{flex:1; min-width:120px; text-align:left}
+.activation-value-input{flex:1; min-width:120px; text-align:center}
 .activation-actions-row{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--pfse-spacing-2); align-items:center}
 .activation-btn {
   display: inline-flex;

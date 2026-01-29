@@ -141,6 +141,9 @@ pub fn activations_grid(props: &Props) -> Html {
     let grid_css = "display:grid; grid-template-columns: repeat(2, minmax(160px, 1fr)); gap:10px;";
     let mut cells: Vec<Html> = Vec::new();
 
+    // Local state: Hide Empty Channels filter
+    let hide_empty = use_state(|| false);
+
     // Selection & history state (component-local, ephemeral)
     let selection = use_state(|| Vec::<usize>::new());
     // Focus is independent of selection for accessibility & navigation.
@@ -166,12 +169,18 @@ pub fn activations_grid(props: &Props) -> Html {
                                                          // Filters & mode state
     let filters_state = use_state(FilterState::default);
 
-    // Visible indices computed from filters; recompute when activations or filters change.
+    // Visible indices computed from filters and Hide Empty Channels; recompute when activations, filters, or hide_empty change.
     let visible_indices = {
         let activations = (*props.activations).clone();
         let f = (*filters_state).clone();
-        // Borrow primes directly (Vec<u32>) — cloning would allocate unnecessarily.
-        use_memo((activations, primes.clone(), f), move |(acts, prs, fref)| compute_visible_indices(&acts[..], &prs[..], fref))
+        let hide_empty = *hide_empty;
+        use_memo((activations, primes.clone(), f, hide_empty), move |(acts, prs, fref, hide_empty)| {
+            let mut indices = compute_visible_indices(&acts[..], &prs[..], fref);
+            if *hide_empty {
+                indices.retain(|&i| acts[i] != 0.0);
+            }
+            indices
+        })
     };
     crate::log(&format!("ActivationsGrid: visible_indices={} (values={}, primes={})", (*visible_indices).len(), (*props.activations).len(), primes.len()));
 
@@ -771,10 +780,26 @@ pub fn activations_grid(props: &Props) -> Html {
             }
         })
     };
+    let hide_empty_cb = {
+        let hide_empty = hide_empty.clone();
+        Callback::from(move |e: yew::events::Event| {
+            let input = e.target_dyn_into::<web_sys::HtmlInputElement>();
+            if let Some(input) = input {
+                hide_empty.set(input.checked());
+            }
+        })
+    };
     let toolbar = html! {
-    <div class="toolbar mb-2">
+        <div class="toolbar mb-2">
             <div class="row gap-2 wrap align-end mb-1">
-                <></>
+                <label style="user-select:none; display:flex; align-items:center; gap:6px; font-size:14px;">
+                    <input type="checkbox"
+                        checked={*hide_empty}
+                        onchange={hide_empty_cb}
+                        aria-label="Hide Empty Channels"
+                    />
+                    {"Hide Empty Channels"}
+                </label>
                 <crate::components::activation_pager::ActivationPager
                     current_page_label={format!("Page {} of {}", current_page_1based, total_pages)}
                     current_page_value={current_page_1based.to_string()}
@@ -783,13 +808,6 @@ pub fn activations_grid(props: &Props) -> Html {
                     on_page_input_blur={on_page_input_blur}
                 />
             </div>
-            <span class="flex-1"></span>
-            <crate::components::undo_redo_controls::UndoRedoControls
-                can_undo={{ let sel = selection.clone(); let h = (*cell_histories).clone(); sel.len()==1 && { let i=sel[0]; i < h.len() && h[i].can_undo() } }}
-                can_redo={{ let sel = selection.clone(); let h = (*cell_histories).clone(); sel.len()==1 && { let i=sel[0]; i < h.len() && h[i].can_redo() } }}
-                on_undo={{ let sel = selection.clone(); let do_cell_undo = do_cell_undo.clone(); Callback::from(move |_| { let v = (*sel).clone(); if v.len()==1 { do_cell_undo(v[0]); } }) }}
-                on_redo={{ let sel = selection.clone(); let do_cell_redo = do_cell_redo.clone(); Callback::from(move |_| { let v = (*sel).clone(); if v.len()==1 { do_cell_redo(v[0]); } }) }}
-            />
         </div>
     };
 
@@ -797,18 +815,8 @@ pub fn activations_grid(props: &Props) -> Html {
     let cells_fragment = html! { { for cells } };
 
     let out = html! {
-        <div class="activations-grid-card" role="region" tabindex={"0"} onkeydown={on_keydown}>
-            <div class="activations-grid-header">{"Activations"}</div>
-            <details class="activations-grid-help">
-                <summary>{"How Activations Work"}</summary>
-                <ul class="activations-help-points">
-                    <li>{"Each coefficient targets its prime number directly (index = position, prime = numeric)."}</li>
-                    <li>{"Nonzero values highlight the cell; muted state desaturates the card."}</li>
-                    <li>{"Use the inline ± controls to adjust, or click the value to type a new number (clamped to range)."}</li>
-                    <li>{"Mute via the speaker toggle; muting does not clear the numeric value."}</li>
-                    <li>{"Pager arrows ⬅️ ➡️ move pages; type a page number and blur to jump."}</li>
-                </ul>
-            </details>
+        <div class="activations-grid-card" role="region" aria-label="Source Channels" tabindex={"0"} onkeydown={on_keydown}>
+            <div class="activations-grid-header">{"Source Channels"}</div>
             <div id="aria-status-render" aria-live="polite" class="sr-only">{(*render_live).clone()}</div>
             <div id="aria-status-zoom" aria-live="polite" class="sr-only">{(*zoom_live).clone()}</div>
             {toolbar}

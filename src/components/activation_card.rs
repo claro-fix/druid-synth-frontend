@@ -66,7 +66,15 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                             onkeydown={props.on_keydown.clone()}
                             oninput={props.on_input.clone()}
                             onblur={props.on_blur.clone()}
-                            class={classes!("activation-value-input", "tw-input")}
+                            class={classes!(
+                                "activation-value-input",
+                                "tw-input",
+                                if props.value_display.as_str() != "0" && props.value_display.as_str() != "0.0" {
+                                    "fade-visible"
+                                } else {
+                                    "fade-hidden"
+                                }
+                            )}
                             data-testid={format!("activation-value-input-{}", props.header_index)}
                         />
                     </div>
@@ -75,18 +83,25 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                             <span aria-hidden="true">{"−"}</span>
                         </button>
                         <button
-                            class={classes!("activation-btn", "activation-btn--mute", if props.is_muted { "is-muted" } else { "" })}
+                            class={classes!(
+                                "activation-btn",
+                                "activation-btn--mute",
+                                if props.is_muted { "is-muted" } else { "" },
+                                if props.value_display.as_str() != "0" && props.value_display.as_str() != "0.0" {
+                                    "fade-visible"
+                                } else {
+                                    "fade-hidden"
+                                }
+                            )}
                             aria-pressed={if props.is_muted { "true" } else { "false" }}
                             aria-label={if props.is_muted { format!("Unmute activation {} (prime {})", props.header_index, prime_display) } else { format!("Mute activation {} (prime {})", props.header_index, prime_display) }}
                             onclick={props.on_mute.clone()}
                             data-testid={format!("activation-mute-{}", props.header_index)}>
-                            <span aria-hidden="true">{
-                                match (props.value_display.as_str(), props.is_muted) {
-                                    ("0" | "0.0", _) => html! {},
-                                    (_, false) => html! { "👁️" },
-                                    (_, true) => html! { "🙈" },
-                                }
-                            }</span>
+                            <span
+                                aria-hidden="true"
+                            >
+                                { if props.is_muted { html! { "🙈" } } else { html! { "👁️" } } }
+                            </span>
                         </button>
                         <button class="activation-btn activation-btn--inc" aria-label={format!("Increase coefficient {}", props.header_index)} onclick={props.on_inc.clone()} data-testid={format!("activation-inc-{}", props.header_index)}>
                             <span aria-hidden="true">{"+"}</span>

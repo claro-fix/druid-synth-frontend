@@ -7,7 +7,6 @@
 /* Stack helpers (vertical rhythm) */
 .stack-4 > * + * { margin-top: var(--pfse-spacing-1); }
 .stack-8 > * + * { margin-top: var(--pfse-spacing-2); }
-.stack-12 > * + * { margin-top: var(--pfse-spacing-3); }
 .stack-16 > * + * { margin-top: var(--pfse-spacing-4); }
 .stack-24 > * + * { margin-top: var(--pfse-spacing-5); }
 

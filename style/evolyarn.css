@@ -10,3 +10,4 @@
 .param-slider { width: 100%; max-width: 420px; height: 20px; }
 /* Compact layout adaptation for narrow panels */
 @media (min-width: 920px) { .evolyarn-grid { grid-template-columns: 1fr; } }
+
