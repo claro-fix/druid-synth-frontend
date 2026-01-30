@@ -813,8 +813,6 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
 
     let active_trace = meta.traces.get((*selected_trace).min(meta.traces.len().saturating_sub(1))).cloned().unwrap_or_default();
     let trace_count = meta.traces.len();
-    let theta_start_timer = use_mut_ref(|| Option::<Timeout>::None);
-    let theta_end_timer = use_mut_ref(|| Option::<Timeout>::None);
     {
         let trace_fill_picker_open = trace_fill_picker_open.clone();
         let render_mode = active_trace.render_mode.clone();
@@ -898,6 +896,33 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                     </div>
                     <div class="rail-card stack-4 trace-shade-editor" role="region" aria-label="Trace settings" key={format!("trace-{}", active_trace.id)}>
                         <div class="trace-form-grid" style="--trace-col-width: 160px;">
+                            <div class="column" aria-label="Render mode">
+                                <span class="caption text-dim">{"Render mode"}</span>
+                                <div class="row gap-4 items-center">
+                                    <button
+                                        class={classes!("btn", matches!(active_trace.render_mode, TraceRenderMode::Stroke).then_some("btn-primary").unwrap_or("btn-ghost"))}
+                                        aria-pressed={matches!(active_trace.render_mode, TraceRenderMode::Stroke).to_string()}
+                                        onclick={{
+                                            let metas = metas_state.clone();
+                                            let selected_trace = selected_trace.clone();
+                                            Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Stroke))
+                                        }}
+                                    >
+                                        {"Stroke"}
+                                    </button>
+                                    <button
+                                        class={classes!("btn", matches!(active_trace.render_mode, TraceRenderMode::Points).then_some("btn-primary").unwrap_or("btn-ghost"))}
+                                        aria-pressed={matches!(active_trace.render_mode, TraceRenderMode::Points).to_string()}
+                                        onclick={{
+                                            let metas = metas_state.clone();
+                                            let selected_trace = selected_trace.clone();
+                                            Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Points))
+                                        }}
+                                    >
+                                        {"Points"}
+                                    </button>
+                                </div>
+                            </div>
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>
                                 <select class="input input--select" value={format!("{:?}", display_theta_preset(&active_trace))}
@@ -939,72 +964,6 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     <option value="Custom" disabled={true} hidden={true}>{"Custom"}</option>
                                     { for THETA_PRESET_CATALOG.iter().map(|p| html!{ <option value={crate::theta::theta_preset_code(*p)}>{ trace_preset_label(*p) }</option> }) }
                                 </select>
-                            </label>
-                            <label class="column" aria-label="Theta start">
-                                <span class="caption text-dim">{"Theta start"}</span>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={format!("{:.4}", active_trace.theta_start)}
-                                    oninput={{
-                                        let metas = metas_state.clone();
-                                        let selected_trace = selected_trace.clone();
-                                        let timer = theta_start_timer.clone();
-                                        Callback::from(move |e: InputEvent| {
-                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                let raw_input = inp.value();
-                                                if let Some(handle) = timer.borrow_mut().take() {
-                                                    handle.cancel();
-                                                }
-                                                let metas = metas.clone();
-                                                let selected_trace = selected_trace.clone();
-                                                *timer.borrow_mut() = Some(Timeout::new(500, move || {
-                                                    if let Ok(raw) = raw_input.parse::<f64>() {
-                                                        update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
-                                                            t.theta_start = raw;
-                                                            t.theta_preset = TraceThetaPreset::Custom;
-                                                        });
-                                                    }
-                                                }));
-                                            }
-                                        })
-                                    }}
-                                    class="input input--numeric"
-                                    aria-label="Theta start"
-                                />
-                            </label>
-                            <label class="column" aria-label="Theta end">
-                                <span class="caption text-dim">{"Theta end"}</span>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={format!("{:.4}", active_trace.theta_end)}
-                                    oninput={{
-                                        let metas = metas_state.clone();
-                                        let selected_trace = selected_trace.clone();
-                                        let timer = theta_end_timer.clone();
-                                        Callback::from(move |e: InputEvent| {
-                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                let raw_input = inp.value();
-                                                if let Some(handle) = timer.borrow_mut().take() {
-                                                    handle.cancel();
-                                                }
-                                                let metas = metas.clone();
-                                                let selected_trace = selected_trace.clone();
-                                                *timer.borrow_mut() = Some(Timeout::new(500, move || {
-                                                    if let Ok(raw) = raw_input.parse::<f64>() {
-                                                        update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
-                                                            t.theta_end = raw;
-                                                            t.theta_preset = TraceThetaPreset::Custom;
-                                                        });
-                                                    }
-                                                }));
-                                            }
-                                        })
-                                    }}
-                                    class="input input--numeric"
-                                    aria-label="Theta end"
-                                />
                             </label>
                             <label class="column" aria-label="Stroke width">
                                 <span class="caption text-dim">{"Stroke width (px)"}</span>
@@ -1159,33 +1118,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             </div>
                         </div>
                         <div class="rail-form-grid">
-                            <div class="column" aria-label="Render mode">
-                                <span class="caption text-dim">{"Render mode"}</span>
-                                <div class="row gap-4 items-center">
-                                    <button
-                                        class={classes!("btn", matches!(active_trace.render_mode, TraceRenderMode::Stroke).then_some("btn-primary").unwrap_or("btn-ghost"))}
-                                        aria-pressed={matches!(active_trace.render_mode, TraceRenderMode::Stroke).to_string()}
-                                        onclick={{
-                                            let metas = metas_state.clone();
-                                            let selected_trace = selected_trace.clone();
-                                            Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Stroke))
-                                        }}
-                                    >
-                                        {"Stroke"}
-                                    </button>
-                                    <button
-                                        class={classes!("btn", matches!(active_trace.render_mode, TraceRenderMode::Points).then_some("btn-primary").unwrap_or("btn-ghost"))}
-                                        aria-pressed={matches!(active_trace.render_mode, TraceRenderMode::Points).to_string()}
-                                        onclick={{
-                                            let metas = metas_state.clone();
-                                            let selected_trace = selected_trace.clone();
-                                            Callback::from(move |_| update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Points))
-                                        }}
-                                    >
-                                        {"Points"}
-                                    </button>
-                                </div>
-                            </div>
+                            
                             <label class="column" aria-label="Shading preset">
                                 <span class="caption text-dim">{"Shading preset"}</span>
                                 <select class="input" value={format!("{:?}", active_trace.shading)}
