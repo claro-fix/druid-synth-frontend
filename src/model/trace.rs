@@ -154,3 +154,26 @@ impl Default for TraceState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theta::THETA_PRESET_CATALOG;
+    use crate::core::theta_preset_window;
+    use crate::theta::match_theta_window;
+
+    #[test]
+    fn trace_theta_preset_roundtrip_and_match_with_epsilon() {
+        let eps = 0.001;
+        for &preset in THETA_PRESET_CATALOG.iter() {
+            // Roundtrip: from_theta_preset -> as_theta_preset
+            let ttp = TraceThetaPreset::from_theta_preset(preset);
+            assert_eq!(ttp.as_theta_preset(), Some(preset));
+
+            // Match by preset window using the allowed epsilon.
+            let (minv, maxv) = theta_preset_window(preset);
+            let matched = match_theta_window(minv, maxv, eps);
+            assert_eq!(matched, Some(preset), "preset {:?} failed to match window", preset);
+        }
+    }
+}
