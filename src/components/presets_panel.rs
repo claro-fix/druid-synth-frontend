@@ -64,11 +64,9 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    match retry_once_on_500(
-                        || crate::api2::presets_client::wasm::list(),
-                        toast_api.as_ref(),
-                        "Server unavailable. Please try again later."
-                    ).await {
+                    match retry_once_on_500(|| crate::api2::presets_client::wasm::list(), toast_api.as_ref(), "Server unavailable. Please try again later.")
+                        .await
+                    {
                         Ok(mut list) => {
                             list.entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                             // Clear selection if missing
@@ -98,11 +96,8 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
             wasm_bindgen_futures::spawn_local(async move {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let _ = retry_once_on_500(
-                        || crate::api2::presets_client::wasm::list(),
-                        toast_api.as_ref(),
-                        "Server unavailable. Please try again later."
-                    ).await;
+                    let _ = retry_once_on_500(|| crate::api2::presets_client::wasm::list(), toast_api.as_ref(), "Server unavailable. Please try again later.")
+                        .await;
                 }
             });
             || ()
@@ -130,8 +125,10 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                         match retry_once_on_500(
                             || crate::api2::presets_client::wasm::save(&name, &p, fail_on_conflict),
                             toast_api.as_ref(),
-                            "Server unavailable. Please try again later."
-                        ).await {
+                            "Server unavailable. Please try again later.",
+                        )
+                        .await
+                        {
                             Ok(resp) => {
                                 if let Some(api) = toast_api.as_ref() {
                                     api.add.emit(crate::components::toast::ToastRequest {
@@ -190,8 +187,10 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                     match retry_once_on_500(
                         || crate::api2::presets_client::wasm::delete(&hash),
                         toast_api.as_ref(),
-                        "Server unavailable. Please try again later."
-                    ).await {
+                        "Server unavailable. Please try again later.",
+                    )
+                    .await
+                    {
                         Ok(()) => {
                             if let Some(api) = toast_api.as_ref() {
                                 api.add.emit(crate::components::toast::ToastRequest {
@@ -240,8 +239,10 @@ pub fn presets_panel(props: &PresetsPanelProps) -> Html {
                     match retry_once_on_500(
                         || crate::api2::presets_client::wasm::get(&hash),
                         toast_api2.as_ref(),
-                        "Server unavailable. Please try again later."
-                    ).await {
+                        "Server unavailable. Please try again later.",
+                    )
+                    .await
+                    {
                         Ok(p) => {
                             preset2.set(p);
                         }

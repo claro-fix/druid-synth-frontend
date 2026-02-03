@@ -28,50 +28,39 @@ pub fn focus_trap(props: &FocusTrapProps) -> Html {
     let node_ref_clone = node_ref.clone(); // Clone the NodeRef before moving it into the closure
     let active = props.active;
 
-    use_effect_with(
-        active,
-        move |active| {
-            if *active {
-                let trap_element = node_ref_clone.cast::<web_sys::HtmlElement>().unwrap();
-                let previously_focused = web_sys::window()
-                    .unwrap()
-                    .document()
-                    .unwrap()
-                    .active_element();
+    use_effect_with(active, move |active| {
+        if *active {
+            let trap_element = node_ref_clone.cast::<web_sys::HtmlElement>().unwrap();
+            let previously_focused = web_sys::window().unwrap().document().unwrap().active_element();
 
-                let trap_element_clone = trap_element.clone();
-                let focus_listener = Closure::wrap(Box::new(move |event: web_sys::FocusEvent| {
-                    if let Some(target) = event.target() {
-                        if let Some(target_node) = target.dyn_ref::<web_sys::Node>() {
-                            if !trap_element_clone.contains(Some(target_node)) {
-                                let _ = trap_element_clone.focus();
-                            }
+            let trap_element_clone = trap_element.clone();
+            let focus_listener = Closure::wrap(Box::new(move |event: web_sys::FocusEvent| {
+                if let Some(target) = event.target() {
+                    if let Some(target_node) = target.dyn_ref::<web_sys::Node>() {
+                        if !trap_element_clone.contains(Some(target_node)) {
+                            let _ = trap_element_clone.focus();
                         }
                     }
-                }) as Box<dyn FnMut(_)>);
+                }
+            }) as Box<dyn FnMut(_)>);
 
-                trap_element
-                    .add_event_listener_with_callback("focusin", focus_listener.as_ref().unchecked_ref())
-                    .unwrap();
-                let focus_listener = Some(focus_listener);
+            trap_element.add_event_listener_with_callback("focusin", focus_listener.as_ref().unchecked_ref()).unwrap();
+            let focus_listener = Some(focus_listener);
 
-                return Box::new(move || {
-                    if let Some(listener) = focus_listener {
-                        trap_element
-                            .remove_event_listener_with_callback("focusin", listener.as_ref().unchecked_ref())
-                            .unwrap();
+            return Box::new(move || {
+                if let Some(listener) = focus_listener {
+                    trap_element.remove_event_listener_with_callback("focusin", listener.as_ref().unchecked_ref()).unwrap();
+                }
+                if let Some(prev) = previously_focused {
+                    if let Ok(prev_element) = prev.dyn_into::<web_sys::HtmlElement>() {
+                        let _ = prev_element.focus();
                     }
-                    if let Some(prev) = previously_focused {
-                        if let Ok(prev_element) = prev.dyn_into::<web_sys::HtmlElement>() {
-                            let _ = prev_element.focus();
-                        }
-                    }
-                }) as Box<dyn FnOnce()>;
-            }
+                }
+            }) as Box<dyn FnOnce()>;
+        }
 
-            Box::new(|| {}) as Box<dyn FnOnce()>
-        },
-    );
+        Box::new(|| {}) as Box<dyn FnOnce()>
+    });
 
     html! {
         <div ref={node_ref} tabindex="-1" aria-modal={props.active.to_string()}>
@@ -88,11 +77,7 @@ mod tests {
 
     #[test]
     fn renders_children_when_active() {
-        let props = FocusTrapProps {
-            active: true,
-            on_deactivate: None,
-            children: Children::new(vec![html! { "child" }]),
-        };
+        let props = FocusTrapProps { active: true, on_deactivate: None, children: Children::new(vec![html! { "child" }]) };
         let vnode = html! { <FocusTrap ..props /> };
         match vnode {
             VNode::VTag(vtag) => {
@@ -110,11 +95,7 @@ mod tests {
 
     #[test]
     fn sets_aria_modal_attribute() {
-        let props = FocusTrapProps {
-            active: true,
-            on_deactivate: None,
-            children: Children::new(vec![]),
-        };
+        let props = FocusTrapProps { active: true, on_deactivate: None, children: Children::new(vec![]) };
         let vnode = html! { <FocusTrap ..props /> };
         match vnode {
             VNode::VTag(vtag) => {

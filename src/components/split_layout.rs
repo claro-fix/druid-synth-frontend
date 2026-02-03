@@ -1198,8 +1198,8 @@ pub fn split_layout() -> Html {
                             content_height={*height_px_state} />
                     } } else { html!{} } }
                 </div>
-                
-                
+
+
             </div>
         </div>
         </>

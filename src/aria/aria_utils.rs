@@ -29,7 +29,7 @@ mod tests {
     #[test]
     fn test_aria_label() {
         assert_eq!(aria_label("Play"), ("aria-label", "Play".to_string()));
-        assert_eq!(aria_label("") , ("aria-label", "".to_string()));
+        assert_eq!(aria_label(""), ("aria-label", "".to_string()));
         assert_eq!(aria_label("Special: !@#"), ("aria-label", "Special: !@#".to_string()));
     }
 

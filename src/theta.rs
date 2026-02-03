@@ -19,8 +19,16 @@ pub const DEFAULT_THETA_MIN: f32 = -(SD as f32);
 pub const DEFAULT_THETA_MAX: f32 = SD as f32;
 
 /// Canonical ordered presets A–H covering [-SD, SD] in 2π-wide bands.
-pub const ALL_THETA_PRESETS: [TraceThetaPreset; 8] =
-    [TraceThetaPreset::A, TraceThetaPreset::B, TraceThetaPreset::C, TraceThetaPreset::D, TraceThetaPreset::E, TraceThetaPreset::F, TraceThetaPreset::G, TraceThetaPreset::H];
+pub const ALL_THETA_PRESETS: [TraceThetaPreset; 8] = [
+    TraceThetaPreset::A,
+    TraceThetaPreset::B,
+    TraceThetaPreset::C,
+    TraceThetaPreset::D,
+    TraceThetaPreset::E,
+    TraceThetaPreset::F,
+    TraceThetaPreset::G,
+    TraceThetaPreset::H,
+];
 
 /// Full preset catalog including extended named ranges.
 pub const THETA_PRESET_CATALOG: [TraceThetaPreset; 15] = [

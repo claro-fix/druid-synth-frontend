@@ -71,17 +71,13 @@ impl IntoResponse for ApiError {
             }
             ApiError::Conflict { code, message } => (StatusCode::CONFLICT, axum::Json(ErrorBody { code: &code, message, trace_id: None })).into_response(),
 
-            ApiError::UnsupportedValue { message } => (
-                StatusCode::BAD_REQUEST,
-                axum::Json(ErrorBody { code: "unsupported_value", message, trace_id: None }),
-            )
-                .into_response(),
+            ApiError::UnsupportedValue { message } => {
+                (StatusCode::BAD_REQUEST, axum::Json(ErrorBody { code: "unsupported_value", message, trace_id: None })).into_response()
+            }
 
-            ApiError::InvalidActivationSet { message } => (
-                StatusCode::BAD_REQUEST,
-                axum::Json(ErrorBody { code: "invalid_activation_set", message, trace_id: None }),
-            )
-                .into_response(),
+            ApiError::InvalidActivationSet { message } => {
+                (StatusCode::BAD_REQUEST, axum::Json(ErrorBody { code: "invalid_activation_set", message, trace_id: None })).into_response()
+            }
         }
     }
 }

@@ -1127,7 +1127,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             </div>
                         </div>
                         <div class="rail-form-grid">
-                            
+
                             <label class="column" aria-label="Shading preset">
                                 <span class="caption text-dim">{"Shading preset"}</span>
                                 <select class="input" value={format!("{:?}", active_trace.shading)}

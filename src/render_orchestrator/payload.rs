@@ -624,8 +624,7 @@ mod tests {
         let flat_fill = second_fill.get("Flat").expect("flat fill variant");
         let alpha = flat_fill.get("alpha").and_then(|v| v.as_f64()).expect("alpha present");
         assert!((alpha - 1.0).abs() < 1e-6, "points mode should force alpha to 1.0");
-        let flat_color: Color = serde_json::from_value(flat_fill.get("color").cloned().expect("flat fill color"))
-            .expect("flat fill color decode");
+        let flat_color: Color = serde_json::from_value(flat_fill.get("color").cloned().expect("flat fill color")).expect("flat fill color decode");
         assert!((flat_color.b - 1.0).abs() < 1e-6, "flat fill should reuse stroke color for points mode");
         assert!((flat_color.a - 0.9).abs() < 1e-6, "fill color alpha should match stroke alpha in points mode");
     }

@@ -27,10 +27,7 @@ pub fn theme_provider(props: &ThemeProviderProps) -> Html {
         })
     };
 
-    let context = ThemeContext {
-        theme: (*theme).clone(),
-        toggle_theme,
-    };
+    let context = ThemeContext { theme: (*theme).clone(), toggle_theme };
 
     html! {
         <ContextProvider<ThemeContext> context={context}>
@@ -49,10 +46,7 @@ mod tests {
 
     #[test]
     fn renders_children() {
-        let props = ThemeProviderProps {
-            theme: "dark".to_string(),
-            children: Children::new(vec![html! { "theme child" }]),
-        };
+        let props = ThemeProviderProps { theme: "dark".to_string(), children: Children::new(vec![html! { "theme child" }]) };
         let vnode = html! { <ThemeProvider ..props /> };
         match vnode {
             VNode::VTag(vtag) => {
@@ -70,10 +64,7 @@ mod tests {
 
     #[test]
     fn sets_data_theme_attribute() {
-        let props = ThemeProviderProps {
-            theme: "light".to_string(),
-            children: Children::new(vec![]),
-        };
+        let props = ThemeProviderProps { theme: "light".to_string(), children: Children::new(vec![]) };
         let vnode = html! { <ThemeProvider ..props /> };
         match vnode {
             VNode::VTag(vtag) => {

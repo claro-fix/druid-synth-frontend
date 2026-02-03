@@ -48,6 +48,8 @@ pub struct RenderArgs {
 }
 pub mod activation_layout;
 mod app_provider;
+pub mod aria;
+pub mod classnames;
 pub mod formatting; // Shared numeric formatting utilities (DISPLAY_PRECISION_MAX, format_compact_f32)
 pub mod granularity; // Task 61: slider granularity & snapping helpers
 pub mod layer_validation;
@@ -60,8 +62,6 @@ pub mod theta; // theta presets and Shadow Domain helpers
 pub mod validation; // Task 60: theta domain validation helpers
 mod view;
 pub mod virtualization; // virtualization helpers, snapshot model & buffer, history ring buffer // activation grid pure helpers (state classification, formatting)
-pub mod aria;
-pub mod classnames;
 
 pub use crate::history_helpers::history_filter_visible;
 

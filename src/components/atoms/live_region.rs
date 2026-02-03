@@ -38,11 +38,7 @@ mod tests {
 
     #[test]
     fn renders_children() {
-        let props = LiveRegionProps {
-            aria_live: "polite".to_string(),
-            role: "status".to_string(),
-            children: Children::new(vec![html! { "live child" }]),
-        };
+        let props = LiveRegionProps { aria_live: "polite".to_string(), role: "status".to_string(), children: Children::new(vec![html! { "live child" }]) };
         let vnode = html! { <LiveRegion ..props /> };
         match vnode {
             VNode::VTag(vtag) => {
@@ -60,11 +56,7 @@ mod tests {
 
     #[test]
     fn sets_aria_and_role_attributes() {
-        let props = LiveRegionProps {
-            aria_live: "assertive".to_string(),
-            role: "alert".to_string(),
-            children: Children::new(vec![]),
-        };
+        let props = LiveRegionProps { aria_live: "assertive".to_string(), role: "alert".to_string(), children: Children::new(vec![]) };
         let vnode = html! { <LiveRegion ..props /> };
         match vnode {
             VNode::VTag(vtag) => {

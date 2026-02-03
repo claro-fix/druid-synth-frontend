@@ -593,7 +593,16 @@ mod tests {
     fn domain_mode_to_window_mapping() {
         let start = -SD;
         let step = THETA_SEGMENT_WIDTH;
-        let presets = [TraceThetaPreset::A, TraceThetaPreset::B, TraceThetaPreset::C, TraceThetaPreset::D, TraceThetaPreset::E, TraceThetaPreset::F, TraceThetaPreset::G, TraceThetaPreset::H];
+        let presets = [
+            TraceThetaPreset::A,
+            TraceThetaPreset::B,
+            TraceThetaPreset::C,
+            TraceThetaPreset::D,
+            TraceThetaPreset::E,
+            TraceThetaPreset::F,
+            TraceThetaPreset::G,
+            TraceThetaPreset::H,
+        ];
         for (idx, preset) in presets.iter().enumerate() {
             let expected_min = start + step * idx as f64;
             let expected_max = start + step * (idx as f64 + 1.0);

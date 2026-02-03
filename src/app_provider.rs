@@ -265,4 +265,3 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
 }
 
 // Add a function to validate activation values
-
