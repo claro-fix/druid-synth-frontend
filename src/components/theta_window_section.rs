@@ -16,7 +16,8 @@
 //! - `render_trigger`: Callback<RenderRequest> – used to request auto render on composition changes.
 //! Determinism: No timers; debounced behavior left to parent if desired.
 use yew::prelude::*;
-use crate::core::{DomainMode, ThetaPreset};
+use crate::core::DomainMode;
+use crate::model::trace::TraceThetaPreset;
 use crate::formatting::format_compact_f32;
 use crate::theta::{DEFAULT_THETA_MAX, DEFAULT_THETA_MIN, THETA_PRESET_CATALOG};
 use crate::validation::{validate_theta_domain, ValidationError};
@@ -29,23 +30,24 @@ pub struct ThetaWindowSectionProps {
 
 const DEFAULT_THETA_MODE_CODE: &str = "Custom";
 
-fn preset_label(preset: ThetaPreset) -> &'static str {
+fn preset_label(preset: &TraceThetaPreset) -> &'static str {
     match preset {
-        ThetaPreset::A => "A (-8pi,-6pi]",
-        ThetaPreset::B => "B (-6pi,-4pi]",
-        ThetaPreset::C => "C (-4pi,-2pi]",
-        ThetaPreset::D => "D (-2pi,0]",
-        ThetaPreset::E => "E [0,2pi]",
-        ThetaPreset::F => "F [2pi,4pi]",
-        ThetaPreset::G => "G [4pi,6pi]",
-        ThetaPreset::H => "H [6pi,8pi]",
-        ThetaPreset::Entire => "Entire [-8pi,8pi]",
-        ThetaPreset::Left => "Left [-8pi,0)",
-        ThetaPreset::LeftOuter => "LeftOuter [-8pi,-4pi)",
-        ThetaPreset::LeftInner => "LeftInner [-4pi,0)",
-        ThetaPreset::Right => "Right (0,8pi]",
-        ThetaPreset::RightInner => "RightInner (0,4pi]",
-        ThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
+        TraceThetaPreset::A => "A (-8pi,-6pi]",
+        TraceThetaPreset::B => "B (-6pi,-4pi]",
+        TraceThetaPreset::C => "C (-4pi,-2pi]",
+        TraceThetaPreset::D => "D (-2pi,0]",
+        TraceThetaPreset::E => "E [0,2pi]",
+        TraceThetaPreset::F => "F [2pi,4pi]",
+        TraceThetaPreset::G => "G [4pi,6pi]",
+        TraceThetaPreset::H => "H [6pi,8pi]",
+        TraceThetaPreset::Entire => "Entire [-8pi,8pi]",
+        TraceThetaPreset::Left => "Left [-8pi,0)",
+        TraceThetaPreset::LeftOuter => "LeftOuter [-8pi,-4pi)",
+        TraceThetaPreset::LeftInner => "LeftInner [-4pi,0)",
+        TraceThetaPreset::Right => "Right (0,8pi]",
+        TraceThetaPreset::RightInner => "RightInner (0,4pi]",
+        TraceThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
+        TraceThetaPreset::Custom => "Custom",
     }
 }
 
@@ -218,9 +220,9 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                 <label for="theta-mode" class="tw-label">{"Mode"}</label>
                 <select id="theta-mode" onchange={on_mode_change} class="tw-select" aria-label="Theta window mode" data-testid="theta-mode-select" aria-describedby={describedby.clone()}>
                     <>
-                        { for THETA_PRESET_CATALOG.iter().map(|p| {
-                            let code = crate::theta::theta_preset_code(*p);
-                            html!{ <option value={code} selected={current_code==code}>{ preset_label(*p) }</option> }
+                        { for THETA_PRESET_CATALOG.iter().map(|tp| {
+                            let code = tp.code();
+                            html!{ <option value={code} selected={current_code==code}>{ preset_label(tp) }</option> }
                         }) }
                         <option value="Custom" selected={current_code=="Custom"}>{"Custom"}</option>
                     </>

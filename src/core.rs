@@ -1,6 +1,7 @@
 use pf_synth_shared::{canonical_hash_hex, PfSynthPreset};
 use serde::{Serialize, Deserialize};
 use sha2::{Digest, Sha256};
+use crate::model::trace::TraceThetaPreset;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RenderSize {
@@ -137,56 +138,37 @@ pub fn default_r_scale_for_size(size_px: u32) -> f64 {
     (size_px as f64) * DEFAULT_R_SCALE_FRACTION
 }
 
-/// Canonical 8-way theta presets covering [-SD, SD] in 2π-wide bands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThetaPreset {
-    A,
-    B,
-    C,
-    D,
-    E,
-    F,
-    G,
-    H,
-    Entire,
-    Left,
-    LeftOuter,
-    LeftInner,
-    Right,
-    RightInner,
-    RightOuter,
-}
-
 /// Fixed width of each theta preset band (2π when SD = 8π).
 pub const THETA_SEGMENT_WIDTH: f64 = SD / 4.0;
 
 /// Map a theta preset to its [theta_min, theta_max] window.
-pub fn theta_preset_window(preset: ThetaPreset) -> (f64, f64) {
+pub fn theta_preset_window(preset: TraceThetaPreset) -> (f64, f64) {
     let start = -SD;
     let step = THETA_SEGMENT_WIDTH;
     match preset {
-        ThetaPreset::A => (start, start + step),
-        ThetaPreset::B => (start + step, start + step * 2.0),
-        ThetaPreset::C => (start + step * 2.0, start + step * 3.0),
-        ThetaPreset::D => (start + step * 3.0, start + step * 4.0),
-        ThetaPreset::E => (start + step * 4.0, start + step * 5.0),
-        ThetaPreset::F => (start + step * 5.0, start + step * 6.0),
-        ThetaPreset::G => (start + step * 6.0, start + step * 7.0),
-        ThetaPreset::H => (start + step * 7.0, start + step * 8.0),
-        ThetaPreset::Entire => (-SD, SD),
-        ThetaPreset::Left => (-SD, 0.0),
-        ThetaPreset::LeftOuter => (-SD, -SD * 0.5),
-        ThetaPreset::LeftInner => (-SD * 0.5, 0.0),
-        ThetaPreset::Right => (0.0, SD),
-        ThetaPreset::RightInner => (0.0, SD * 0.5),
-        ThetaPreset::RightOuter => (SD * 0.5, SD),
+        TraceThetaPreset::A => (start, start + step),
+        TraceThetaPreset::B => (start + step, start + step * 2.0),
+        TraceThetaPreset::C => (start + step * 2.0, start + step * 3.0),
+        TraceThetaPreset::D => (start + step * 3.0, start + step * 4.0),
+        TraceThetaPreset::E => (start + step * 4.0, start + step * 5.0),
+        TraceThetaPreset::F => (start + step * 5.0, start + step * 6.0),
+        TraceThetaPreset::G => (start + step * 6.0, start + step * 7.0),
+        TraceThetaPreset::H => (start + step * 7.0, start + step * 8.0),
+        TraceThetaPreset::Entire => (-SD, SD),
+        TraceThetaPreset::Left => (-SD, 0.0),
+        TraceThetaPreset::LeftOuter => (-SD, -SD * 0.5),
+        TraceThetaPreset::LeftInner => (-SD * 0.5, 0.0),
+        TraceThetaPreset::Right => (0.0, SD),
+        TraceThetaPreset::RightInner => (0.0, SD * 0.5),
+        TraceThetaPreset::RightOuter => (SD * 0.5, SD),
+        TraceThetaPreset::Custom => (-SD, SD),
     }
 }
 
 // Explicit theta window selection modes. Custom carries raw min/max with no clamping.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DomainMode {
-    Preset { segment: ThetaPreset },
+    Preset { segment: TraceThetaPreset },
     Custom { min: f64, max: f64 },
 }
 
@@ -600,7 +582,7 @@ mod tests {
     fn hash_helper_resolves_domain_mode() {
         let p = base_preset();
         let v = vec![0.0_f32, 1.0, 0.0];
-        let mode = DomainMode::Preset { segment: ThetaPreset::C };
+        let mode = DomainMode::Preset { segment: TraceThetaPreset::C };
         let (tmin, tmax) = domain_to_window(&mode);
         let h_direct = request_params_hash_hex(&p, RenderSize::Px512, false, &v, tmin, tmax, R_BIAS_PX, 200.0).unwrap();
         let h_helper = request_params_hash_hex_for_mode(&p, RenderSize::Px512, false, &v, &mode, R_BIAS_PX, 200.0).unwrap();
@@ -611,7 +593,7 @@ mod tests {
     fn domain_mode_to_window_mapping() {
         let start = -SD;
         let step = THETA_SEGMENT_WIDTH;
-        let presets = [ThetaPreset::A, ThetaPreset::B, ThetaPreset::C, ThetaPreset::D, ThetaPreset::E, ThetaPreset::F, ThetaPreset::G, ThetaPreset::H];
+        let presets = [TraceThetaPreset::A, TraceThetaPreset::B, TraceThetaPreset::C, TraceThetaPreset::D, TraceThetaPreset::E, TraceThetaPreset::F, TraceThetaPreset::G, TraceThetaPreset::H];
         for (idx, preset) in presets.iter().enumerate() {
             let expected_min = start + step * idx as f64;
             let expected_max = start + step * (idx as f64 + 1.0);

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use south_north::style::{BlendMode, Color};
 
-use crate::core::{theta_preset_window, ThetaPreset};
+use crate::core::theta_preset_window;
 use crate::model::fx::FxBoxState;
 use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceThetaPreset};
 
@@ -9,13 +9,13 @@ use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceTheta
 const SEEDED_TRACE_COLORS: [Color; 1] = [Color::new(0.26, 0.78, 0.96, 1.0)];
 
 fn default_traces() -> Vec<TraceState> {
-    let (tmin, tmax) = theta_preset_window(ThetaPreset::Entire);
+    let (tmin, tmax) = theta_preset_window(crate::model::trace::TraceThetaPreset::Entire);
     let color = SEEDED_TRACE_COLORS[0];
     let mut trace = TraceState::default();
     trace.id = 1;
     trace.theta_start = tmin;
     trace.theta_end = tmax;
-    trace.theta_preset = TraceThetaPreset::from_theta_preset(ThetaPreset::Entire);
+    trace.theta_preset = TraceThetaPreset::Entire;
     trace.render_mode = TraceRenderMode::Stroke;
     trace.shading = ShadingPreset::None;
     trace.fill = false;

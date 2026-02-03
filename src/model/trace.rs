@@ -1,21 +1,10 @@
 use serde::{Deserialize, Serialize};
 use south_north::style::{BlendMode, Color};
 
-use crate::core::{ThetaPreset, SD};
+use crate::core::{SD, THETA_SEGMENT_WIDTH};
+use crate::theta::{THETA_PRESET_CATALOG, match_theta_window};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum TraceRenderMode {
-    Stroke,
-    Points,
-}
-
-impl Default for TraceRenderMode {
-    fn default() -> Self {
-        TraceRenderMode::Stroke
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum TraceThetaPreset {
     A,
     B,
@@ -41,45 +30,92 @@ impl Default for TraceThetaPreset {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum TraceRenderMode {
+    Stroke,
+    Points,
+}
+
+impl Default for TraceRenderMode {
+    fn default() -> Self {
+        TraceRenderMode::Stroke
+    }
+}
+
 impl TraceThetaPreset {
-    pub fn as_theta_preset(&self) -> Option<ThetaPreset> {
+    /// Return the canonical window for this preset, or `None` for `Custom`.
+    pub fn window(&self) -> Option<(f64, f64)> {
+        let start = -SD;
+        let step = THETA_SEGMENT_WIDTH;
         match self {
-            TraceThetaPreset::A => Some(ThetaPreset::A),
-            TraceThetaPreset::B => Some(ThetaPreset::B),
-            TraceThetaPreset::C => Some(ThetaPreset::C),
-            TraceThetaPreset::D => Some(ThetaPreset::D),
-            TraceThetaPreset::E => Some(ThetaPreset::E),
-            TraceThetaPreset::F => Some(ThetaPreset::F),
-            TraceThetaPreset::G => Some(ThetaPreset::G),
-            TraceThetaPreset::H => Some(ThetaPreset::H),
-            TraceThetaPreset::Entire => Some(ThetaPreset::Entire),
-            TraceThetaPreset::Left => Some(ThetaPreset::Left),
-            TraceThetaPreset::LeftOuter => Some(ThetaPreset::LeftOuter),
-            TraceThetaPreset::LeftInner => Some(ThetaPreset::LeftInner),
-            TraceThetaPreset::Right => Some(ThetaPreset::Right),
-            TraceThetaPreset::RightInner => Some(ThetaPreset::RightInner),
-            TraceThetaPreset::RightOuter => Some(ThetaPreset::RightOuter),
+            TraceThetaPreset::A => Some((start, start + step)),
+            TraceThetaPreset::B => Some((start + step, start + step * 2.0)),
+            TraceThetaPreset::C => Some((start + step * 2.0, start + step * 3.0)),
+            TraceThetaPreset::D => Some((start + step * 3.0, start + step * 4.0)),
+            TraceThetaPreset::E => Some((start + step * 4.0, start + step * 5.0)),
+            TraceThetaPreset::F => Some((start + step * 5.0, start + step * 6.0)),
+            TraceThetaPreset::G => Some((start + step * 6.0, start + step * 7.0)),
+            TraceThetaPreset::H => Some((start + step * 7.0, start + step * 8.0)),
+            TraceThetaPreset::Entire => Some((-SD, SD)),
+            TraceThetaPreset::Left => Some((-SD, 0.0)),
+            TraceThetaPreset::LeftOuter => Some((-SD, -SD * 0.5)),
+            TraceThetaPreset::LeftInner => Some((-SD * 0.5, 0.0)),
+            TraceThetaPreset::Right => Some((0.0, SD)),
+            TraceThetaPreset::RightInner => Some((0.0, SD * 0.5)),
+            TraceThetaPreset::RightOuter => Some((SD * 0.5, SD)),
             TraceThetaPreset::Custom => None,
         }
     }
 
-    pub fn from_theta_preset(preset: ThetaPreset) -> Self {
-        match preset {
-            ThetaPreset::A => TraceThetaPreset::A,
-            ThetaPreset::B => TraceThetaPreset::B,
-            ThetaPreset::C => TraceThetaPreset::C,
-            ThetaPreset::D => TraceThetaPreset::D,
-            ThetaPreset::E => TraceThetaPreset::E,
-            ThetaPreset::F => TraceThetaPreset::F,
-            ThetaPreset::G => TraceThetaPreset::G,
-            ThetaPreset::H => TraceThetaPreset::H,
-            ThetaPreset::Entire => TraceThetaPreset::Entire,
-            ThetaPreset::Left => TraceThetaPreset::Left,
-            ThetaPreset::LeftOuter => TraceThetaPreset::LeftOuter,
-            ThetaPreset::LeftInner => TraceThetaPreset::LeftInner,
-            ThetaPreset::Right => TraceThetaPreset::Right,
-            ThetaPreset::RightInner => TraceThetaPreset::RightInner,
-            ThetaPreset::RightOuter => TraceThetaPreset::RightOuter,
+    /// Short code for persisted representation (A..H or extended name).
+    pub fn code(&self) -> &'static str {
+        match self {
+            TraceThetaPreset::A => "A",
+            TraceThetaPreset::B => "B",
+            TraceThetaPreset::C => "C",
+            TraceThetaPreset::D => "D",
+            TraceThetaPreset::E => "E",
+            TraceThetaPreset::F => "F",
+            TraceThetaPreset::G => "G",
+            TraceThetaPreset::H => "H",
+            TraceThetaPreset::Entire => "Entire",
+            TraceThetaPreset::Left => "Left",
+            TraceThetaPreset::LeftOuter => "LeftOuter",
+            TraceThetaPreset::LeftInner => "LeftInner",
+            TraceThetaPreset::Right => "Right",
+            TraceThetaPreset::RightInner => "RightInner",
+            TraceThetaPreset::RightOuter => "RightOuter",
+            TraceThetaPreset::Custom => "Custom",
+        }
+    }
+
+    /// Parse a code string into a `TraceThetaPreset` when possible.
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "A" => Some(TraceThetaPreset::A),
+            "B" => Some(TraceThetaPreset::B),
+            "C" => Some(TraceThetaPreset::C),
+            "D" => Some(TraceThetaPreset::D),
+            "E" => Some(TraceThetaPreset::E),
+            "F" => Some(TraceThetaPreset::F),
+            "G" => Some(TraceThetaPreset::G),
+            "H" => Some(TraceThetaPreset::H),
+            "Entire" => Some(TraceThetaPreset::Entire),
+            "Left" => Some(TraceThetaPreset::Left),
+            "LeftOuter" => Some(TraceThetaPreset::LeftOuter),
+            "LeftInner" => Some(TraceThetaPreset::LeftInner),
+            "Right" => Some(TraceThetaPreset::Right),
+            "RightInner" => Some(TraceThetaPreset::RightInner),
+            "RightOuter" => Some(TraceThetaPreset::RightOuter),
+            _ => None,
+        }
+    }
+
+    /// Match a numeric window to a known preset within absolute tolerance `eps`.
+    pub fn match_window(minv: f64, maxv: f64, eps: f64) -> Option<Self> {
+        match match_theta_window(minv, maxv, eps) {
+            Some(p) => Some(p),
+            None => None,
         }
     }
 }
@@ -158,17 +194,17 @@ impl Default for TraceState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theta::THETA_PRESET_CATALOG;
+    use crate::theta::{THETA_PRESET_CATALOG, PRESET_MATCH_EPS};
     use crate::core::theta_preset_window;
     use crate::theta::match_theta_window;
 
     #[test]
     fn trace_theta_preset_roundtrip_and_match_with_epsilon() {
-        let eps = 0.001;
+        let eps = PRESET_MATCH_EPS;
         for &preset in THETA_PRESET_CATALOG.iter() {
-            // Roundtrip: from_theta_preset -> as_theta_preset
-            let ttp = TraceThetaPreset::from_theta_preset(preset);
-            assert_eq!(ttp.as_theta_preset(), Some(preset));
+            // Roundtrip: code -> from_code
+            let code = preset.code();
+            assert_eq!(TraceThetaPreset::from_code(code), Some(preset));
 
             // Match by preset window using the allowed epsilon.
             let (minv, maxv) = theta_preset_window(preset);

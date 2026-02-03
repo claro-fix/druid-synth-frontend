@@ -11,9 +11,11 @@ use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceTheta
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode};
 use south_north::style::{BlendMode, Color, Stroke};
 use web_sys::MouseEvent;
-use crate::core::{theta_preset_window, DomainMode, ThetaPreset};
-use crate::theta::{match_theta_window, ALL_THETA_PRESETS, PRESET_MATCH_EPS, THETA_PRESET_CATALOG};
+use crate::core::DomainMode;
+use crate::theta::{ALL_THETA_PRESETS, PRESET_MATCH_EPS, THETA_PRESET_CATALOG};
 
+// Update trace state for a specific layer index using the provided mutator.
+// Ensures a trace exists and clamps the selected index after mutation.
 fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMeta>>, selected_trace: UseStateHandle<usize>, layer_idx: usize, mutator: F) {
     let mut metas_v = (*metas).clone();
     if let Some(meta) = metas_v.get_mut(layer_idx) {
@@ -35,33 +37,36 @@ fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
     if trace.theta_preset != TraceThetaPreset::Custom {
         return trace.theta_preset.clone();
     }
-    match match_theta_window(trace.theta_start, trace.theta_end, PRESET_MATCH_EPS) {
-        Some(p) => TraceThetaPreset::from_theta_preset(p),
+    match TraceThetaPreset::match_window(trace.theta_start, trace.theta_end, PRESET_MATCH_EPS) {
+        Some(p) => p,
         None => TraceThetaPreset::Custom,
     }
 }
 
+// Return the numeric theta window (min,max) for a named preset, if available.
 fn trace_preset_window(preset: &TraceThetaPreset) -> Option<(f64, f64)> {
-    preset.as_theta_preset().map(theta_preset_window)
+    preset.window()
 }
 
-fn trace_preset_label(preset: ThetaPreset) -> &'static str {
+// Human-readable label for a theta preset describing its interval.
+fn trace_preset_label(preset: &TraceThetaPreset) -> &'static str {
     match preset {
-        ThetaPreset::A => "A (-8pi,-6pi]",
-        ThetaPreset::B => "B (-6pi,-4pi]",
-        ThetaPreset::C => "C (-4pi,-2pi]",
-        ThetaPreset::D => "D (-2pi,0]",
-        ThetaPreset::E => "E [0,2pi]",
-        ThetaPreset::F => "F [2pi,4pi]",
-        ThetaPreset::G => "G [4pi,6pi]",
-        ThetaPreset::H => "H [6pi,8pi]",
-        ThetaPreset::Entire => "Entire [-8pi,8pi]",
-        ThetaPreset::Left => "Left [-8pi,0)",
-        ThetaPreset::LeftOuter => "LeftOuter [-8pi,-4pi)",
-        ThetaPreset::LeftInner => "LeftInner [-4pi,0)",
-        ThetaPreset::Right => "Right (0,8pi]",
-        ThetaPreset::RightInner => "RightInner (0,4pi]",
-        ThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
+        TraceThetaPreset::A => "A (-8pi,-6pi]",
+        TraceThetaPreset::B => "B (-6pi,-4pi]",
+        TraceThetaPreset::C => "C (-4pi,-2pi]",
+        TraceThetaPreset::D => "D (-2pi,0]",
+        TraceThetaPreset::E => "E [0,2pi]",
+        TraceThetaPreset::F => "F [2pi,4pi]",
+        TraceThetaPreset::G => "G [4pi,6pi]",
+        TraceThetaPreset::H => "H [6pi,8pi]",
+        TraceThetaPreset::Entire => "Entire [-8pi,8pi]",
+        TraceThetaPreset::Left => "Left [-8pi,0)",
+        TraceThetaPreset::LeftOuter => "LeftOuter [-8pi,-4pi)",
+        TraceThetaPreset::LeftInner => "LeftInner [-4pi,0)",
+        TraceThetaPreset::Right => "Right (0,8pi]",
+        TraceThetaPreset::RightInner => "RightInner (0,4pi]",
+        TraceThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
+        TraceThetaPreset::Custom => "Custom",
     }
 }
 
@@ -105,18 +110,22 @@ fn with_stroke_style(entry: &CanvasEntry, mode: RenderMode) -> CanvasEntry {
     updated
 }
 
+// Props for small layer sections: an entry and an on_change callback.
 #[derive(Properties, Clone)]
 pub struct LayerSectionProps {
     pub entry: CanvasEntry,
     pub on_change: Callback<CanvasEntry>,
 }
 
+// Force re-render: this type never `eq` to ensure the UI updates when internals change.
 impl PartialEq for LayerSectionProps {
     fn eq(&self, _other: &Self) -> bool {
         false
     }
 }
 
+// Growth knobs: handlers for numeric inputs (yarn/evolution/scale).
+// Validate inputs and emit updates via the provided `on_change` callback.
 #[function_component(LayerArgsSection)]
 pub fn layer_args_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
@@ -962,7 +971,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     }}
                                 >
                                     <option value="Custom" disabled={true} hidden={true}>{"Custom"}</option>
-                                    { for THETA_PRESET_CATALOG.iter().map(|p| html!{ <option value={crate::theta::theta_preset_code(*p)}>{ trace_preset_label(*p) }</option> }) }
+                                    { for THETA_PRESET_CATALOG.iter().map(|tp| { html!{ <option value={tp.code()}>{ trace_preset_label(tp) }</option> } }) }
                                 </select>
                             </label>
                             <label class="column" aria-label="Stroke width">

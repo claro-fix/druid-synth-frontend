@@ -1,7 +1,8 @@
 //! Theta window presets and Shadow Domain helpers.
 //! SD (Shadow Domain) magnitude is defined as SD = 8 * pi.
 
-use crate::core::{domain_to_window, theta_preset_window, DomainMode, ThetaPreset, SD};
+use crate::core::{domain_to_window, theta_preset_window, DomainMode, SD};
+use crate::model::trace::TraceThetaPreset;
 
 /// Compute Shadow Domain magnitude SD = 8 * pi as f64.
 pub fn sd_f64() -> f64 {
@@ -18,77 +19,44 @@ pub const DEFAULT_THETA_MIN: f32 = -(SD as f32);
 pub const DEFAULT_THETA_MAX: f32 = SD as f32;
 
 /// Canonical ordered presets A–H covering [-SD, SD] in 2π-wide bands.
-pub const ALL_THETA_PRESETS: [ThetaPreset; 8] =
-    [ThetaPreset::A, ThetaPreset::B, ThetaPreset::C, ThetaPreset::D, ThetaPreset::E, ThetaPreset::F, ThetaPreset::G, ThetaPreset::H];
+pub const ALL_THETA_PRESETS: [TraceThetaPreset; 8] =
+    [TraceThetaPreset::A, TraceThetaPreset::B, TraceThetaPreset::C, TraceThetaPreset::D, TraceThetaPreset::E, TraceThetaPreset::F, TraceThetaPreset::G, TraceThetaPreset::H];
 
 /// Full preset catalog including extended named ranges.
-pub const THETA_PRESET_CATALOG: [ThetaPreset; 15] = [
-    ThetaPreset::A,
-    ThetaPreset::B,
-    ThetaPreset::C,
-    ThetaPreset::D,
-    ThetaPreset::E,
-    ThetaPreset::F,
-    ThetaPreset::G,
-    ThetaPreset::H,
-    ThetaPreset::Entire,
-    ThetaPreset::Left,
-    ThetaPreset::LeftOuter,
-    ThetaPreset::LeftInner,
-    ThetaPreset::Right,
-    ThetaPreset::RightInner,
-    ThetaPreset::RightOuter,
+pub const THETA_PRESET_CATALOG: [TraceThetaPreset; 15] = [
+    TraceThetaPreset::A,
+    TraceThetaPreset::B,
+    TraceThetaPreset::C,
+    TraceThetaPreset::D,
+    TraceThetaPreset::E,
+    TraceThetaPreset::F,
+    TraceThetaPreset::G,
+    TraceThetaPreset::H,
+    TraceThetaPreset::Entire,
+    TraceThetaPreset::Left,
+    TraceThetaPreset::LeftOuter,
+    TraceThetaPreset::LeftInner,
+    TraceThetaPreset::Right,
+    TraceThetaPreset::RightInner,
+    TraceThetaPreset::RightOuter,
 ];
 
 /// Default epsilon for preset range matching.
-pub const PRESET_MATCH_EPS: f64 = 1e-4;
+pub const PRESET_MATCH_EPS: f64 = 0.001;
 
 /// Map a theta preset to its code string (A–H).
-pub fn theta_preset_code(preset: ThetaPreset) -> &'static str {
-    match preset {
-        ThetaPreset::A => "A",
-        ThetaPreset::B => "B",
-        ThetaPreset::C => "C",
-        ThetaPreset::D => "D",
-        ThetaPreset::E => "E",
-        ThetaPreset::F => "F",
-        ThetaPreset::G => "G",
-        ThetaPreset::H => "H",
-        ThetaPreset::Entire => "Entire",
-        ThetaPreset::Left => "Left",
-        ThetaPreset::LeftOuter => "LeftOuter",
-        ThetaPreset::LeftInner => "LeftInner",
-        ThetaPreset::Right => "Right",
-        ThetaPreset::RightInner => "RightInner",
-        ThetaPreset::RightOuter => "RightOuter",
-    }
+pub fn theta_preset_code(preset: TraceThetaPreset) -> &'static str {
+    preset.code()
 }
 
 /// Parse a theta preset code (A–H). Returns None for unknown codes.
-pub fn theta_preset_from_code(code: &str) -> Option<ThetaPreset> {
-    match code {
-        "A" => Some(ThetaPreset::A),
-        "B" => Some(ThetaPreset::B),
-        "C" => Some(ThetaPreset::C),
-        "D" => Some(ThetaPreset::D),
-        "E" => Some(ThetaPreset::E),
-        "F" => Some(ThetaPreset::F),
-        "G" => Some(ThetaPreset::G),
-        "H" => Some(ThetaPreset::H),
-        "Entire" => Some(ThetaPreset::Entire),
-        "Left" => Some(ThetaPreset::Left),
-        "LeftOuter" => Some(ThetaPreset::LeftOuter),
-        "LeftInner" => Some(ThetaPreset::LeftInner),
-        "Right" => Some(ThetaPreset::Right),
-        "RightInner" => Some(ThetaPreset::RightInner),
-        "RightOuter" => Some(ThetaPreset::RightOuter),
-        _ => None,
-    }
+pub fn theta_preset_from_code(code: &str) -> Option<TraceThetaPreset> {
+    TraceThetaPreset::from_code(code)
 }
 
 /// Match a theta range to one of the 8 presets within an absolute tolerance `eps`.
 /// Returns `None` when no preset matches.
-pub fn match_theta_window(minv: f64, maxv: f64, eps: f64) -> Option<ThetaPreset> {
+pub fn match_theta_window(minv: f64, maxv: f64, eps: f64) -> Option<TraceThetaPreset> {
     for preset in THETA_PRESET_CATALOG {
         let (a, b) = theta_preset_window(preset);
         if (minv - a).abs() <= eps && (maxv - b).abs() <= eps {
@@ -187,13 +155,13 @@ mod tests {
     fn preset_mapping_respects_extended_ranges() {
         let sd = sd_f64();
         let cases = [
-            (ThetaPreset::Entire, (-sd, sd)),
-            (ThetaPreset::Left, (-sd, 0.0)),
-            (ThetaPreset::LeftOuter, (-sd, -sd * 0.5)),
-            (ThetaPreset::LeftInner, (-sd * 0.5, 0.0)),
-            (ThetaPreset::Right, (0.0, sd)),
-            (ThetaPreset::RightInner, (0.0, sd * 0.5)),
-            (ThetaPreset::RightOuter, (sd * 0.5, sd)),
+            (TraceThetaPreset::Entire, (-sd, sd)),
+            (TraceThetaPreset::Left, (-sd, 0.0)),
+            (TraceThetaPreset::LeftOuter, (-sd, -sd * 0.5)),
+            (TraceThetaPreset::LeftInner, (-sd * 0.5, 0.0)),
+            (TraceThetaPreset::Right, (0.0, sd)),
+            (TraceThetaPreset::RightInner, (0.0, sd * 0.5)),
+            (TraceThetaPreset::RightOuter, (sd * 0.5, sd)),
         ];
         for (preset, (emin, emax)) in cases {
             let (minv, maxv) = theta_preset_window(preset);
@@ -217,27 +185,27 @@ mod tests {
     fn match_theta_window_canonical() {
         let eps = PRESET_MATCH_EPS;
         let sd = sd_f64();
-        assert_eq!(match_theta_window(-sd, -sd + SD * 0.25, eps), Some(ThetaPreset::A));
-        assert_eq!(match_theta_window(-sd + SD * 0.25, -sd + SD * 0.5, eps), Some(ThetaPreset::B));
-        assert_eq!(match_theta_window(-sd + SD * 0.5, -sd + SD * 0.75, eps), Some(ThetaPreset::C));
-        assert_eq!(match_theta_window(-sd + SD * 0.75, 0.0, eps), Some(ThetaPreset::D));
-        assert_eq!(match_theta_window(0.0, SD * 0.25, eps), Some(ThetaPreset::E));
-        assert_eq!(match_theta_window(SD * 0.25, SD * 0.5, eps), Some(ThetaPreset::F));
-        assert_eq!(match_theta_window(SD * 0.5, SD * 0.75, eps), Some(ThetaPreset::G));
-        assert_eq!(match_theta_window(SD * 0.75, SD, eps), Some(ThetaPreset::H));
+        assert_eq!(match_theta_window(-sd, -sd + SD * 0.25, eps), Some(TraceThetaPreset::A));
+        assert_eq!(match_theta_window(-sd + SD * 0.25, -sd + SD * 0.5, eps), Some(TraceThetaPreset::B));
+        assert_eq!(match_theta_window(-sd + SD * 0.5, -sd + SD * 0.75, eps), Some(TraceThetaPreset::C));
+        assert_eq!(match_theta_window(-sd + SD * 0.75, 0.0, eps), Some(TraceThetaPreset::D));
+        assert_eq!(match_theta_window(0.0, SD * 0.25, eps), Some(TraceThetaPreset::E));
+        assert_eq!(match_theta_window(SD * 0.25, SD * 0.5, eps), Some(TraceThetaPreset::F));
+        assert_eq!(match_theta_window(SD * 0.5, SD * 0.75, eps), Some(TraceThetaPreset::G));
+        assert_eq!(match_theta_window(SD * 0.75, SD, eps), Some(TraceThetaPreset::H));
     }
 
     #[test]
     fn match_theta_window_extended_matches() {
         let sd = sd_f64();
         let eps = PRESET_MATCH_EPS;
-        assert_eq!(match_theta_window(-sd, sd, eps), Some(ThetaPreset::Entire));
-        assert_eq!(match_theta_window(-sd, 0.0, eps), Some(ThetaPreset::Left));
-        assert_eq!(match_theta_window(-sd, -sd * 0.5, eps), Some(ThetaPreset::LeftOuter));
-        assert_eq!(match_theta_window(-sd * 0.5, 0.0, eps), Some(ThetaPreset::LeftInner));
-        assert_eq!(match_theta_window(0.0, sd, eps), Some(ThetaPreset::Right));
-        assert_eq!(match_theta_window(0.0, sd * 0.5, eps), Some(ThetaPreset::RightInner));
-        assert_eq!(match_theta_window(sd * 0.5, sd, eps), Some(ThetaPreset::RightOuter));
+        assert_eq!(match_theta_window(-sd, sd, eps), Some(TraceThetaPreset::Entire));
+        assert_eq!(match_theta_window(-sd, 0.0, eps), Some(TraceThetaPreset::Left));
+        assert_eq!(match_theta_window(-sd, -sd * 0.5, eps), Some(TraceThetaPreset::LeftOuter));
+        assert_eq!(match_theta_window(-sd * 0.5, 0.0, eps), Some(TraceThetaPreset::LeftInner));
+        assert_eq!(match_theta_window(0.0, sd, eps), Some(TraceThetaPreset::Right));
+        assert_eq!(match_theta_window(0.0, sd * 0.5, eps), Some(TraceThetaPreset::RightInner));
+        assert_eq!(match_theta_window(sd * 0.5, sd, eps), Some(TraceThetaPreset::RightOuter));
     }
 
     #[test]

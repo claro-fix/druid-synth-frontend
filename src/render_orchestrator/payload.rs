@@ -6,9 +6,9 @@ use south_north::pf_synth::core::PfSynthArgs;
 use south_north::style::{PathCap, PathJoin, Stroke};
 use crate::model::fx::FxBoxState;
 use crate::model::layer_meta::LayerMeta;
-use crate::model::trace::{ShadingPreset, TraceRenderMode};
+use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceThetaPreset};
 
-use crate::core::{apply_mute, domain_to_window, Params, RenderSize, SD, ThetaPreset};
+use crate::core::{apply_mute, domain_to_window, Params, RenderSize, SD};
 
 /// Immutable payload used for hashing and dispatching renders.
 #[derive(Clone, Debug)]
@@ -753,7 +753,7 @@ mod tests {
     #[test]
     fn theta_window_falls_back_when_empty() {
         let doc = CanvasDocument { version: "1.0".into(), canvas_size: (64, 64), entries: vec![] };
-        let mode = crate::core::DomainMode::Preset { segment: ThetaPreset::A };
+        let mode = crate::core::DomainMode::Preset { segment: crate::model::trace::TraceThetaPreset::A };
         let expected = crate::core::domain_to_window(&mode);
         let window = theta_window_from_entries(&doc, &mode);
         assert_eq!(window, expected, "empty docs should defer to domain mode window");

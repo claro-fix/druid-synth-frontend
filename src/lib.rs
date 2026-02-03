@@ -30,7 +30,9 @@ pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
 pub mod ui_constants;
 #[cfg(feature = "test-api")]
-pub use crate::core::{DomainMode, RenderSize, R_BIAS_PX, ThetaPreset};
+pub use crate::core::{DomainMode, RenderSize, R_BIAS_PX};
+#[cfg(feature = "test-api")]
+pub use crate::model::trace::TraceThetaPreset;
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderArgs {
     pub req_id: u64,
