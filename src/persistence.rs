@@ -145,9 +145,6 @@ pub mod keys {
     pub const HISTORY_K: &str = "history_k"; // number
     pub const MAX_HISTORY: &str = "max_history"; // number
     pub const DEFAULT_RENDER_PX: &str = "default_render_px"; // number (512..5600)
-    pub const DEFAULT_THETA_MODE: &str = "default_theta_mode"; // enum string
-    pub const CUSTOM_THETA_MIN: &str = "custom_theta_min"; // float
-    pub const CUSTOM_THETA_MAX: &str = "custom_theta_max"; // float
     pub const GRANULARITY_UNITS: &str = "granularity_units"; // number (N) or encoded custom json
     pub const ENABLE_SHORTCUT_HINTS: &str = "enable_shortcut_hints"; // bool
     pub const EXPORT_INCLUDE_LABEL: &str = "export_include_label"; // bool
@@ -189,9 +186,7 @@ pub mod keys {
     pub const HISTORY_K: &str = "";
     pub const MAX_HISTORY: &str = "";
     pub const DEFAULT_RENDER_PX: &str = "";
-    pub const DEFAULT_THETA_MODE: &str = "";
-    pub const CUSTOM_THETA_MIN: &str = "";
-    pub const CUSTOM_THETA_MAX: &str = "";
+    // DEFAULT_THETA_MODE removed: per-trace theta defaults are handled in-memory (TraceState::default())
     pub const GRANULARITY_UNITS: &str = "";
     pub const ENABLE_SHORTCUT_HINTS: &str = "";
     pub const EXPORT_INCLUDE_LABEL: &str = "";

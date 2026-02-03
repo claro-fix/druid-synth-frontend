@@ -33,13 +33,15 @@ fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMe
 }
 
 fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
-    // Prefer the explicit preset if set; fall back to range matching for idempotence when bounds align.
-    if trace.theta_preset != TraceThetaPreset::Custom {
-        return trace.theta_preset.clone();
+    // If the user explicitly chose `Custom`, respect that choice and do not auto-match.
+    if trace.theta_preset == TraceThetaPreset::Custom {
+        return TraceThetaPreset::Custom;
     }
+    // For non-custom stored presets, prefer a canonical match based on the numeric window
+    // (helps idempotence when values are persisted numerically). Fall back to the stored preset.
     match TraceThetaPreset::match_window(trace.theta_start, trace.theta_end, PRESET_MATCH_EPS) {
         Some(p) => p,
-        None => TraceThetaPreset::Custom,
+        None => trace.theta_preset.clone(),
     }
 }
 
@@ -311,6 +313,15 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
     };
     let theta_start_timer = use_mut_ref(|| Option::<Timeout>::None);
     let theta_end_timer = use_mut_ref(|| Option::<Timeout>::None);
+    let active_mode = {
+        let s = props.entry.theta.start;
+        let e = props.entry.theta.end;
+        if let Some(p) = crate::theta::match_theta_window(s, e, PRESET_MATCH_EPS) {
+            DomainMode::Preset { segment: p }
+        } else {
+            DomainMode::Custom { min: s, max: e }
+        }
+    };
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
             <div class="rail-form-grid">
@@ -322,6 +333,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
             <crate::components::theta_window_section::ThetaWindowSection
                 render_trigger={Callback::from(|_rt: crate::render_dispatcher::RenderRequest| {})}
                 on_change={on_theta_window_change}
+                active_mode={active_mode}
             />
         </div>
     }
@@ -664,6 +676,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         return html! { <div class="text-dim">{"No layer entry"}</div> };
     };
     let selected_trace = use_state(|| 0usize);
+    let toast_api = use_context::<ToastApi>();
     let trace_stroke_picker_open = use_state(|| false);
     let trace_fill_picker_open = use_state(|| false);
     {
@@ -934,31 +947,14 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             </div>
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>
-                                <select class="input input--select" value={format!("{:?}", display_theta_preset(&active_trace))}
+                                <select class="input input--select" value={display_theta_preset(&active_trace).code().to_string()}
                                     oninput={{
                                         let metas = metas_state.clone();
                                         let selected_trace = selected_trace.clone();
                                         Callback::from(move |e: InputEvent| {
                                             if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                                                 let val = inp.value();
-                                                let preset = match val.as_str() {
-                                                    "A" => TraceThetaPreset::A,
-                                                    "B" => TraceThetaPreset::B,
-                                                    "C" => TraceThetaPreset::C,
-                                                    "D" => TraceThetaPreset::D,
-                                                    "E" => TraceThetaPreset::E,
-                                                    "F" => TraceThetaPreset::F,
-                                                    "G" => TraceThetaPreset::G,
-                                                    "H" => TraceThetaPreset::H,
-                                                    "Entire" => TraceThetaPreset::Entire,
-                                                    "Left" => TraceThetaPreset::Left,
-                                                    "LeftOuter" => TraceThetaPreset::LeftOuter,
-                                                    "LeftInner" => TraceThetaPreset::LeftInner,
-                                                    "Right" => TraceThetaPreset::Right,
-                                                    "RightInner" => TraceThetaPreset::RightInner,
-                                                    "RightOuter" => TraceThetaPreset::RightOuter,
-                                                    _ => TraceThetaPreset::Custom,
-                                                };
+                                                let preset = TraceThetaPreset::from_code(val.as_str()).unwrap_or(TraceThetaPreset::Custom);
                                                 update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
                                                     t.theta_preset = preset.clone();
                                                     if let Some((minv, maxv)) = trace_preset_window(&preset) {
@@ -970,9 +966,70 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                         })
                                     }}
                                 >
-                                    <option value="Custom" disabled={true} hidden={true}>{"Custom"}</option>
+                                    <option value="Custom">{"Custom"}</option>
                                     { for THETA_PRESET_CATALOG.iter().map(|tp| { html!{ <option value={tp.code()}>{ trace_preset_label(tp) }</option> } }) }
                                 </select>
+                                { if display_theta_preset(&active_trace) == TraceThetaPreset::Custom {
+                                    let metas = metas_state.clone();
+                                    let selected_trace = selected_trace.clone();
+                                    let toast_api = toast_api.clone();
+                                    html!{
+                                        <>
+                                            <label class="column" aria-label="Theta start">
+                                                <span class="caption text-dim">{"Theta start"}</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.001"
+                                                    value={format!("{:.6}", active_trace.theta_start)}
+                                                    oninput={{
+                                                        let metas = metas.clone();
+                                                        let selected_trace = selected_trace.clone();
+                                                        let toast_api = toast_api.clone();
+                                                        Callback::from(move |e: InputEvent| {
+                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                if let Ok(raw) = inp.value().parse::<f64>() {
+                                                                    update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
+                                                                        match validate_theta_range(raw, t.theta_end) {
+                                                                            Ok((s, _)) => { t.theta_start = s; t.theta_preset = TraceThetaPreset::Custom; },
+                                                                            Err(msg) => emit_error(&toast_api, msg),
+                                                                        }
+                                                                    });
+                                                                }
+                                                            }
+                                                        })
+                                                    }}
+                                                    class="input input--numeric"
+                                                />
+                                            </label>
+                                            <label class="column" aria-label="Theta end">
+                                                <span class="caption text-dim">{"Theta end"}</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.001"
+                                                    value={format!("{:.6}", active_trace.theta_end)}
+                                                    oninput={{
+                                                        let metas = metas.clone();
+                                                        let selected_trace = selected_trace.clone();
+                                                        let toast_api = toast_api.clone();
+                                                        Callback::from(move |e: InputEvent| {
+                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                if let Ok(raw) = inp.value().parse::<f64>() {
+                                                                    update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
+                                                                        match validate_theta_range(t.theta_start, raw) {
+                                                                            Ok((_, e)) => { t.theta_end = e; t.theta_preset = TraceThetaPreset::Custom; },
+                                                                            Err(msg) => emit_error(&toast_api, msg),
+                                                                        }
+                                                                    });
+                                                                }
+                                                            }
+                                                        })
+                                                    }}
+                                                    class="input input--numeric"
+                                                />
+                                            </label>
+                                        </>
+                                    }
+                                } else { html!{} } }
                             </label>
                             <label class="column" aria-label="Stroke width">
                                 <span class="caption text-dim">{"Stroke width (px)"}</span>
