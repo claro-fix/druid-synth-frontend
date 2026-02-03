@@ -212,4 +212,32 @@ mod tests {
             assert_eq!(matched, Some(preset), "preset {:?} failed to match window", preset);
         }
     }
+
+    #[test]
+    fn trace_theta_preset_string_roundtrip_exact() {
+        let eps = PRESET_MATCH_EPS;
+        for &preset in THETA_PRESET_CATALOG.iter() {
+            let (minv, maxv) = theta_preset_window(preset);
+            let smin = format!("{}", minv);
+            let smax = format!("{}", maxv);
+            let pmin = smin.parse::<f64>().unwrap();
+            let pmax = smax.parse::<f64>().unwrap();
+            let matched = match_theta_window(pmin, pmax, eps);
+            assert_eq!(matched, Some(preset), "preset {:?} failed exact-string-roundtrip", preset);
+        }
+    }
+
+    #[test]
+    fn trace_theta_preset_string_roundtrip_formatted() {
+        let eps = PRESET_MATCH_EPS;
+        for &preset in THETA_PRESET_CATALOG.iter() {
+            let (minv, maxv) = theta_preset_window(preset);
+            let smin = format!("{:.6}", minv);
+            let smax = format!("{:.6}", maxv);
+            let pmin = smin.parse::<f64>().unwrap();
+            let pmax = smax.parse::<f64>().unwrap();
+            let matched = match_theta_window(pmin, pmax, eps);
+            assert_eq!(matched, Some(preset), "preset {:?} failed formatted-string-roundtrip", preset);
+        }
+    }
 }
