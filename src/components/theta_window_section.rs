@@ -144,29 +144,29 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
         let tmin_input = tmin_input.clone();
         let tmax_input = tmax_input.clone();
         Callback::from(move |e: Event| {
-                if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                    let val = sel.value();
-                    let custom_min = *tmin_state;
-                    let custom_max = *tmax_state;
-                    let new_preset = match crate::theta::theta_preset_from_code(&val) {
-                        Some(p) => p,
-                        None => TraceThetaPreset::Custom(custom_min as f64, custom_max as f64),
-                    };
-                    let (disp_min, disp_max) = match new_preset.window() {
-                        Some((a, b)) => (a as f32, b as f32),
-                        None => (custom_min, custom_max),
-                    };
-                    tmin_input.set(format_compact_f32(disp_min));
-                    tmax_input.set(format_compact_f32(disp_max));
-                    if matches!(new_preset, TraceThetaPreset::Custom(_, _)) {
-                        tmin_state.set(custom_min);
-                        tmax_state.set(custom_max);
-                    } else {
-                        tmin_state.set(disp_min);
-                        tmax_state.set(disp_max);
-                    }
-                    mode_state.set(new_preset.clone());
-                    on_change.emit((new_preset, disp_min, disp_max));
+            if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                let val = sel.value();
+                let custom_min = *tmin_state;
+                let custom_max = *tmax_state;
+                let new_preset = match crate::theta::theta_preset_from_code(&val) {
+                    Some(p) => p,
+                    None => TraceThetaPreset::Custom(custom_min as f64, custom_max as f64),
+                };
+                let (disp_min, disp_max) = match new_preset.window() {
+                    Some((a, b)) => (a as f32, b as f32),
+                    None => (custom_min, custom_max),
+                };
+                tmin_input.set(format_compact_f32(disp_min));
+                tmax_input.set(format_compact_f32(disp_max));
+                if matches!(new_preset, TraceThetaPreset::Custom(_, _)) {
+                    tmin_state.set(custom_min);
+                    tmax_state.set(custom_max);
+                } else {
+                    tmin_state.set(disp_min);
+                    tmax_state.set(disp_max);
+                }
+                mode_state.set(new_preset.clone());
+                on_change.emit((new_preset, disp_min, disp_max));
                 render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }
         })

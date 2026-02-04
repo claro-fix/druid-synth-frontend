@@ -333,7 +333,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
     let active_preset = display_theta_preset_for_entry(&props.entry);
     let active_min = props.entry.theta.start as f32;
     let active_max = props.entry.theta.end as f32;
-    crate::log(&format!("LayerThetaSection: entry_window=({:.6},{:.6}) active_preset={:?}", props.entry.theta.start, props.entry.theta.end, active_preset));
+
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
             <div class="rail-form-grid">
@@ -869,11 +869,9 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         let trace_match = TraceThetaPreset::match_window(active_trace.theta_start, active_trace.theta_end, PRESET_MATCH_EPS);
         let entry_match = TraceThetaPreset::match_window(entry.theta.start, entry.theta.end, PRESET_MATCH_EPS);
         if trace_match == Some(TraceThetaPreset::Entire) && entry_match != trace_match {
-            crate::log(&format!("LayerInspector: preferring entry-derived theta for layer '{}' (entry=({:.6},{:.6}) vs trace default)", selected_id, entry.theta.start, entry.theta.end));
             display_theta_preset_for_entry(&entry)
         } else {
             let p = display_theta_preset(&active_trace);
-            crate::log(&format!("LayerInspector: layer='{}' trace_id={} trace_preset={:?} trace_window=({:.6},{:.6}) entry_window=({:.6},{:.6}) display_preset={:?}", selected_id, active_trace.id, active_trace.theta_preset, active_trace.theta_start, active_trace.theta_end, entry.theta.start, entry.theta.end, p));
             p
         }
     };
