@@ -11,7 +11,6 @@ use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceState, TraceTheta
 use south_north::canvas::{CanvasEntry, CanvasFill, RenderMode};
 use south_north::style::{BlendMode, Color, Stroke};
 use web_sys::MouseEvent;
-use crate::core::DomainMode;
 use crate::theta::{ALL_THETA_PRESETS, PRESET_MATCH_EPS, THETA_PRESET_CATALOG};
 
 // Update trace state for a specific layer index using the provided mutator.
@@ -42,6 +41,14 @@ fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
     match TraceThetaPreset::match_window(trace.theta_start, trace.theta_end, PRESET_MATCH_EPS) {
         Some(p) => p,
         None => trace.theta_preset.clone(),
+    }
+}
+
+// Derive a display preset from a `CanvasEntry`'s numeric theta window.
+fn display_theta_preset_for_entry(entry: &CanvasEntry) -> TraceThetaPreset {
+    match TraceThetaPreset::match_window(entry.theta.start, entry.theta.end, PRESET_MATCH_EPS) {
+        Some(p) => p,
+        None => TraceThetaPreset::Custom,
     }
 }
 
@@ -304,24 +311,28 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
     let on_theta_window_change = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
-        Callback::from(move |(_mode, minv, maxv): (DomainMode, f32, f32)| {
+        Callback::from(move |(preset, minv, maxv): (TraceThetaPreset, f32, f32)| {
             let mut updated = entry.clone();
-            updated.theta.start = minv as f64;
-            updated.theta.end = maxv as f64;
+            match preset {
+                TraceThetaPreset::Custom => {
+                    updated.theta.start = minv as f64;
+                    updated.theta.end = maxv as f64;
+                }
+                _other => {
+                    if let Some((a, b)) = trace_preset_window(&preset) {
+                        updated.theta.start = a;
+                        updated.theta.end = b;
+                    }
+                }
+            }
             on_change.emit(updated);
         })
     };
     let theta_start_timer = use_mut_ref(|| Option::<Timeout>::None);
     let theta_end_timer = use_mut_ref(|| Option::<Timeout>::None);
-    let active_mode = {
-        let s = props.entry.theta.start;
-        let e = props.entry.theta.end;
-        if let Some(p) = crate::theta::match_theta_window(s, e, PRESET_MATCH_EPS) {
-            DomainMode::Preset { segment: p }
-        } else {
-            DomainMode::Custom { min: s, max: e }
-        }
-    };
+    let active_preset = display_theta_preset_for_entry(&props.entry);
+    let active_min = props.entry.theta.start as f32;
+    let active_max = props.entry.theta.end as f32;
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
             <div class="rail-form-grid">
@@ -333,7 +344,9 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
             <crate::components::theta_window_section::ThetaWindowSection
                 render_trigger={Callback::from(|_rt: crate::render_dispatcher::RenderRequest| {})}
                 on_change={on_theta_window_change}
-                active_mode={active_mode}
+                active_preset={active_preset}
+                active_min={active_min}
+                active_max={active_max}
             />
         </div>
     }

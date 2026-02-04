@@ -16,7 +16,6 @@
 //! - `render_trigger`: Callback<RenderRequest> – used to request auto render on composition changes.
 //! Determinism: No timers; debounced behavior left to parent if desired.
 use yew::prelude::*;
-use crate::core::DomainMode;
 use crate::model::trace::TraceThetaPreset;
 use crate::formatting::format_compact_f32;
 use crate::theta::THETA_PRESET_CATALOG;
@@ -25,8 +24,10 @@ use crate::validation::{validate_theta_domain, ValidationError};
 #[derive(Properties, PartialEq, Clone)]
 pub struct ThetaWindowSectionProps {
     pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
-    pub on_change: Callback<(DomainMode, f32, f32)>,
-    pub active_mode: DomainMode,
+    pub on_change: Callback<(TraceThetaPreset, f32, f32)>,
+    pub active_preset: TraceThetaPreset,
+    pub active_min: f32,
+    pub active_max: f32,
 }
 
 fn preset_label(preset: &TraceThetaPreset) -> &'static str {
@@ -52,10 +53,13 @@ fn preset_label(preset: &TraceThetaPreset) -> &'static str {
 
 #[function_component(ThetaWindowSection)]
 pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
-    // Initialize from the active trace mode provided by the parent.
-    let initial_mode = props.active_mode.clone();
-    let mode_state = use_state(|| initial_mode.clone());
-    let initial_window = crate::theta::effective_window(&initial_mode);
+    // Initialize from the active trace preset + bounds provided by the parent.
+    let initial_preset = props.active_preset.clone();
+    let mode_state = use_state(|| initial_preset.clone());
+    let initial_window = match initial_preset.window() {
+        Some((a, b)) => (a as f32, b as f32),
+        None => (props.active_min, props.active_max),
+    };
     let tmin_state = use_state(|| initial_window.0);
     let tmax_state = use_state(|| initial_window.1);
     // Raw input text states (allow temporary invalid text before blur commit)
@@ -63,17 +67,20 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     let tmax_input = use_state(|| format_compact_f32(initial_window.1));
     let error_state: UseStateHandle<Option<String>> = use_state(|| None);
 
-    // Sync local state when the parent-provided active_mode changes.
+    // Sync local state when the parent-provided active preset or bounds change.
     {
         let mode_state = mode_state.clone();
         let tmin_state = tmin_state.clone();
         let tmax_state = tmax_state.clone();
         let tmin_input = tmin_input.clone();
         let tmax_input = tmax_input.clone();
-        let active_mode = props.active_mode.clone();
-        use_effect_with(active_mode, move |mode| {
-            mode_state.set(mode.clone());
-            let (disp_min, disp_max) = crate::theta::effective_window(mode);
+        let deps = (props.active_preset.clone(), props.active_min, props.active_max);
+        use_effect_with(deps, move |(preset, min, max)| {
+            mode_state.set(preset.clone());
+            let (disp_min, disp_max) = match preset.window() {
+                Some((a, b)) => (a as f32, b as f32),
+                None => (*min, *max),
+            };
             tmin_state.set(disp_min);
             tmax_state.set(disp_max);
             tmin_input.set(format_compact_f32(disp_min));
@@ -118,11 +125,11 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                     "Theta limits clamped to [-SD, SD]"
                 };
             }
-            let new_mode = DomainMode::Custom { min: minv as f64, max: maxv as f64 };
+            let new_preset = TraceThetaPreset::Custom;
             tmin_state.set(minv);
             tmax_state.set(maxv);
-            mode_state.set(new_mode.clone());
-            on_change.emit((new_mode, minv, maxv));
+            mode_state.set(new_preset.clone());
+            on_change.emit((new_preset, minv, maxv));
             render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
         })
     };
@@ -138,22 +145,28 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
         let tmax_input = tmax_input.clone();
         Callback::from(move |e: Event| {
                 if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                let val = sel.value();
-                let custom_min = *tmin_state;
-                let custom_max = *tmax_state;
-                let new_mode = match crate::theta::theta_preset_from_code(&val) {
-                    Some(p) => DomainMode::Preset { segment: p },
-                    None => DomainMode::Custom { min: custom_min as f64, max: custom_max as f64 },
-                };
-                let (disp_min, disp_max) = crate::theta::effective_window(&new_mode);
-                tmin_input.set(format_compact_f32(disp_min));
-                tmax_input.set(format_compact_f32(disp_max));
-                if matches!(new_mode, DomainMode::Custom { .. }) {
-                    tmin_state.set(custom_min);
-                    tmax_state.set(custom_max);
-                }
-                mode_state.set(new_mode.clone());
-                on_change.emit((new_mode, disp_min, disp_max));
+                    let val = sel.value();
+                    let custom_min = *tmin_state;
+                    let custom_max = *tmax_state;
+                    let new_preset = match crate::theta::theta_preset_from_code(&val) {
+                        Some(p) => p,
+                        None => TraceThetaPreset::Custom,
+                    };
+                    let (disp_min, disp_max) = match new_preset.window() {
+                        Some((a, b)) => (a as f32, b as f32),
+                        None => (custom_min, custom_max),
+                    };
+                    tmin_input.set(format_compact_f32(disp_min));
+                    tmax_input.set(format_compact_f32(disp_max));
+                    if matches!(new_preset, TraceThetaPreset::Custom) {
+                        tmin_state.set(custom_min);
+                        tmax_state.set(custom_max);
+                    } else {
+                        tmin_state.set(disp_min);
+                        tmax_state.set(disp_max);
+                    }
+                    mode_state.set(new_preset.clone());
+                    on_change.emit((new_preset, disp_min, disp_max));
                 render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }
         })
@@ -207,11 +220,11 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     };
     let on_bounds_blur = commit_range.clone();
 
-    let is_custom = matches!(&*mode_state, DomainMode::Custom { .. });
+    let is_custom = matches!(&*mode_state, TraceThetaPreset::Custom);
     let error_id = "theta-error";
     // Always keep describedby pointing to error container so screen readers announce changes.
     let describedby = Some(error_id);
-    let current_code = crate::theta::domain_mode_to_code(&*mode_state);
+    let current_code = (*mode_state).code().to_string();
     html! {
         <section aria-label="Theta Window" class="column theta-window-section" data-testid="theta-window-section">
             <h5 class="my-0" id="theta-window-heading">{"Theta Window"}</h5>
