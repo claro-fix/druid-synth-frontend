@@ -333,6 +333,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
     let active_preset = display_theta_preset_for_entry(&props.entry);
     let active_min = props.entry.theta.start as f32;
     let active_max = props.entry.theta.end as f32;
+    crate::log(&format!("LayerThetaSection: entry_window=({:.6},{:.6}) active_preset={:?}", props.entry.theta.start, props.entry.theta.end, active_preset));
     html! {
         <div class="stack-8" data-testid="layer-theta-section">
             <div class="rail-form-grid">
@@ -846,7 +847,8 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         })
     };
 
-    let active_trace = meta.traces.get((*selected_trace).min(meta.traces.len().saturating_sub(1))).cloned().unwrap_or_default();
+    let selected_idx = (*selected_trace).min(meta.traces.len().saturating_sub(1));
+    let active_trace = meta.traces.get(selected_idx).cloned().unwrap_or_default();
     let trace_count = meta.traces.len();
     {
         let trace_fill_picker_open = trace_fill_picker_open.clone();
@@ -859,6 +861,23 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
             || ()
         });
     }
+
+    // Deterministic display preset: prefer edited trace state; if the trace appears to be an unmodified default
+    // and the document `entry` has a different theta window, prefer the entry-derived preset for initial display.
+    // This helps ensure the UI matches the actual render payload on pageload.
+    let display_preset_for_inspector = {
+        let trace_match = TraceThetaPreset::match_window(active_trace.theta_start, active_trace.theta_end, PRESET_MATCH_EPS);
+        let entry_match = TraceThetaPreset::match_window(entry.theta.start, entry.theta.end, PRESET_MATCH_EPS);
+        if trace_match == Some(TraceThetaPreset::Entire) && entry_match != trace_match {
+            crate::log(&format!("LayerInspector: preferring entry-derived theta for layer '{}' (entry=({:.6},{:.6}) vs trace default)", selected_id, entry.theta.start, entry.theta.end));
+            display_theta_preset_for_entry(&entry)
+        } else {
+            let p = display_theta_preset(&active_trace);
+            crate::log(&format!("LayerInspector: layer='{}' trace_id={} trace_preset={:?} trace_window=({:.6},{:.6}) entry_window=({:.6},{:.6}) display_preset={:?}", selected_id, active_trace.id, active_trace.theta_preset, active_trace.theta_start, active_trace.theta_end, entry.theta.start, entry.theta.end, p));
+            p
+        }
+    };
+    let (display_min, display_max) = display_preset_for_inspector.window().unwrap_or((active_trace.theta_start, active_trace.theta_end));
 
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
@@ -960,7 +979,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                             </div>
                             <label class="column" aria-label="Theta preset">
                                 <span class="caption text-dim">{"Theta preset"}</span>
-                                <select class="input input--select" value={display_theta_preset(&active_trace).code().to_string()}
+                                <select class="input input--select" value={display_preset_for_inspector.code().to_string()}
                                     oninput={{
                                         let metas = metas_state.clone();
                                         let selected_trace = selected_trace.clone();
@@ -987,10 +1006,13 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                         })
                                     }}
                                 >
-                                    <option value="Custom">{"Custom"}</option>
-                                    { for THETA_PRESET_CATALOG.iter().map(|tp| { html!{ <option value={tp.code()}>{ trace_preset_label(tp) }</option> } }) }
+                                    <option value="Custom" selected={matches!(display_preset_for_inspector, TraceThetaPreset::Custom(_, _))}>{"Custom"}</option>
+                                    { for THETA_PRESET_CATALOG.iter().map(|tp| {
+                                        let is_sel = (*tp) == display_preset_for_inspector;
+                                        html!{ <option value={tp.code()} selected={is_sel}>{ trace_preset_label(tp) }</option> }
+                                    }) }
                                 </select>
-                                { if matches!(display_theta_preset(&active_trace), TraceThetaPreset::Custom(_, _)) {
+                                { if matches!(display_preset_for_inspector, TraceThetaPreset::Custom(_, _)) {
                                     let metas = metas_state.clone();
                                     let selected_trace = selected_trace.clone();
                                     let toast_api = toast_api.clone();
@@ -1001,7 +1023,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                 <input
                                                     type="number"
                                                     step="0.001"
-                                                    value={format!("{:.6}", active_trace.theta_start)}
+                                                    value={format!("{:.6}", display_min)}
                                                     oninput={{
                                                         let metas = metas.clone();
                                                         let selected_trace = selected_trace.clone();
@@ -1027,7 +1049,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                 <input
                                                     type="number"
                                                     step="0.001"
-                                                    value={format!("{:.6}", active_trace.theta_end)}
+                                                    value={format!("{:.6}", display_max)}
                                                     oninput={{
                                                         let metas = metas.clone();
                                                         let selected_trace = selected_trace.clone();

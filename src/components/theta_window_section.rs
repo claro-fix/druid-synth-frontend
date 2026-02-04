@@ -233,9 +233,10 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                 <select id="theta-mode" value={current_code.clone()} onchange={on_mode_change} class="tw-select" aria-label="Theta window mode" data-testid="theta-mode-select" aria-describedby={describedby.clone()}>
                     { for THETA_PRESET_CATALOG.iter().map(|tp| {
                         let code = tp.code();
-                        html!{ <option value={code}>{ preset_label(tp) }</option> }
+                        let is_sel = match &*mode_state { TraceThetaPreset::Custom(_, _) => false, m => m == tp };
+                        html!{ <option value={code} selected={is_sel}>{ preset_label(tp) }</option> }
                     }) }
-                    <option value="Custom">{"Custom"}</option>
+                    <option value="Custom" selected={matches!(&*mode_state, TraceThetaPreset::Custom(_, _))}>{"Custom"}</option>
                 </select>
             </div>
             <div class="tw-bounds-group" role="group" aria-label="Custom theta bounds" data-testid="theta-custom-bounds">
