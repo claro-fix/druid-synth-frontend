@@ -161,7 +161,7 @@ pub fn theta_preset_window(preset: TraceThetaPreset) -> (f64, f64) {
         TraceThetaPreset::Right => (0.0, SD),
         TraceThetaPreset::RightInner => (0.0, SD * 0.5),
         TraceThetaPreset::RightOuter => (SD * 0.5, SD),
-        TraceThetaPreset::Custom => (-SD, SD),
+        TraceThetaPreset::Custom(minv, maxv) => (minv, maxv),
     }
 }
 

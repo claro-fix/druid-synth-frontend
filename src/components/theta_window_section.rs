@@ -47,7 +47,7 @@ fn preset_label(preset: &TraceThetaPreset) -> &'static str {
         TraceThetaPreset::Right => "Right (0,8pi]",
         TraceThetaPreset::RightInner => "RightInner (0,4pi]",
         TraceThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
-        TraceThetaPreset::Custom => "Custom",
+        TraceThetaPreset::Custom(..) => "Custom",
     }
 }
 
@@ -125,7 +125,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                     "Theta limits clamped to [-SD, SD]"
                 };
             }
-            let new_preset = TraceThetaPreset::Custom;
+            let new_preset = TraceThetaPreset::Custom(minv as f64, maxv as f64);
             tmin_state.set(minv);
             tmax_state.set(maxv);
             mode_state.set(new_preset.clone());
@@ -150,7 +150,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                     let custom_max = *tmax_state;
                     let new_preset = match crate::theta::theta_preset_from_code(&val) {
                         Some(p) => p,
-                        None => TraceThetaPreset::Custom,
+                        None => TraceThetaPreset::Custom(custom_min as f64, custom_max as f64),
                     };
                     let (disp_min, disp_max) = match new_preset.window() {
                         Some((a, b)) => (a as f32, b as f32),
@@ -158,7 +158,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                     };
                     tmin_input.set(format_compact_f32(disp_min));
                     tmax_input.set(format_compact_f32(disp_max));
-                    if matches!(new_preset, TraceThetaPreset::Custom) {
+                    if matches!(new_preset, TraceThetaPreset::Custom(_, _)) {
                         tmin_state.set(custom_min);
                         tmax_state.set(custom_max);
                     } else {
@@ -220,7 +220,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
     };
     let on_bounds_blur = commit_range.clone();
 
-    let is_custom = matches!(&*mode_state, TraceThetaPreset::Custom);
+    let is_custom = matches!(&*mode_state, TraceThetaPreset::Custom(_, _));
     let error_id = "theta-error";
     // Always keep describedby pointing to error container so screen readers announce changes.
     let describedby = Some(error_id);

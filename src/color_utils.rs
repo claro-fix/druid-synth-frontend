@@ -1,6 +1,8 @@
 use palette::{FromColor, OklabHue, Oklch};
 use south_north::style::Color;
 
+// Color utilities: conversions, harmonies, parsing, and helpers.
+// HSL color representation: hue in degrees, saturation, lightness, alpha.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HslColor {
     pub h_deg: f32,
@@ -9,6 +11,7 @@ pub struct HslColor {
     pub a: f32,
 }
 
+// Oklch color representation: lightness, chroma, hue (degrees), alpha.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OklchColor {
     pub l: f32,
@@ -18,6 +21,7 @@ pub struct OklchColor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Harmony kinds used to generate related hues for palettes.
 pub enum HarmonyKind {
     Complementary,
     Split,
@@ -27,6 +31,7 @@ pub enum HarmonyKind {
     Monochrome,
 }
 
+// Normalize degrees into [0,360).
 pub fn wrap_hue_deg(h: f32) -> f32 {
     let m = h % 360.0;
     if m < 0.0 {
@@ -36,6 +41,7 @@ pub fn wrap_hue_deg(h: f32) -> f32 {
     }
 }
 
+// Convert linear Color to HSL using sRGB transform + clamp.
 pub fn color_to_hsl(c: Color) -> HslColor {
     let r = linear_to_srgb(c.r);
     let g = linear_to_srgb(c.g);
@@ -57,39 +63,46 @@ pub fn color_to_hsl(c: Color) -> HslColor {
     HslColor { h_deg: wrap_hue_deg(h), s: clamp01(s), l: clamp01(l), a: clamp01(c.a) }
 }
 
+// Build linear Color from HSL (degrees + normalized s/l).
 pub fn hsl_to_color(hsl: HslColor) -> Color {
     Color::from_hsl(wrap_hue_deg(hsl.h_deg), clamp01(hsl.s), clamp01(hsl.l), clamp01(hsl.a))
 }
 
+// Convert linear Color to Oklch via palette's LinSrgb conversion.
 pub fn color_to_oklch(c: Color) -> OklchColor {
     let lin = srgb_from_linear(c);
     let oklch: Oklch = Oklch::from_color(lin);
     OklchColor { l: oklch.l, c: oklch.chroma, h_deg: wrap_hue_deg(oklch.hue.into_degrees() as f32), a: clamp01(c.a) }
 }
 
+// Convert OklchColor back into linear Color via LinSrgb.
 pub fn oklch_to_color(ok: OklchColor) -> Color {
     let oklch = Oklch::new(ok.l, ok.c, OklabHue::from_degrees(ok.h_deg));
     let lin: palette::LinSrgb<f32> = palette::LinSrgb::from_color(oklch);
     Color::new(clamp01(lin.red), clamp01(lin.green), clamp01(lin.blue), clamp01(ok.a))
 }
 
+// Rotate hue by degrees using an HSL round-trip.
 pub fn hue_rotate(color: Color, degrees: f32) -> Color {
     let hsl = color_to_hsl(color);
     hsl_to_color(HslColor { h_deg: wrap_hue_deg(hsl.h_deg + degrees), ..hsl })
 }
 
+// Hex helpers for export/import (RGBA/RGB).
 /// Convert linear Color to 8-digit hex (#RRGGBBAA) using sRGB transform.
 pub fn color_to_hex_rgba(color: Color) -> String {
     let (r, g, b, a) = color_linear_to_srgb(color);
     format!("#{:02X}{:02X}{:02X}{:02X}", to_u8(r), to_u8(g), to_u8(b), to_u8(a))
 }
 
+// 6-digit hex (alpha omitted) for display.
 /// Convert linear Color to 6-digit hex (#RRGGBB) dropping alpha.
 pub fn color_to_hex_rgb(color: Color) -> String {
     let (r, g, b, _a) = color_linear_to_srgb(color);
     format!("#{:02X}{:02X}{:02X}", to_u8(r), to_u8(g), to_u8(b))
 }
 
+// Parse hex string (#RRGGBB or #RRGGBBAA) into linear Color with normalized channels.
 /// Parse #RRGGBB or #RRGGBBAA (case-insensitive) into linear Color.
 pub fn parse_hex_to_color(input: &str) -> Option<Color> {
     let val = input.trim();
@@ -116,6 +129,7 @@ pub fn parse_hex_to_color(input: &str) -> Option<Color> {
     Some(Color::from_srgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0))
 }
 
+// Generate a small palette of harmony colors using the base hue and step.
 pub fn harmony_colors(color: Color, kind: HarmonyKind, seed_deg: f32, step_deg: f32) -> Vec<Color> {
     let base_hsl = color_to_hsl(color);
     let base_h = wrap_hue_deg(base_hsl.h_deg + seed_deg);
@@ -137,10 +151,12 @@ pub fn harmony_colors(color: Color, kind: HarmonyKind, seed_deg: f32, step_deg: 
     hues.into_iter().map(|h| hsl_to_color(HslColor { h_deg: h, s: base_hsl.s, l: base_hsl.l, a: base_hsl.a })).collect()
 }
 
+// Convert linear Color to palette::LinSrgb for color-space operations.
 fn srgb_from_linear(c: Color) -> palette::LinSrgb<f32> {
     palette::LinSrgb::new(clamp01(c.r), clamp01(c.g), clamp01(c.b))
 }
 
+// Clamp float to [0,1]; treat NaN as 0.
 fn clamp01(x: f32) -> f32 {
     if x.is_nan() {
         0.0
@@ -153,6 +169,7 @@ fn clamp01(x: f32) -> f32 {
     }
 }
 
+// Apply sRGB gamma curve to linear channel values.
 fn linear_to_srgb(c_lin: f32) -> f32 {
     let c = clamp01(c_lin);
     if c <= 0.003_130_8 {
@@ -162,10 +179,12 @@ fn linear_to_srgb(c_lin: f32) -> f32 {
     }
 }
 
+// Convert linear Color channels to sRGB and clamp alpha.
 fn color_linear_to_srgb(c: Color) -> (f32, f32, f32, f32) {
     (linear_to_srgb(c.r), linear_to_srgb(c.g), linear_to_srgb(c.b), clamp01(c.a))
 }
 
+// Convert normalized channel to rounded u8 0..255.
 fn to_u8(v: f32) -> u8 {
     (v * 255.0).round().clamp(0.0, 255.0) as u8
 }
@@ -174,6 +193,7 @@ fn to_u8(v: f32) -> u8 {
 mod tests {
     use super::*;
 
+    // Unit tests for conversion round-trips and helpers.
     #[test]
     fn hsl_round_trip_preserves() {
         let c = Color::from_hsl(200.0, 0.6, 0.4, 0.8);

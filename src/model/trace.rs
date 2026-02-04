@@ -21,7 +21,7 @@ pub enum TraceThetaPreset {
     Right,
     RightInner,
     RightOuter,
-    Custom,
+    Custom(f64, f64),
 }
 
 impl Default for TraceThetaPreset {
@@ -63,7 +63,7 @@ impl TraceThetaPreset {
             TraceThetaPreset::Right => Some((0.0, SD)),
             TraceThetaPreset::RightInner => Some((0.0, SD * 0.5)),
             TraceThetaPreset::RightOuter => Some((SD * 0.5, SD)),
-            TraceThetaPreset::Custom => None,
+            TraceThetaPreset::Custom(minv, maxv) => Some((*minv, *maxv)),
         }
     }
 
@@ -85,7 +85,7 @@ impl TraceThetaPreset {
             TraceThetaPreset::Right => "Right",
             TraceThetaPreset::RightInner => "RightInner",
             TraceThetaPreset::RightOuter => "RightOuter",
-            TraceThetaPreset::Custom => "Custom",
+            TraceThetaPreset::Custom(..) => "Custom",
         }
     }
 

@@ -33,8 +33,8 @@ fn update_trace_at<F: FnOnce(&mut TraceState)>(metas: UseStateHandle<Vec<LayerMe
 
 fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
     // If the user explicitly chose `Custom`, respect that choice and do not auto-match.
-    if trace.theta_preset == TraceThetaPreset::Custom {
-        return TraceThetaPreset::Custom;
+    if matches!(trace.theta_preset, TraceThetaPreset::Custom(_, _)) {
+        return trace.theta_preset.clone();
     }
     // For non-custom stored presets, prefer a canonical match based on the numeric window
     // (helps idempotence when values are persisted numerically). Fall back to the stored preset.
@@ -48,7 +48,7 @@ fn display_theta_preset(trace: &TraceState) -> TraceThetaPreset {
 fn display_theta_preset_for_entry(entry: &CanvasEntry) -> TraceThetaPreset {
     match TraceThetaPreset::match_window(entry.theta.start, entry.theta.end, PRESET_MATCH_EPS) {
         Some(p) => p,
-        None => TraceThetaPreset::Custom,
+        None => TraceThetaPreset::Custom(entry.theta.start, entry.theta.end),
     }
 }
 
@@ -75,7 +75,7 @@ fn trace_preset_label(preset: &TraceThetaPreset) -> &'static str {
         TraceThetaPreset::Right => "Right (0,8pi]",
         TraceThetaPreset::RightInner => "RightInner (0,4pi]",
         TraceThetaPreset::RightOuter => "RightOuter (4pi,8pi]",
-        TraceThetaPreset::Custom => "Custom",
+        TraceThetaPreset::Custom(..) => "Custom",
     }
 }
 
@@ -314,7 +314,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
         Callback::from(move |(preset, minv, maxv): (TraceThetaPreset, f32, f32)| {
             let mut updated = entry.clone();
             match preset {
-                TraceThetaPreset::Custom => {
+                TraceThetaPreset::Custom(_, _) => {
                     updated.theta.start = minv as f64;
                     updated.theta.end = maxv as f64;
                 }
@@ -967,12 +967,20 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                         Callback::from(move |e: InputEvent| {
                                             if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                                                 let val = inp.value();
-                                                let preset = TraceThetaPreset::from_code(val.as_str()).unwrap_or(TraceThetaPreset::Custom);
+                                                let parsed = TraceThetaPreset::from_code(val.as_str());
                                                 update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
-                                                    t.theta_preset = preset.clone();
-                                                    if let Some((minv, maxv)) = trace_preset_window(&preset) {
-                                                        t.theta_start = minv;
-                                                        t.theta_end = maxv;
+                                                    match parsed {
+                                                        Some(p) => {
+                                                            t.theta_preset = p;
+                                                            if let Some((minv, maxv)) = trace_preset_window(&p) {
+                                                                t.theta_start = minv;
+                                                                t.theta_end = maxv;
+                                                            }
+                                                        }
+                                                        None => {
+                                                            // Selected "Custom": preserve current numeric window as the stored custom preset
+                                                            t.theta_preset = TraceThetaPreset::Custom(t.theta_start, t.theta_end);
+                                                        }
                                                     }
                                                 });
                                             }
@@ -982,7 +990,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     <option value="Custom">{"Custom"}</option>
                                     { for THETA_PRESET_CATALOG.iter().map(|tp| { html!{ <option value={tp.code()}>{ trace_preset_label(tp) }</option> } }) }
                                 </select>
-                                { if display_theta_preset(&active_trace) == TraceThetaPreset::Custom {
+                                { if matches!(display_theta_preset(&active_trace), TraceThetaPreset::Custom(_, _)) {
                                     let metas = metas_state.clone();
                                     let selected_trace = selected_trace.clone();
                                     let toast_api = toast_api.clone();
@@ -1003,7 +1011,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                                 if let Ok(raw) = inp.value().parse::<f64>() {
                                                                     update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
                                                                         match validate_theta_range(raw, t.theta_end) {
-                                                                            Ok((s, _)) => { t.theta_start = s; t.theta_preset = TraceThetaPreset::Custom; },
+                                                                            Ok((s, _)) => { t.theta_start = s; t.theta_preset = TraceThetaPreset::Custom(s, t.theta_end); },
                                                                             Err(msg) => emit_error(&toast_api, msg),
                                                                         }
                                                                     });
@@ -1029,7 +1037,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                                 if let Ok(raw) = inp.value().parse::<f64>() {
                                                                     update_trace_at(metas.clone(), selected_trace.clone(), idx, |t: &mut TraceState| {
                                                                         match validate_theta_range(t.theta_start, raw) {
-                                                                            Ok((_, e)) => { t.theta_end = e; t.theta_preset = TraceThetaPreset::Custom; },
+                                                                            Ok((_, e)) => { t.theta_end = e; t.theta_preset = TraceThetaPreset::Custom(t.theta_start, e); },
                                                                             Err(msg) => emit_error(&toast_api, msg),
                                                                         }
                                                                     });
