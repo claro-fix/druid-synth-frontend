@@ -55,7 +55,7 @@ Per-control configuration (final)
 	-- N in {5,625} -> a=0.2, b=0.2
 - Yarn α / β
   - Range: `min = 0.0`, `max = 2.0`.
-  - Default `d_step`: `1` (two endpoints) unless parent supplies different `d_step_options`.
+  - Default: 1.0
 - Zoom scale px (r_scale_px)
   - Range: `min = 120`, `max = 2000` (inclusive).
   - Fixed step size: `20 px` (non-configurable); compute `d_step = (max - min) / 20` if needed by UI.
