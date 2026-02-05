@@ -43,3 +43,5 @@ pub mod undo_redo_controls;
 pub mod atoms;
 pub mod molecules;
 pub mod organisms;
+pub mod discrete_number_slider;
+pub mod tests;

@@ -126,7 +126,7 @@ Integration contract (authoritative)
 
 Slots / options UI
 ------------------
-- Render `d_step_options` (values permitted `[1,4,27,625]`) in HTML by iterating over the `Vec<usize>`.
+- Render `d_step_options` (values permitted `[1,2,3,4,5,27,625]`) in HTML by iterating over the `Vec<usize>`.
 - When `d_step` is changed by user, the slider should recompute its visual index from the stored canonical value (rounding to nearest quantized value) but must not auto-commit; commit still requires user action.
 
 Tests
