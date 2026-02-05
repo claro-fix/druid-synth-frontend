@@ -28,7 +28,7 @@ Key API & naming decisions (final)
   - `d_step >= 1`.
   - `step_size = (max - min) / d_step`.
   - Number of selectable positions = `d_step + 1` (endpoints included).
-- Global UI options for `d_step`: `d_step_options: Vec<usize>` (iterate these in HTML). The global canonical list to present is `vec![1, 4, 27, 625]` unless the parent overrides.
+- Global UI options for `d_step`: `d_step_options: Vec<usize>` (iterate these in HTML). The list to present is `vec![1, 2, 3, 4, 5, 27, 625]`.
 
 Quantization rules (authoritative)
 --------------------------------
@@ -45,8 +45,14 @@ Per-control configuration (final)
 --------------------------------
 - Evolution α / β
   - Range: `min = 0.0`, `max = 1.0`.
-  - Recommended `d_step_options` for these fields: `[1, 2, 3, 5]` (denominators producing step sizes 1.0, 0.5, 0.333..., 0.2).
-  - Default `d_step`: `1` (coarse) unless overridden by UX settings.
+  - Default `d_step_options` for these fields depends on the selected step size. 
+  Logic works this way:
+  -- A new pfsynthargs layer shows default value N=4. 
+  -- The initial evolution a and evolution b values for a new pfsynthargs are as follows:
+    -- N=1 -> a=1, b=1 (UI supports sliding between "0" and "1" states for binary selections)
+	-- N in {2, 4} -> a=(1/2), b=(1/2)
+	-- N in {3, 27} -> a=(1/3),b=(1/3)
+	-- N in {5,625} -> a=0.2, b=0.2
 - Yarn α / β
   - Range: `min = 0.0`, `max = 2.0`.
   - Default `d_step`: `1` (two endpoints) unless parent supplies different `d_step_options`.
@@ -120,7 +126,7 @@ Integration contract (authoritative)
 
 Slots / options UI
 ------------------
-- Render `d_step_options` (e.g. `[1,4,27,625]`) in HTML by iterating over the `Vec<usize>`.
+- Render `d_step_options` (values permitted `[1,4,27,625]`) in HTML by iterating over the `Vec<usize>`.
 - When `d_step` is changed by user, the slider should recompute its visual index from the stored canonical value (rounding to nearest quantized value) but must not auto-commit; commit still requires user action.
 
 Tests
@@ -146,8 +152,6 @@ Concrete tasks
 
 Questions to confirm (small)
 ---------------------------
-- Confirm the global `d_step_options` list to show in the UI should be `vec![1, 4, 27, 625]`.
-- Confirm Evolution recommended `d_step_options` are denominators `[1,2,3,5]` (i.e. `d_step` values 1,2,3,5) rather than the global set.
 
 When you confirm the two small choices above I'll implement the quantize helpers and unit tests, then proceed to the component skeleton.
 
