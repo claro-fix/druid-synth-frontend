@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../south_north"
+		},
+		{
+			"path": "../stroods"
 		}
 	],
 	"settings": {}
