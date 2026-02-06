@@ -77,6 +77,21 @@ fn emit_error(api: &Option<ToastApi>, msg: String) {
     }
 }
 
+fn format_percent(v: f64) -> String {
+    if !v.is_finite() {
+        return String::new();
+    }
+    let p = v * 100.0;
+    let eps = 1e-9;
+    if (p - p.round()).abs() < eps {
+        return format!("{}%", p.round() as i64);
+    }
+    if (p * 10.0 - (p * 10.0).round()).abs() < eps {
+        return format!("{:.1}%", p);
+    }
+    format!("{:.3}%", p)
+}
+
 fn with_stroke_style(entry: &CanvasEntry, mode: RenderMode) -> CanvasEntry {
     let mut updated = entry.clone();
     let stroke_width = updated.style.stroke.map(|s| s.width).unwrap_or(2.0);
@@ -225,12 +240,19 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                             value={format!("{}", *selected_n)}
                             onchange={on_step_change.clone()}
                         >
-                            { for step_options.iter().map(|n| html!{ <option value={format!("{}", n)}>{ format!("{}", n) }</option> }) }
+                            { for step_options.iter().map(|n| {
+                                let n_str = format!("{}", n);
+                                let is_selected = *n == *selected_n;
+                                html! { <option value={n_str.clone()} selected={is_selected}>{ n_str }</option> }
+                            }) }
                         </select>
                     </label>
 
                     <label class="column">
-                        <span class="caption text-dim">{"Yarn α"}</span>
+                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <span class="caption text-dim">{"Yarn α"}</span>
+                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_alpha) }</span>
+                        </div>
                         <crate::components::DiscreteNumberSlider
                             value={props.entry.args.y_alpha}
                             min={0.0}
@@ -245,7 +267,10 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                         />
                     </label>
                     <label class="column">
-                        <span class="caption text-dim">{"Yarn β"}</span>
+                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <span class="caption text-dim">{"Yarn β"}</span>
+                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_beta) }</span>
+                        </div>
                         <crate::components::DiscreteNumberSlider
                             value={props.entry.args.y_beta}
                             min={0.0}
@@ -260,7 +285,10 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                         />
                     </label>
                     <label class="column">
-                        <span class="caption text-dim">{"Evolution α"}</span>
+                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <span class="caption text-dim">{"Evolution α"}</span>
+                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_alpha) }</span>
+                        </div>
                         <crate::components::DiscreteNumberSlider
                             value={props.entry.args.e_alpha}
                             min={0.0}
@@ -275,7 +303,10 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                         />
                     </label>
                     <label class="column">
-                        <span class="caption text-dim">{"Evolution β"}</span>
+                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <span class="caption text-dim">{"Evolution β"}</span>
+                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_beta) }</span>
+                        </div>
                         <crate::components::DiscreteNumberSlider
                             value={props.entry.args.e_beta}
                             min={0.0}

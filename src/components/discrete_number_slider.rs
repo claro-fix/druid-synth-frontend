@@ -185,6 +185,39 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
         })
     };
 
+    // Compute rational expression numerator/denominator when possible.
+    let idx = *visual_index as usize;
+    let mut rational_text = None::<String>;
+    // denom_f = d_step / (max - min) -> should be integer (N) for evolutionary and yarn cases
+    let denom_f = if (props.max - props.min).abs() > 0.0 {
+        (props.d_step as f64) / (props.max - props.min)
+    } else { 0.0 };
+    if denom_f.is_finite() && denom_f > 0.0 {
+        let denom_rounded = denom_f.round();
+        if (denom_f - denom_rounded).abs() < 1e-9 {
+            let denom = denom_rounded as usize;
+            // numerator is the visual index (do not reduce)
+            rational_text = Some(format!("{}/{}", idx, denom));
+        }
+    }
+    // fallback: try brute-force search for small denominators up to props.d_step
+    if rational_text.is_none() {
+        let mut found = None::<(usize, usize)>;
+        let eps = 1e-9;
+        for d in 1..=props.d_step.max(1) {
+            let n = (*display_value * (d as f64)).round();
+            if (n - (*display_value * (d as f64))).abs() < eps {
+                found = Some((n as usize, d));
+                break;
+            }
+        }
+        if let Some((n, d)) = found {
+            rational_text = Some(format!("{}/{}", n, d));
+        }
+    }
+    // final fallback: show decimal string
+    let rational_display = rational_text.unwrap_or_else(|| format!("{:.6}", *display_value));
+
     html! {
         <div class="number-slider">
             <input
@@ -202,7 +235,9 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
                 onblur={onblur}
                 onkeydown={onkeydown}
             />
-            <output class="number-slider__value">{ format!("{:.3}", *display_value) }</output>
+            <div class="number-slider__meta" style="width:100%; display:flex; justify-content:flex-end;">
+                <output class="number-slider__value">{ rational_display }</output>
+            </div>
             { if props.show_ratio {
                 html! { <div class="number-slider__ratio">{ format!("{}/{}", *visual_index + 1, props.d_step + 1) }</div> }
             } else { html!{} } }
