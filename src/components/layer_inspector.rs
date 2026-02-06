@@ -121,97 +121,91 @@ impl PartialEq for LayerSectionProps {
 pub fn layer_args_section(props: &LayerSectionProps) -> Html {
     let toast_api = use_context::<ToastApi>();
 
-    let on_yarn_alpha = {
+    let on_yarn_alpha_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_non_negative("Yarn alpha", raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            updated.args.y_alpha = v;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
+        Callback::from(move |v: f64| {
+            match validate_non_negative("Yarn alpha", v) {
+                Ok(vv) => {
+                    let mut updated = entry.clone();
+                    updated.args.y_alpha = vv;
+                    on_change.emit(updated);
                 }
+                Err(msg) => emit_error(&toast_api, msg),
             }
         })
     };
-    let on_yarn_beta = {
+    let on_yarn_beta_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_non_negative("Yarn beta", raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            updated.args.y_beta = v;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
+        Callback::from(move |v: f64| {
+            match validate_non_negative("Yarn beta", v) {
+                Ok(vv) => {
+                    let mut updated = entry.clone();
+                    updated.args.y_beta = vv;
+                    on_change.emit(updated);
                 }
+                Err(msg) => emit_error(&toast_api, msg),
             }
         })
     };
-    let on_evol_alpha = {
+    let on_evol_alpha_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_non_negative("Evolution alpha", raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            updated.args.e_alpha = v;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
+        Callback::from(move |v: f64| {
+            match validate_non_negative("Evolution alpha", v) {
+                Ok(vv) => {
+                    let mut updated = entry.clone();
+                    updated.args.e_alpha = vv;
+                    on_change.emit(updated);
                 }
+                Err(msg) => emit_error(&toast_api, msg),
             }
         })
     };
-    let on_evol_beta = {
+    let on_evol_beta_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_non_negative("Evolution beta", raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            updated.args.e_beta = v;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
+        Callback::from(move |v: f64| {
+            match validate_non_negative("Evolution beta", v) {
+                Ok(vv) => {
+                    let mut updated = entry.clone();
+                    updated.args.e_beta = vv;
+                    on_change.emit(updated);
                 }
+                Err(msg) => emit_error(&toast_api, msg),
             }
         })
     };
-    let on_r_scale = {
+    let on_r_scale_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f64>() {
-                    match validate_r_scale_px(raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            updated.args.r_scale_px = v;
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
+        Callback::from(move |v: f64| {
+            match validate_r_scale_px(v) {
+                Ok(vv) => {
+                    let mut updated = entry.clone();
+                    updated.args.r_scale_px = vv;
+                    on_change.emit(updated);
+                }
+                Err(msg) => emit_error(&toast_api, msg),
+            }
+        })
+    };
+
+    // Single dropdown for growth knobs panel: choose N from the canonical options.
+    let step_options: Vec<usize> = vec![1usize, 2, 3, 4, 5, 27, 625];
+    let selected_n = use_state(|| 4usize);
+    let on_step_change = {
+        let selected_n = selected_n.clone();
+        Callback::from(move |e: Event| {
+            if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                if let Ok(v) = sel.value().parse::<usize>() {
+                    selected_n.set(v);
                 }
             }
         })
@@ -223,25 +217,92 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             </div>
             <div class="rail-section">
                 <div class="growth-knobs-card rail-form-grid">
-                    <label class="column" aria-label="Yarn alpha">
+                    <label class="column">
+                        <span class="caption text-dim">{"Steps"}</span>
+                        <select
+                            id={"growth-knobs-steps".to_string()}
+                            class="select"
+                            value={format!("{}", *selected_n)}
+                            onchange={on_step_change.clone()}
+                        >
+                            { for step_options.iter().map(|n| html!{ <option value={format!("{}", n)}>{ format!("{}", n) }</option> }) }
+                        </select>
+                    </label>
+
+                    <label class="column">
                         <span class="caption text-dim">{"Yarn α"}</span>
-                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_alpha)} oninput={on_yarn_alpha} class="input" />
+                        <crate::components::DiscreteNumberSlider
+                            value={props.entry.args.y_alpha}
+                            min={0.0}
+                            max={2.0}
+                            d_step={*selected_n * 2}
+                            d_step_options={step_options.clone()}
+                            show_ratio={false}
+                            disabled={false}
+                            id={Some(String::from("yarn-alpha"))}
+                            name={Some(String::from("yarn_alpha"))}
+                            on_commit={on_yarn_alpha_commit.clone()}
+                        />
                     </label>
-                    <label class="column" aria-label="Yarn beta">
+                    <label class="column">
                         <span class="caption text-dim">{"Yarn β"}</span>
-                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.y_beta)} oninput={on_yarn_beta} class="input" />
+                        <crate::components::DiscreteNumberSlider
+                            value={props.entry.args.y_beta}
+                            min={0.0}
+                            max={2.0}
+                            d_step={*selected_n * 2}
+                            d_step_options={step_options.clone()}
+                            show_ratio={false}
+                            disabled={false}
+                            id={Some(String::from("yarn-beta"))}
+                            name={Some(String::from("yarn_beta"))}
+                            on_commit={on_yarn_beta_commit.clone()}
+                        />
                     </label>
-                    <label class="column" aria-label="Evolution alpha">
+                    <label class="column">
                         <span class="caption text-dim">{"Evolution α"}</span>
-                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_alpha)} oninput={on_evol_alpha} class="input" />
+                        <crate::components::DiscreteNumberSlider
+                            value={props.entry.args.e_alpha}
+                            min={0.0}
+                            max={1.0}
+                            d_step={*selected_n}
+                            d_step_options={step_options.clone()}
+                            show_ratio={true}
+                            disabled={false}
+                            id={Some(String::from("evolution-alpha"))}
+                            name={Some(String::from("e_alpha"))}
+                            on_commit={on_evol_alpha_commit.clone()}
+                        />
                     </label>
-                    <label class="column" aria-label="Evolution beta">
+                    <label class="column">
                         <span class="caption text-dim">{"Evolution β"}</span>
-                        <input type="number" step="0.01" value={format!("{:.4}", props.entry.args.e_beta)} oninput={on_evol_beta} class="input" />
+                        <crate::components::DiscreteNumberSlider
+                            value={props.entry.args.e_beta}
+                            min={0.0}
+                            max={1.0}
+                            d_step={*selected_n}
+                            d_step_options={step_options.clone()}
+                            show_ratio={true}
+                            disabled={false}
+                            id={Some(String::from("evolution-beta"))}
+                            name={Some(String::from("e_beta"))}
+                            on_commit={on_evol_beta_commit.clone()}
+                        />
                     </label>
-                    <label class="column" aria-label="Zoom Factor">
+                    <label class="column">
                         <span class="caption text-dim">{"Zoom Factor"}</span>
-                        <input type="number" step="1" value={format!("{:.2}", props.entry.args.r_scale_px)} oninput={on_r_scale} class="input" />
+                        <crate::components::DiscreteNumberSlider
+                            value={props.entry.args.r_scale_px}
+                            min={120.0}
+                            max={2000.0}
+                            d_step={94}
+                            d_step_options={vec![1usize,2,3,4,5,27,625]}
+                            show_ratio={false}
+                            disabled={false}
+                            id={Some(String::from("r-scale-px"))}
+                            name={Some(String::from("r_scale_px"))}
+                            on_commit={on_r_scale_commit.clone()}
+                        />
                     </label>
                 </div>
             </div>

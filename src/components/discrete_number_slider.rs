@@ -46,13 +46,12 @@ pub fn percent_for_index(index: usize, d_step: usize) -> f32 {
 }
 
 use yew::prelude::*;
+use web_sys::HtmlInputElement;
 
-/// DiscreteNumberSlider: commit-only discrete slider (component skeleton).
+/// DiscreteNumberSlider: semantic, commit-only discrete slider using native `input[type=range]`.
 ///
-/// API (props): `value`, `min`, `max`, `d_step`, `d_step_options`, `show_ratio`, `disabled`, `aria_label`, `on_commit`.
-///
-/// This skeleton computes the initial visual index from `value` via `quantize_value` and maintains
-/// local visual state. Full pointer/keyboard behavior is implemented in a later phase.
+/// The component displays the nearest selectable position for a canonical `value` and emits
+/// `on_commit(quantized_value)` only when the user commits (change/blur/Enter).
 #[derive(Properties, Clone, PartialEq)]
 pub struct DiscreteNumberSliderProps {
     pub value: f64,
@@ -65,8 +64,15 @@ pub struct DiscreteNumberSliderProps {
     pub show_ratio: bool,
     #[prop_or(false)]
     pub disabled: bool,
+    /// Optional ARIA label when the visible label is not present in the DOM.
     #[prop_or_default]
     pub aria_label: Option<String>,
+    /// Optional `name` so the value is serialized when placed inside a `<form>`.
+    #[prop_or_default]
+    pub name: Option<String>,
+    /// Optional `id` to link with `<label for="...">` or `<output for="...">`.
+    #[prop_or_default]
+    pub id: Option<String>,
     pub on_commit: Callback<f64>,
 }
 
@@ -74,59 +80,129 @@ pub struct DiscreteNumberSliderProps {
 pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
     let props = props.clone();
 
-    // initial visual index derived from canonical value
-    let (initial_idx, _q) = quantize_value(props.value, props.min, props.max, props.d_step);
+    // initial visual index and quantized value derived from canonical value
+    let (initial_idx, initial_q) = quantize_value(props.value, props.min, props.max, props.d_step);
     let visual_index = use_state(|| initial_idx);
-    // Keep visual index in sync when canonical value or steps change
+    let display_value = use_state(|| initial_q);
+
+    // Keep visual state in sync when canonical value or steps change
     {
         let visual_index = visual_index.clone();
+        let display_value = display_value.clone();
         let v = props.value;
         let min = props.min;
         let max = props.max;
         let d_step = props.d_step;
         use_effect_with((v, min, max, d_step), move |(v, min, max, d_step)| {
-            let (idx, _q) = quantize_value(*v, *min, *max, *d_step);
+            let (idx, q) = quantize_value(*v, *min, *max, *d_step);
             visual_index.set(idx);
+            display_value.set(q);
             || ()
         });
     }
 
-    let dragging = use_state(|| false);
-    let track_ref = use_node_ref();
+    // Compute HTML range step; ensure non-zero
+    let step_val = if props.d_step <= 1 {
+        // Single bucket - use full range as step
+        (props.max - props.min).max(1.0)
+    } else {
+        let s = (props.max - props.min) / (props.d_step as f64);
+        if s <= 0.0 || !s.is_finite() { 1.0 } else { s }
+    };
 
-    let pct = percent_for_index(*visual_index, props.d_step);
-    let fill_style = format!("width: {:.3}%", pct);
-    let thumb_style = format!("left: {:.3}%", pct);
+    let min_attr = format!("{}", props.min);
+    let max_attr = format!("{}", props.max);
+    let step_attr = format!("{}", step_val);
+    let value_attr = format!("{}", *display_value);
 
-    // Click handler (simple immediate-commit behavior for skeleton)
-    let on_click = {
-        let track_ref = track_ref.clone();
+    // Single-bucket commit once on mount
+    {
         let props = props.clone();
-        let visual_index = visual_index.clone();
-        Callback::from(move |e: MouseEvent| {
-            if props.disabled {
-                return;
+        use_effect_with(props.d_step, move |d| {
+            if *d <= 1 {
+                props.on_commit.emit(props.min);
             }
-            if let Some(el) = track_ref.cast::<web_sys::HtmlElement>() {
-                let rect = el.get_bounding_client_rect();
-                let x = e.client_x() as f64 - rect.left();
-                let frac = if rect.width() > 0.0 { (x / rect.width()).clamp(0.0, 1.0) } else { 0.0 };
-                let raw_index = frac * (props.d_step as f64);
-                let idx = raw_index.round().clamp(0.0, props.d_step as f64) as usize;
+            || ()
+        });
+    }
+
+    // oninput: update local visual/display state but don't commit
+    let oninput = {
+        let visual_index = visual_index.clone();
+        let display_value = display_value.clone();
+        let props = props.clone();
+        Callback::from(move |e: web_sys::InputEvent| {
+            if let Some(input) = e.target_dyn_into::<HtmlInputElement>() {
+                let raw = input.value_as_number() as f64;
+                let (idx, q) = quantize_value(raw, props.min, props.max, props.d_step);
                 visual_index.set(idx);
-                let step = if props.d_step <= 1 { 0.0 } else { (props.max - props.min) / (props.d_step as f64) };
-                let quantized = props.min + (idx as f64) * step;
-                props.on_commit.emit(quantized);
+                display_value.set(q);
+            }
+        })
+    };
+
+    // onchange: user commit (mouse release / value change)
+    let onchange = {
+        let props = props.clone();
+        let display_value = display_value.clone();
+        let visual_index = visual_index.clone();
+        Callback::from(move |e: web_sys::Event| {
+            if let Some(input) = e.target_dyn_into::<HtmlInputElement>() {
+                let raw = input.value_as_number() as f64;
+                let (idx, q) = quantize_value(raw, props.min, props.max, props.d_step);
+                visual_index.set(idx);
+                display_value.set(q);
+                props.on_commit.emit(q);
+            }
+        })
+    };
+
+    // blur: commit
+    let onblur = {
+        let props = props.clone();
+        let display_value = display_value.clone();
+        let visual_index = visual_index.clone();
+        Callback::from(move |e: web_sys::FocusEvent| {
+            if let Some(input) = e.target_dyn_into::<HtmlInputElement>() {
+                let raw = input.value_as_number() as f64;
+                let (idx, q) = quantize_value(raw, props.min, props.max, props.d_step);
+                visual_index.set(idx);
+                display_value.set(q);
+                props.on_commit.emit(q);
+            }
+        })
+    };
+
+    // Enter: commit immediately
+    let onkeydown = {
+        let props = props.clone();
+        let display_value = display_value.clone();
+        Callback::from(move |e: web_sys::KeyboardEvent| {
+            if e.key() == "Enter" {
+                props.on_commit.emit(*display_value);
+                e.prevent_default();
             }
         })
     };
 
     html! {
-        <div class="number-slider" role="group" aria-label={props.aria_label.clone().unwrap_or_else(|| "Discrete number slider".into())} aria-disabled={props.disabled.to_string()}>
-            <div class="number-slider__track" ref={track_ref} onclick={on_click}>
-                <div class="number-slider__fill" style={fill_style}></div>
-                <div class="number-slider__thumb" style={thumb_style} tabindex={AttrValue::from(if props.disabled { "-1" } else { "0" })}></div>
-            </div>
+        <div class="number-slider">
+            <input
+                type="range"
+                id={props.id.clone().unwrap_or_default()}
+                name={props.name.clone().unwrap_or_default()}
+                value={value_attr}
+                min={min_attr}
+                max={max_attr}
+                step={step_attr}
+                disabled={props.disabled}
+                aria-label={props.aria_label.clone()}
+                oninput={oninput}
+                onchange={onchange}
+                onblur={onblur}
+                onkeydown={onkeydown}
+            />
+            <output class="number-slider__value">{ format!("{:.3}", *display_value) }</output>
             { if props.show_ratio {
                 html! { <div class="number-slider__ratio">{ format!("{}/{}", *visual_index + 1, props.d_step + 1) }</div> }
             } else { html!{} } }

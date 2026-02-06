@@ -1,0 +1,67 @@
+:root {
+  --accent: #0078d4;
+  --surface-2: #e6e6e6;
+  --text-dim: #6b6b6b;
+}
+
+.number-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.number-slider input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.number-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: 3px;
+}
+
+.number-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+}
+
+.number-slider input[type="range"]:focus::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(0,120,212,0.14);
+}
+
+.number-slider input[type="range"]::-moz-range-track {
+  height:6px;
+  background: var(--surface-2);
+  border-radius:3px;
+}
+
+.number-slider input[type="range"]::-moz-range-thumb {
+  width:16px;
+  height:16px;
+  background:var(--accent);
+  border-radius:50%;
+  border:none;
+}
+
+.number-slider__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Segoe UI Mono", monospace;
+  min-width: 64px;
+  text-align: right;
+  color: inherit;
+}
+
+.number-slider__ratio {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-left: 8px;
+}

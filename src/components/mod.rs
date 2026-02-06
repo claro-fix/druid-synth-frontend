@@ -45,3 +45,4 @@ pub mod molecules;
 pub mod organisms;
 pub mod discrete_number_slider;
 pub mod tests;
+pub use discrete_number_slider::DiscreteNumberSlider;
