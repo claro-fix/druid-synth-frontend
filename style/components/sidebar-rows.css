@@ -11,8 +11,8 @@
   --pfse-sidebar-control-height-xs: 28px;
   --pfse-sidebar-gap: var(--pfse-spacing-2);
   /* grid column widths for trace rows */
-  --pfse-trace-left-w: 96px;
-  --pfse-trace-right-w: 120px;
+  --pfse-trace-left-w: 120px;
+  --pfse-trace-right-w: 140px;
 }
 
 .growth-knob-row {
@@ -47,113 +47,76 @@
 }
 
 .trace-row {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--pfse-spacing-1));
+  display: grid;
+  grid-template-columns: var(--pfse-trace-left-w) minmax(0, 1fr) var(--pfse-trace-right-w);
+  grid-template-rows: repeat(2, auto);
+  row-gap: var(--pfse-spacing-1);
+  column-gap: var(--pfse-spacing-2);
+  align-items: center;
+  justify-items: stretch;
   padding: calc(var(--pfse-spacing-1)) 0;
   min-height: calc(var(--pfse-sidebar-control-height-xs) * 2);
   border-bottom: 1px solid rgba(0,0,0,0.04);
-}
-
-/* Top and bottom bands inside each trace row */
-.trace-row__top,
-.trace-row__bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pfse-sidebar-gap);
-  width: 100%;
-}
-
-.trace-row__top-left,
-.trace-row__bottom-left {
-  display: flex;
-  align-items: center;
-  gap: var(--pfse-spacing-2);
-  min-width: 0;
-}
-
-.trace-row__top-center,
-.trace-row__bottom-center {
-  display: flex;
-  align-items: center;
-  gap: var(--pfse-spacing-2);
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.trace-row__top-right,
-.trace-row__bottom-right {
-  display: flex;
-  align-items: center;
-  gap: var(--pfse-spacing-2);
-  flex: 0 0 auto;
-}
-
-.trace-row__left {
-  display: flex;
-  align-items: center;
-  gap: var(--pfse-spacing-2);
-  padding-right: var(--pfse-spacing-2);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.trace-row__center {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--pfse-spacing-2) - 2px);
-  flex: 1 1 auto;
-  min-width: 0;
-  /* prevent internal wrapping; keep controls on a single line */
-  white-space: nowrap;
-}
-
-/* Ultra-compact tweaks for very dense sidebar widths */
-.trace-row {
   font-size: 12px;
 }
 
-.trace-row {
-  display: grid;
-  grid-template-columns: var(--pfse-trace-left-w) minmax(0, 1fr) var(--pfse-trace-right-w);
-  grid-template-rows: auto auto;
-  row-gap: var(--pfse-spacing-1);
-  column-gap: var(--pfse-spacing-3);
-  padding: calc(var(--pfse-spacing-1)) 0;
-  min-height: calc(var(--pfse-sidebar-control-height-xs) * 2);
-  border-bottom: 1px solid rgba(0,0,0,0.04);
-}
-
-/* Top and bottom bands inside each trace row (aligned to grid cells) */
+/* Route band containers straight into the grid; they don't add layout of their own. */
 .trace-row__top,
 .trace-row__bottom {
   display: contents;
 }
 
-.trace-row__top-left    { grid-column: 1 / 2; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
-.trace-row__top-center  { grid-column: 2 / 3; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; justify-content:center; }
-.trace-row__top-right   { grid-column: 3 / 4; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; justify-content:flex-end; }
+/* Shared cell styling */
+.trace-row__top-left,
+.trace-row__top-center,
+.trace-row__top-right,
+.trace-row__bottom-left,
+.trace-row__bottom-center,
+.trace-row__bottom-right {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-1);
+  min-width: 0;
+}
 
-.trace-row__bottom-left   { grid-column: 1 / 2; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
-.trace-row__bottom-center { grid-column: 2 / 3; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
-.trace-row__bottom-right  { grid-column: 3 / 4; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; justify-content:flex-end; }
+/* Row placement */
+.trace-row__top-left,
+.trace-row__top-center,
+.trace-row__top-right {
+  grid-row: 1;
+}
+
+.trace-row__bottom-left,
+.trace-row__bottom-center,
+.trace-row__bottom-right {
+  grid-row: 2;
+}
+
+/* Column placement + horizontal alignment */
+.trace-row__top-left,
+.trace-row__bottom-left {
+  grid-column: 1 / 2;
+  justify-content: flex-start;
+}
+
+.trace-row__top-center,
+.trace-row__bottom-center {
+  grid-column: 2 / 3;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.trace-row__top-right,
+.trace-row__bottom-right {
+  grid-column: 3 / 4;
+  justify-content: flex-end;
+}
 
 /* Make numeric inputs denser */
 .trace-row .reserved-numeric { padding: 2px 4px; text-align: right; }
 
 /* ensure color chips are compact and don't overflow */
 .trace-row .reserved-color-chip { border-radius: 3px; overflow: hidden; }
-
-/* final fallback: clamp long labels */
-.trace-row__left .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.trace-row__right {
-  display: flex;
-  align-items: center;
-  gap: var(--pfse-spacing-2);
-  justify-content: flex-end;
-}
 
 /* Reserved widths for conditional controls to avoid reflow when hidden */
 .trace-row .reserved-numeric {
@@ -214,22 +177,8 @@
   opacity: 0;
 }
 
-/* label ellipsize */
-.trace-row__left .label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Small focus/hover affordance */
 .trace-row:focus-within,
 .trace-row:hover {
   background: rgba(0,0,0,0.01);
-}
-
-/* Back-compat shim: ensure old selectors keep working */
-.trace-shade-editor .trace-row {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
 }
