@@ -1312,8 +1312,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                 </div>
                                             </div>
 
-                                            <div class="trace-row__cell trace-row__cell--c-left trace-row__cell--spacer" aria-hidden="true"></div>
-                                            <div class="trace-row__cell trace-row__cell--c-center">
+                                            <div class="trace-row__cell trace-row__cell--c-left">
                                                 {
                                                     if is_points {
                                                         html! {
@@ -1367,66 +1366,70 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                                         }}
                                                                     >{"On"}</button>
                                                                 </div>
-                                                                <div class="row gap-2">
-                                                                    <div class={classes!("reserved-color-chip") }>
-                                                                        <ColorChip
-                                                                            color={trace.fill_color}
-                                                                            on_open_picker={{
-                                                                                let trace_fill_picker_open = trace_fill_picker_open.clone();
-                                                                                let on_select = on_select_trace.clone();
-                                                                                Callback::from(move |_| { on_select.emit(t_idx); trace_fill_picker_open.set(true); })
-                                                                            }}
-                                                                        />
-                                                                    </div>
-                                                                    {
-                                                                        if trace.fill {
-                                                                            html!{
-                                                                                <div class="rail-form-grid">
-                                                                                    <label class="column" aria-label="Fill alpha">
-                                                                                        <span class="caption text-dim">{"Fill alpha"}</span>
-                                                                                        <input
-                                                                                            type="number"
-                                                                                            step="0.01"
-                                                                                            min="0"
-                                                                                            max="1"
-                                                                                            value={format!("{:.2}", trace.fill_alpha)}
-                                                                                            oninput={{
-                                                                                                let metas = metas_state.clone();
-                                                                                                let layer_idx = idx;
-                                                                                                Callback::from(move |e: InputEvent| {
-                                                                                                    if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                                                        if let Ok(raw) = inp.value().parse::<f32>() {
-                                                                                                            let clamped = raw.clamp(0.0, 1.0);
-                                                                                                            update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_alpha = clamped);
-                                                                                                        }
-                                                                                                    }
-                                                                                                })
-                                                                                            }}
-                                                                                            class="input input--numeric reserved-numeric"
-                                                                                            aria-label="Fill alpha"
-                                                                                        />
-                                                                                    </label>
-                                                                                </div>
-                                                                            }
-                                                                        } else { html!{} }
-                                                                    }
-                                                                    if *trace_fill_picker_open && *selected_trace == t_idx {
-                                                                        <ColorPicker
-                                                                            color={trace.fill_color}
-                                                                            on_change={{
-                                                                                let metas = metas_state.clone();
-                                                                                let layer_idx = idx;
-                                                                                Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_color = c))
-                                                                            }}
-                                                                            on_close={{
-                                                                                let trace_fill_picker_open = trace_fill_picker_open.clone();
-                                                                                Callback::from(move |_| trace_fill_picker_open.set(false))
-                                                                            }}
-                                                                        />
-                                                                    }
-                                                                </div>
                                                             </div>
                                                         }
+                                                    }
+                                                }
+                                            </div>
+                                            <div class="trace-row__cell trace-row__cell--c-center">
+                                                {
+                                                    if !is_points && trace.fill {
+                                                        html! {
+                                                            <div class="row gap-2">
+                                                                <div class={classes!("reserved-color-chip") }>
+                                                                    <ColorChip
+                                                                        color={trace.fill_color}
+                                                                        on_open_picker={{
+                                                                            let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                                            let on_select = on_select_trace.clone();
+                                                                            Callback::from(move |_| { on_select.emit(t_idx); trace_fill_picker_open.set(true); })
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div class="rail-form-grid">
+                                                                    <label class="column" aria-label="Fill alpha">
+                                                                        <span class="caption text-dim">{"Fill alpha"}</span>
+                                                                        <input
+                                                                            type="number"
+                                                                            step="0.01"
+                                                                            min="0"
+                                                                            max="1"
+                                                                            value={format!("{:.2}", trace.fill_alpha)}
+                                                                            oninput={{
+                                                                                let metas = metas_state.clone();
+                                                                                let layer_idx = idx;
+                                                                                Callback::from(move |e: InputEvent| {
+                                                                                    if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                                        if let Ok(raw) = inp.value().parse::<f32>() {
+                                                                                            let clamped = raw.clamp(0.0, 1.0);
+                                                                                            update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_alpha = clamped);
+                                                                                        }
+                                                                                    }
+                                                                                })
+                                                                            }}
+                                                                            class="input input--numeric reserved-numeric"
+                                                                            aria-label="Fill alpha"
+                                                                        />
+                                                                    </label>
+                                                                </div>
+                                                                if *trace_fill_picker_open && *selected_trace == t_idx {
+                                                                    <ColorPicker
+                                                                        color={trace.fill_color}
+                                                                        on_change={{
+                                                                            let metas = metas_state.clone();
+                                                                            let layer_idx = idx;
+                                                                            Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_color = c))
+                                                                        }}
+                                                                        on_close={{
+                                                                            let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                                            Callback::from(move |_| trace_fill_picker_open.set(false))
+                                                                        }}
+                                                                    />
+                                                                }
+                                                            </div>
+                                                        }
+                                                    } else {
+                                                        html! { <div class="trace-row__cell--spacer" aria-hidden="true"></div> }
                                                     }
                                                 }
                                             </div>
