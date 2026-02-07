@@ -1,0 +1,113 @@
+/* style/components/sidebar-rows.css
+   Layout helpers for streamlined sidebar rows
+   Generated for task: 94-streamline-sidebar-ui
+*/
+
+:root {
+  /* reserved widths (fallback pixels kept intentionally readable) */
+  --pfse-sidebar-numeric-w: 120px;
+  --pfse-sidebar-color-chip-w: 56px;
+  --pfse-sidebar-actions-w: 88px;
+}
+
+.growth-knob-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-3);
+  padding: calc(var(--pfse-spacing-2) * 0.5) 0;
+  min-height: var(--pfse-control-height-md);
+}
+
+.growth-knob-row .growth-knob-label {
+  flex: 0 0 160px;
+  margin-right: var(--pfse-spacing-2);
+}
+
+.growth-knob-row .growth-knob-control {
+  flex: 1 1 auto;
+}
+
+/* Container for all trace rows */
+.trace-rows,
+/* Back-compat shim: map legacy selector to new layout */
+.trace-shade-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pfse-spacing-2);
+}
+
+.trace-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-3);
+  padding: calc(var(--pfse-spacing-1)) 0;
+  min-height: var(--pfse-control-height-md);
+  border-bottom: 1px solid rgba(0,0,0,0.04);
+}
+
+.trace-row__left {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-2);
+  flex: 0 0 auto;
+  min-width: 220px;
+}
+
+.trace-row__center {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.trace-row__right {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-2);
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+/* Reserved widths for conditional controls to avoid reflow when hidden */
+.trace-row .reserved-numeric {
+  width: var(--pfse-sidebar-numeric-w);
+  min-width: var(--pfse-sidebar-numeric-w);
+}
+
+.trace-row .reserved-color-chip {
+  width: var(--pfse-sidebar-color-chip-w);
+  min-width: var(--pfse-sidebar-color-chip-w);
+  height: calc(var(--pfse-sidebar-color-chip-w) - var(--pfse-spacing-2));
+}
+
+.trace-row__actions {
+  width: var(--pfse-sidebar-actions-w);
+  min-width: var(--pfse-sidebar-actions-w);
+  display: flex;
+  gap: var(--pfse-spacing-2);
+  justify-content: flex-end;
+}
+
+/* Hide but preserve space for conditional controls */
+.trace-row .conditional {
+  transition: visibility 0.12s linear, opacity 0.12s linear;
+}
+
+.trace-row .conditional.hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Small focus/hover affordance */
+.trace-row:focus-within,
+.trace-row:hover {
+  background: rgba(0,0,0,0.01);
+}
+
+/* Back-compat shim: ensure old selectors keep working */
+.trace-shade-editor .trace-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
