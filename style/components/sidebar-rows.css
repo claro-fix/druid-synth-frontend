@@ -114,33 +114,30 @@
   font-size: 12px;
 }
 
-.trace-row .caption {
-  font-size: 11px;
-  line-height: 1;
+.trace-row {
+  display: grid;
+  grid-template-columns: var(--pfse-trace-left-w) minmax(0, 1fr) var(--pfse-trace-right-w);
+  grid-template-rows: auto auto;
+  row-gap: var(--pfse-spacing-1);
+  column-gap: var(--pfse-spacing-3);
+  padding: calc(var(--pfse-spacing-1)) 0;
+  min-height: calc(var(--pfse-sidebar-control-height-xs) * 2);
+  border-bottom: 1px solid rgba(0,0,0,0.04);
 }
 
-.trace-row select.input,
-.trace-row input.input,
-.trace-row .btn,
-.trace-row .rail-btn,
-.trace-row button {
-  height: 22px;
-  padding: 0 6px;
-  font-size: 12px;
+/* Top and bottom bands inside each trace row (aligned to grid cells) */
+.trace-row__top,
+.trace-row__bottom {
+  display: contents;
 }
 
-.trace-row .btn.btn-primary,
-.trace-row .btn-ghost {
-  padding: 0 6px;
-  min-width: 28px;
-}
+.trace-row__top-left    { grid-column: 1 / 2; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
+.trace-row__top-center  { grid-column: 2 / 3; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; justify-content:center; }
+.trace-row__top-right   { grid-column: 3 / 4; grid-row: 1; display:flex; gap: var(--pfse-spacing-2); align-items:center; justify-content:flex-end; }
 
-.trace-row .column { gap: 4px; }
-
-.trace-row__center > * { display: inline-flex; vertical-align: middle; }
-
-/* Reduce the visual footprint of action icons and keep them square */
-.trace-row__actions button { width: 28px; padding: 0; display:inline-flex; align-items:center; justify-content:center; }
+.trace-row__bottom-left   { grid-column: 1 / 2; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
+.trace-row__bottom-center { grid-column: 2 / 3; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; min-width:0; }
+.trace-row__bottom-right  { grid-column: 3 / 4; grid-row: 2; display:flex; gap: var(--pfse-spacing-2); align-items:center; justify-content:flex-end; }
 
 /* Make numeric inputs denser */
 .trace-row .reserved-numeric { padding: 2px 4px; text-align: right; }
