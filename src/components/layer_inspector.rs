@@ -266,93 +266,117 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
                         </select>
                     </label>
 
-                    <label class="column">
-                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                            <span class="caption text-dim">{"Yarn α"}</span>
-                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_alpha) }</span>
+                    <div class="growth-knob-row" data-testid="growth-knob-row-yarn-alpha">
+                        <div class="growth-knob-label">
+                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                                <span class="caption text-dim">{"Yarn α"}</span>
+                                <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_alpha) }</span>
+                            </div>
                         </div>
-                        <crate::components::DiscreteNumberSlider
-                            value={props.entry.args.y_alpha}
-                            min={0.0}
-                            max={2.0}
-                            d_step={*selected_n * 2}
-                            d_step_options={step_options.clone()}
-                            show_ratio={false}
-                            disabled={false}
-                            id={Some(String::from("yarn-alpha"))}
-                            name={Some(String::from("yarn_alpha"))}
-                            on_commit={on_yarn_alpha_commit.clone()}
-                        />
-                    </label>
-                    <label class="column">
-                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                            <span class="caption text-dim">{"Yarn β"}</span>
-                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_beta) }</span>
+                        <div class="growth-knob-control">
+                            <crate::components::DiscreteNumberSlider
+                                value={props.entry.args.y_alpha}
+                                min={0.0}
+                                max={2.0}
+                                d_step={*selected_n * 2}
+                                d_step_options={step_options.clone()}
+                                show_ratio={false}
+                                disabled={false}
+                                id={Some(String::from("yarn-alpha"))}
+                                name={Some(String::from("yarn_alpha"))}
+                                on_commit={on_yarn_alpha_commit.clone()}
+                            />
                         </div>
-                        <crate::components::DiscreteNumberSlider
-                            value={props.entry.args.y_beta}
-                            min={0.0}
-                            max={2.0}
-                            d_step={*selected_n * 2}
-                            d_step_options={step_options.clone()}
-                            show_ratio={false}
-                            disabled={false}
-                            id={Some(String::from("yarn-beta"))}
-                            name={Some(String::from("yarn_beta"))}
-                            on_commit={on_yarn_beta_commit.clone()}
-                        />
-                    </label>
-                    <label class="column">
-                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                            <span class="caption text-dim">{"Evolution α"}</span>
-                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_alpha) }</span>
+                    </div>
+
+                    <div class="growth-knob-row" data-testid="growth-knob-row-yarn-beta">
+                        <div class="growth-knob-label">
+                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                                <span class="caption text-dim">{"Yarn β"}</span>
+                                <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_beta) }</span>
+                            </div>
                         </div>
-                        <crate::components::DiscreteNumberSlider
-                            value={props.entry.args.e_alpha}
-                            min={0.0}
-                            max={1.0}
-                            d_step={*selected_n}
-                            d_step_options={step_options.clone()}
-                            show_ratio={true}
-                            disabled={false}
-                            id={Some(String::from("evolution-alpha"))}
-                            name={Some(String::from("e_alpha"))}
-                            on_commit={on_evol_alpha_commit.clone()}
-                        />
-                    </label>
-                    <label class="column">
-                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                            <span class="caption text-dim">{"Evolution β"}</span>
-                            <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_beta) }</span>
+                        <div class="growth-knob-control">
+                            <crate::components::DiscreteNumberSlider
+                                value={props.entry.args.y_beta}
+                                min={0.0}
+                                max={2.0}
+                                d_step={*selected_n * 2}
+                                d_step_options={step_options.clone()}
+                                show_ratio={false}
+                                disabled={false}
+                                id={Some(String::from("yarn-beta"))}
+                                name={Some(String::from("yarn_beta"))}
+                                on_commit={on_yarn_beta_commit.clone()}
+                            />
                         </div>
-                        <crate::components::DiscreteNumberSlider
-                            value={props.entry.args.e_beta}
-                            min={0.0}
-                            max={1.0}
-                            d_step={*selected_n}
-                            d_step_options={step_options.clone()}
-                            show_ratio={true}
-                            disabled={false}
-                            id={Some(String::from("evolution-beta"))}
-                            name={Some(String::from("e_beta"))}
-                            on_commit={on_evol_beta_commit.clone()}
-                        />
-                    </label>
-                    <label class="column">
-                        <span class="caption text-dim">{"Zoom Factor"}</span>
-                        <crate::components::DiscreteNumberSlider
-                            value={props.entry.args.r_scale_px}
-                            min={120.0}
-                            max={2000.0}
-                            d_step={94}
-                            d_step_options={vec![1usize,2,3,4,5,27,625]}
-                            show_ratio={false}
-                            disabled={false}
-                            id={Some(String::from("r-scale-px"))}
-                            name={Some(String::from("r_scale_px"))}
-                            on_commit={on_r_scale_commit.clone()}
-                        />
-                    </label>
+                    </div>
+
+                    <div class="growth-knob-row" data-testid="growth-knob-row-evolution-alpha">
+                        <div class="growth-knob-label">
+                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                                <span class="caption text-dim">{"Evolution α"}</span>
+                                <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_alpha) }</span>
+                            </div>
+                        </div>
+                        <div class="growth-knob-control">
+                            <crate::components::DiscreteNumberSlider
+                                value={props.entry.args.e_alpha}
+                                min={0.0}
+                                max={1.0}
+                                d_step={*selected_n}
+                                d_step_options={step_options.clone()}
+                                show_ratio={true}
+                                disabled={false}
+                                id={Some(String::from("evolution-alpha"))}
+                                name={Some(String::from("e_alpha"))}
+                                on_commit={on_evol_alpha_commit.clone()}
+                            />
+                        </div>
+                    </div>
+
+                    <div class="growth-knob-row" data-testid="growth-knob-row-evolution-beta">
+                        <div class="growth-knob-label">
+                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                                <span class="caption text-dim">{"Evolution β"}</span>
+                                <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_beta) }</span>
+                            </div>
+                        </div>
+                        <div class="growth-knob-control">
+                            <crate::components::DiscreteNumberSlider
+                                value={props.entry.args.e_beta}
+                                min={0.0}
+                                max={1.0}
+                                d_step={*selected_n}
+                                d_step_options={step_options.clone()}
+                                show_ratio={true}
+                                disabled={false}
+                                id={Some(String::from("evolution-beta"))}
+                                name={Some(String::from("e_beta"))}
+                                on_commit={on_evol_beta_commit.clone()}
+                            />
+                        </div>
+                    </div>
+
+                    <div class="growth-knob-row" data-testid="growth-knob-row-r-scale-px">
+                        <div class="growth-knob-label">
+                            <span class="caption text-dim">{"Zoom Factor"}</span>
+                        </div>
+                        <div class="growth-knob-control">
+                            <crate::components::DiscreteNumberSlider
+                                value={props.entry.args.r_scale_px}
+                                min={120.0}
+                                max={2000.0}
+                                d_step={94}
+                                d_step_options={vec![1usize,2,3,4,5,27,625]}
+                                show_ratio={false}
+                                disabled={false}
+                                id={Some(String::from("r-scale-px"))}
+                                name={Some(String::from("r_scale_px"))}
+                                on_commit={on_r_scale_commit.clone()}
+                            />
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
