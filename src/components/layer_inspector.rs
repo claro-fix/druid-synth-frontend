@@ -1098,205 +1098,183 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                         let on_select_trace = on_select_trace.clone();
                                         Callback::from(move |_| on_select_trace.emit(t_idx))
                                     }}
-                                >
-                                    <div class="trace-row__top">
-                                        <div class="trace-row__top-left">
-                                            <label class="column" aria-label="Theta preset">
-                                                <span class="caption text-dim">{"Theta preset"}</span>
-                                                <select
-                                                    class="input input--select"
-                                                    data-testid={format!("trace-theta-preset-{}", trace_id)}
-                                                    value={display_preset.code().to_string()}
-                                                    oninput={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        Callback::from(move |e: InputEvent| {
-                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                                                                let val = inp.value();
-                                                                let parsed = TraceThetaPreset::from_code(val.as_str());
-                                                                update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
-                                                                    match parsed {
-                                                                        Some(p) => {
-                                                                            t.theta_preset = p;
-                                                                            if let Some((minv, maxv)) = trace_preset_window(&p) {
-                                                                                t.theta_start = minv;
-                                                                                t.theta_end = maxv;
-                                                                            }
-                                                                        }
-                                                                        None => {
-                                                                            t.theta_preset = TraceThetaPreset::Custom(t.theta_start, t.theta_end);
-                                                                        }
-                                                                    }
-                                                                });
-                                                            }
-                                                        })
-                                                    }}
-                                                >
-                                                    <option value="Custom" selected={matches!(display_preset, TraceThetaPreset::Custom(_, _))}>{"Custom"}</option>
-                                                    { for THETA_PRESET_CATALOG.iter().map(|tp| {
-                                                        let is_sel = (*tp) == display_preset;
-                                                        html!{ <option value={tp.code()} selected={is_sel}>{ trace_preset_label(tp) }</option> }
-                                                    }) }
-                                                </select>
-                                            </label>
-                                            // Theta start/end: always render placeholders to avoid horizontal reflow when toggling.
-                                            <label class={classes!("column","conditional", (!is_custom).then_some("hidden"))} aria-label="Theta start">
-                                                <span class="caption text-dim">{"Theta start"}</span>
-                                                <input
-                                                    data-testid={format!("trace-theta-start-{}", trace_id)}
-                                                    type="number"
-                                                    step="0.001"
-                                                    value={format!("{:.6}", display_min)}
-                                                    oninput={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        let toast_api = toast_api.clone();
-                                                        Callback::from(move |e: InputEvent| {
-                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                if let Ok(raw) = inp.value().parse::<f64>() {
-                                                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
-                                                                        match validate_theta_range(raw, t.theta_end) {
-                                                                            Ok((s, _)) => { t.theta_start = s; t.theta_preset = TraceThetaPreset::Custom(s, t.theta_end); },
-                                                                            Err(msg) => emit_error(&toast_api, msg),
-                                                                        }
-                                                                    });
-                                                                }
-                                                            }
-                                                        })
-                                                    }}
-                                                    class="input input--numeric reserved-numeric"
-                                                />
-                                            </label>
-                                            <label class={classes!("column","conditional", (!is_custom).then_some("hidden"))} aria-label="Theta end">
-                                                <span class="caption text-dim">{"Theta end"}</span>
-                                                <input
-                                                    data-testid={format!("trace-theta-end-{}", trace_id)}
-                                                    type="number"
-                                                    step="0.001"
-                                                    value={format!("{:.6}", display_max)}
-                                                    oninput={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        let toast_api = toast_api.clone();
-                                                        Callback::from(move |e: InputEvent| {
-                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                if let Ok(raw) = inp.value().parse::<f64>() {
-                                                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
-                                                                        match validate_theta_range(t.theta_start, raw) {
-                                                                            Ok((_, e)) => { t.theta_end = e; t.theta_preset = TraceThetaPreset::Custom(t.theta_start, e); },
-                                                                            Err(msg) => emit_error(&toast_api, msg),
-                                                                        }
-                                                                    });
-                                                                }
-                                                            }
-                                                        })
-                                                    }}
-                                                    class="input input--numeric reserved-numeric"
-                                                />
-                                            </label>
-                                        </div>
-                                        <div class="trace-row__top-center">
-                                            <div class={classes!("reserved-color-chip")} aria-label="Stroke color" data-testid={format!("trace-stroke-color-{}", trace_id)}>
-                                                <ColorChip
-                                                    color={trace.stroke_color}
-                                                    on_open_picker={{
-                                                        let trace_stroke_picker_open = trace_stroke_picker_open.clone();
-                                                        let on_select = on_select_trace.clone();
-                                                        Callback::from(move |_| { on_select.emit(t_idx); trace_stroke_picker_open.set(true); })
-                                                    }}
-                                                />
-                                            </div>
-                                            if *trace_stroke_picker_open && *selected_trace == t_idx {
-                                                <ColorPicker
-                                                    color={trace.stroke_color}
-                                                    on_change={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.stroke_color = c))
-                                                    }}
-                                                    on_close={{
-                                                        let trace_stroke_picker_open = trace_stroke_picker_open.clone();
-                                                        Callback::from(move |_| trace_stroke_picker_open.set(false))
-                                                    }}
-                                                />
-                                            }
-                                        </div>
-                                        <div class="trace-row__top-right">
-                                            <label class="column" aria-label="Stroke width">
-                                                <span class="caption text-dim">{"Stroke width (px)"}</span>
-                                                <input
-                                                    data-testid={format!("trace-stroke-width-{}", trace_id)}
-                                                    type="number"
-                                                    step="0.1"
-                                                    min="0"
-                                                    value={format!("{:.2}", trace.stroke_width)}
-                                                    oninput={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        Callback::from(move |e: InputEvent| {
-                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                if let Ok(raw) = inp.value().parse::<f32>() {
-                                                                    let width = raw.max(0.0);
-                                                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.stroke_width = width);
-                                                                }
-                                                            }
-                                                        })
-                                                    }}
-                                                    class="input input--numeric reserved-numeric"
-                                                    aria-label="Stroke width"
-                                                />
-                                            </label>
-                                        </div>
-                                    </div>
-                                    <div class="trace-row__bottom">
-                                        <div class="trace-row__bottom-left">
-                                            <div class="column" aria-label="Render mode" data-testid={format!("trace-render-mode-{}", trace_id)}>
-                                                <span class="caption text-dim">{"Render mode"}</span>
-                                                <div class="row gap-4 items-center">
-                                                    <button
-                                                        class={classes!("btn", matches!(trace.render_mode, TraceRenderMode::Stroke).then_some("btn-primary").unwrap_or("btn-ghost"))}
-                                                        data-testid={format!("trace-mode-stroke-{}", trace_id)}
-                                                        aria-pressed={matches!(trace.render_mode, TraceRenderMode::Stroke).to_string()}
-                                                        onclick={{
-                                                            let metas = metas_state.clone();
-                                                            let layer_idx = idx;
-                                                            Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Stroke))
-                                                        }}
-                                                    >{"Stroke"}</button>
-                                                    <button
-                                                        class={classes!("btn", matches!(trace.render_mode, TraceRenderMode::Points).then_some("btn-primary").unwrap_or("btn-ghost"))}
-                                                        data-testid={format!("trace-mode-points-{}", trace_id)}
-                                                        aria-pressed={matches!(trace.render_mode, TraceRenderMode::Points).to_string()}
-                                                        onclick={{
-                                                            let metas = metas_state.clone();
-                                                            let layer_idx = idx;
-                                                            Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Points))
-                                                        }}
-                                                    >{"Points"}</button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="trace-row__bottom-center">
-                                            // Points controls (samples + stroke color) — render placeholder when not active.
-                                            <div class={classes!("point-controls","conditional", (!is_points).then_some("hidden"))}>
-                                                <label class="column" aria-label="Samples">
-                                                    <span class="caption text-dim">{"Samples"}</span>
+                                        >
+                                            <div class="trace-row__cell trace-row__cell--a-left">
+                                                <label class="column" aria-label="Stroke width">
+                                                    <span class="caption text-dim">{"Stroke width (px)"}</span>
                                                     <input
-                                                        data-testid={format!("trace-samples-{}", trace_id)}
+                                                        data-testid={format!("trace-stroke-width-{}", trace_id)}
                                                         type="number"
-                                                        step="1"
-                                                        min="1"
-                                                        value={format!("{}", entry.theta.samples)}
+                                                        step="0.1"
+                                                        min="0"
+                                                        value={format!("{:.2}", trace.stroke_width)}
                                                         oninput={{
-                                                            let on_change = on_change.clone();
-                                                            let entry = entry.clone();
+                                                            let metas = metas_state.clone();
+                                                            let layer_idx = idx;
                                                             Callback::from(move |e: InputEvent| {
                                                                 if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                    if let Ok(raw) = inp.value().parse::<usize>() {
-                                                                        if raw == 0 { return; }
-                                                                        let mut updated = entry.clone();
-                                                                        updated.theta.samples = raw;
-                                                                        on_change.emit(updated);
+                                                                    if let Ok(raw) = inp.value().parse::<f32>() {
+                                                                        let width = raw.max(0.0);
+                                                                        update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.stroke_width = width);
+                                                                    }
+                                                                }
+                                                            })
+                                                        }}
+                                                        class="input input--numeric reserved-numeric"
+                                                        aria-label="Stroke width"
+                                                    />
+                                                </label>
+                                            </div>
+
+                                            <div class="trace-row__cell trace-row__cell--a-center">
+                                                <div class="column">
+                                                    <span class="caption text-dim">{"Stroke color"}</span>
+                                                    <div class={classes!("reserved-color-chip")} aria-label="Stroke color" data-testid={format!("trace-stroke-color-{}", trace_id)}>
+                                                        <ColorChip
+                                                            color={trace.stroke_color}
+                                                            on_open_picker={{
+                                                                let trace_stroke_picker_open = trace_stroke_picker_open.clone();
+                                                                let on_select = on_select_trace.clone();
+                                                                Callback::from(move |_| { on_select.emit(t_idx); trace_stroke_picker_open.set(true); })
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    if *trace_stroke_picker_open && *selected_trace == t_idx {
+                                                        <ColorPicker
+                                                            color={trace.stroke_color}
+                                                            on_change={{
+                                                                let metas = metas_state.clone();
+                                                                let layer_idx = idx;
+                                                                Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.stroke_color = c))
+                                                            }}
+                                                            on_close={{
+                                                                let trace_stroke_picker_open = trace_stroke_picker_open.clone();
+                                                                Callback::from(move |_| trace_stroke_picker_open.set(false))
+                                                            }}
+                                                        />
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <div class="trace-row__cell trace-row__cell--a-right">
+                                                <label class="column" aria-label="Shading preset">
+                                                    <span class="caption text-dim">{"Shading preset"}</span>
+                                                    <select
+                                                        data-testid={format!("trace-shading-preset-{}", trace_id)}
+                                                        class="input"
+                                                        value={format!("{:?}", trace.shading)}
+                                                        oninput={{
+                                                            let metas = metas_state.clone();
+                                                            let layer_idx = idx;
+                                                            Callback::from(move |e: InputEvent| {
+                                                                if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                                                                    let val = inp.value();
+                                                                    let preset = match val.as_str() {
+                                                                        "Soft" => ShadingPreset::Soft,
+                                                                        "Hard" => ShadingPreset::Hard,
+                                                                        _ => ShadingPreset::None,
+                                                                    };
+                                                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.shading = preset);
+                                                                }
+                                                            })
+                                                        }}
+                                                    >
+                                                        <option value="None">{"None"}</option>
+                                                        <option value="Soft">{"Soft"}</option>
+                                                        <option value="Hard">{"Hard"}</option>
+                                                    </select>
+                                                </label>
+                                            </div>
+
+                                            <div class="trace-row__cell trace-row__cell--b-left">
+                                                <label class="column" aria-label="Theta preset">
+                                                    <span class="caption text-dim">{"Theta preset"}</span>
+                                                    <select
+                                                        class="input input--select"
+                                                        data-testid={format!("trace-theta-preset-{}", trace_id)}
+                                                        value={display_preset.code().to_string()}
+                                                        oninput={{
+                                                            let metas = metas_state.clone();
+                                                            let layer_idx = idx;
+                                                            Callback::from(move |e: InputEvent| {
+                                                                if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                                                                    let val = inp.value();
+                                                                    let parsed = TraceThetaPreset::from_code(val.as_str());
+                                                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
+                                                                        match parsed {
+                                                                            Some(p) => {
+                                                                                t.theta_preset = p;
+                                                                                if let Some((minv, maxv)) = trace_preset_window(&p) {
+                                                                                    t.theta_start = minv;
+                                                                                    t.theta_end = maxv;
+                                                                                }
+                                                                            }
+                                                                            None => {
+                                                                                t.theta_preset = TraceThetaPreset::Custom(t.theta_start, t.theta_end);
+                                                                            }
+                                                                        }
+                                                                    });
+                                                                }
+                                                            })
+                                                        }}
+                                                    >
+                                                        <option value="Custom" selected={matches!(display_preset, TraceThetaPreset::Custom(_, _))}>{"Custom"}</option>
+                                                        { for THETA_PRESET_CATALOG.iter().map(|tp| {
+                                                            let is_sel = (*tp) == display_preset;
+                                                            html!{ <option value={tp.code()} selected={is_sel}>{ trace_preset_label(tp) }</option> }
+                                                        }) }
+                                                    </select>
+                                                </label>
+                                            </div>
+
+                                            <div class="trace-row__cell trace-row__cell--b-center trace-row__cell--stack">
+                                                <label class={classes!("column","conditional", (!is_custom).then_some("hidden"))} aria-label="Theta start">
+                                                    <span class="caption text-dim">{"Theta start"}</span>
+                                                    <input
+                                                        data-testid={format!("trace-theta-start-{}", trace_id)}
+                                                        type="number"
+                                                        step="0.001"
+                                                        value={format!("{:.6}", display_min)}
+                                                        oninput={{
+                                                            let metas = metas_state.clone();
+                                                            let layer_idx = idx;
+                                                            let toast_api = toast_api.clone();
+                                                            Callback::from(move |e: InputEvent| {
+                                                                if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                    if let Ok(raw) = inp.value().parse::<f64>() {
+                                                                        update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
+                                                                            match validate_theta_range(raw, t.theta_end) {
+                                                                                Ok((s, _)) => { t.theta_start = s; t.theta_preset = TraceThetaPreset::Custom(s, t.theta_end); },
+                                                                                Err(msg) => emit_error(&toast_api, msg),
+                                                                            }
+                                                                        });
+                                                                    }
+                                                                }
+                                                            })
+                                                        }}
+                                                        class="input input--numeric reserved-numeric"
+                                                    />
+                                                </label>
+                                                <label class={classes!("column","conditional", (!is_custom).then_some("hidden"))} aria-label="Theta end">
+                                                    <span class="caption text-dim">{"Theta end"}</span>
+                                                    <input
+                                                        data-testid={format!("trace-theta-end-{}", trace_id)}
+                                                        type="number"
+                                                        step="0.001"
+                                                        value={format!("{:.6}", display_max)}
+                                                        oninput={{
+                                                            let metas = metas_state.clone();
+                                                            let layer_idx = idx;
+                                                            let toast_api = toast_api.clone();
+                                                            Callback::from(move |e: InputEvent| {
+                                                                if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                    if let Ok(raw) = inp.value().parse::<f64>() {
+                                                                        update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| {
+                                                                            match validate_theta_range(t.theta_start, raw) {
+                                                                                Ok((_, e)) => { t.theta_end = e; t.theta_preset = TraceThetaPreset::Custom(t.theta_start, e); },
+                                                                                Err(msg) => emit_error(&toast_api, msg),
+                                                                            }
+                                                                        });
                                                                     }
                                                                 }
                                                             })
@@ -1306,122 +1284,154 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                                 </label>
                                             </div>
 
-                                            // Stroke/Fill controls — render placeholder when Points mode is active.
-                                            <div class={classes!("stroke-controls","conditional", (is_points).then_some("hidden"))}>
-                                                <div class="column" aria-label="Fill controls">
-                                                    <div class="row gap-2" role="group" aria-label="Fill enable">
+                                            <div class="trace-row__cell trace-row__cell--b-right">
+                                                <div class="column" aria-label="Render mode" data-testid={format!("trace-render-mode-{}", trace_id)}>
+                                                    <span class="caption text-dim">{"Render mode"}</span>
+                                                    <div class="row gap-4 items-center">
                                                         <button
-                                                            class={classes!("btn", if !trace.fill { "btn-primary" } else { "btn-ghost" })}
-                                                            aria-pressed={(!trace.fill).to_string()}
+                                                            class={classes!("btn", matches!(trace.render_mode, TraceRenderMode::Stroke).then_some("btn-primary").unwrap_or("btn-ghost"))}
+                                                            data-testid={format!("trace-mode-stroke-{}", trace_id)}
+                                                            aria-pressed={matches!(trace.render_mode, TraceRenderMode::Stroke).to_string()}
                                                             onclick={{
                                                                 let metas = metas_state.clone();
                                                                 let layer_idx = idx;
-                                                                Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill = false))
+                                                                Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Stroke))
                                                             }}
-                                                        >{"Off"}</button>
+                                                        >{"Stroke"}</button>
                                                         <button
-                                                            class={classes!("btn", if trace.fill { "btn-primary" } else { "btn-ghost" })}
-                                                            aria-pressed={trace.fill.to_string()}
+                                                            class={classes!("btn", matches!(trace.render_mode, TraceRenderMode::Points).then_some("btn-primary").unwrap_or("btn-ghost"))}
+                                                            data-testid={format!("trace-mode-points-{}", trace_id)}
+                                                            aria-pressed={matches!(trace.render_mode, TraceRenderMode::Points).to_string()}
                                                             onclick={{
                                                                 let metas = metas_state.clone();
                                                                 let layer_idx = idx;
-                                                                Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill = true))
+                                                                Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.render_mode = TraceRenderMode::Points))
                                                             }}
-                                                        >{"On"}</button>
-                                                    </div>
-                                                    <div class="row gap-2">
-                                                        <div class={classes!("reserved-color-chip") }>
-                                                            <ColorChip
-                                                                color={trace.fill_color}
-                                                                on_open_picker={{
-                                                                    let trace_fill_picker_open = trace_fill_picker_open.clone();
-                                                                    let on_select = on_select_trace.clone();
-                                                                    Callback::from(move |_| { on_select.emit(t_idx); trace_fill_picker_open.set(true); })
-                                                                }}
-                                                            />
-                                                        </div>
-                                                        {
-                                                            if trace.fill {
-                                                                html!{
-                                                                    <div class="rail-form-grid">
-                                                                        <label class="column" aria-label="Fill alpha">
-                                                                            <span class="caption text-dim">{"Fill alpha"}</span>
-                                                                            <input
-                                                                                type="number"
-                                                                                step="0.01"
-                                                                                min="0"
-                                                                                max="1"
-                                                                                value={format!("{:.2}", trace.fill_alpha)}
-                                                                                oninput={{
-                                                                                    let metas = metas_state.clone();
-                                                                                    let layer_idx = idx;
-                                                                                    Callback::from(move |e: InputEvent| {
-                                                                                        if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                                                                                            if let Ok(raw) = inp.value().parse::<f32>() {
-                                                                                                let clamped = raw.clamp(0.0, 1.0);
-                                                                                                update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_alpha = clamped);
-                                                                                            }
-                                                                                        }
-                                                                                    })
-                                                                                }}
-                                                                                class="input input--numeric reserved-numeric"
-                                                                                aria-label="Fill alpha"
-                                                                            />
-                                                                        </label>
-                                                                    </div>
-                                                                }
-                                                            } else { html!{} }
-                                                        }
-                                                        if *trace_fill_picker_open && *selected_trace == t_idx {
-                                                            <ColorPicker
-                                                                color={trace.fill_color}
-                                                                on_change={{
-                                                                    let metas = metas_state.clone();
-                                                                    let layer_idx = idx;
-                                                                    Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_color = c))
-                                                                }}
-                                                                on_close={{
-                                                                    let trace_fill_picker_open = trace_fill_picker_open.clone();
-                                                                    Callback::from(move |_| trace_fill_picker_open.set(false))
-                                                                }}
-                                                            />
-                                                        }
+                                                        >{"Points"}</button>
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            <div class="trace-row__cell trace-row__cell--c-left trace-row__cell--spacer" aria-hidden="true"></div>
+                                            <div class="trace-row__cell trace-row__cell--c-center">
+                                                {
+                                                    if is_points {
+                                                        html! {
+                                                            <label class="column" aria-label="Samples">
+                                                                <span class="caption text-dim">{"Samples"}</span>
+                                                                <input
+                                                                    data-testid={format!("trace-samples-{}", trace_id)}
+                                                                    type="number"
+                                                                    step="1"
+                                                                    min="1"
+                                                                    value={format!("{}", entry.theta.samples)}
+                                                                    oninput={{
+                                                                        let on_change = on_change.clone();
+                                                                        let entry = entry.clone();
+                                                                        Callback::from(move |e: InputEvent| {
+                                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                                if let Ok(raw) = inp.value().parse::<usize>() {
+                                                                                    if raw == 0 { return; }
+                                                                                    let mut updated = entry.clone();
+                                                                                    updated.theta.samples = raw;
+                                                                                    on_change.emit(updated);
+                                                                                }
+                                                                            }
+                                                                        })
+                                                                    }}
+                                                                    class="input input--numeric reserved-numeric"
+                                                                />
+                                                            </label>
+                                                        }
+                                                    } else {
+                                                        html! {
+                                                            <div class="column" aria-label="Fill controls">
+                                                                <span class="caption text-dim">{"Fill"}</span>
+                                                                <div class="row gap-2" role="group" aria-label="Fill enable">
+                                                                    <button
+                                                                        class={classes!("btn", if !trace.fill { "btn-primary" } else { "btn-ghost" })}
+                                                                        aria-pressed={(!trace.fill).to_string()}
+                                                                        onclick={{
+                                                                            let metas = metas_state.clone();
+                                                                            let layer_idx = idx;
+                                                                            Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill = false))
+                                                                        }}
+                                                                    >{"Off"}</button>
+                                                                    <button
+                                                                        class={classes!("btn", if trace.fill { "btn-primary" } else { "btn-ghost" })}
+                                                                        aria-pressed={trace.fill.to_string()}
+                                                                        onclick={{
+                                                                            let metas = metas_state.clone();
+                                                                            let layer_idx = idx;
+                                                                            Callback::from(move |_| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill = true))
+                                                                        }}
+                                                                    >{"On"}</button>
+                                                                </div>
+                                                                <div class="row gap-2">
+                                                                    <div class={classes!("reserved-color-chip") }>
+                                                                        <ColorChip
+                                                                            color={trace.fill_color}
+                                                                            on_open_picker={{
+                                                                                let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                                                let on_select = on_select_trace.clone();
+                                                                                Callback::from(move |_| { on_select.emit(t_idx); trace_fill_picker_open.set(true); })
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                    {
+                                                                        if trace.fill {
+                                                                            html!{
+                                                                                <div class="rail-form-grid">
+                                                                                    <label class="column" aria-label="Fill alpha">
+                                                                                        <span class="caption text-dim">{"Fill alpha"}</span>
+                                                                                        <input
+                                                                                            type="number"
+                                                                                            step="0.01"
+                                                                                            min="0"
+                                                                                            max="1"
+                                                                                            value={format!("{:.2}", trace.fill_alpha)}
+                                                                                            oninput={{
+                                                                                                let metas = metas_state.clone();
+                                                                                                let layer_idx = idx;
+                                                                                                Callback::from(move |e: InputEvent| {
+                                                                                                    if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
+                                                                                                        if let Ok(raw) = inp.value().parse::<f32>() {
+                                                                                                            let clamped = raw.clamp(0.0, 1.0);
+                                                                                                            update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_alpha = clamped);
+                                                                                                        }
+                                                                                                    }
+                                                                                                })
+                                                                                            }}
+                                                                                            class="input input--numeric reserved-numeric"
+                                                                                            aria-label="Fill alpha"
+                                                                                        />
+                                                                                    </label>
+                                                                                </div>
+                                                                            }
+                                                                        } else { html!{} }
+                                                                    }
+                                                                    if *trace_fill_picker_open && *selected_trace == t_idx {
+                                                                        <ColorPicker
+                                                                            color={trace.fill_color}
+                                                                            on_change={{
+                                                                                let metas = metas_state.clone();
+                                                                                let layer_idx = idx;
+                                                                                Callback::from(move |c: Color| update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.fill_color = c))
+                                                                            }}
+                                                                            on_close={{
+                                                                                let trace_fill_picker_open = trace_fill_picker_open.clone();
+                                                                                Callback::from(move |_| trace_fill_picker_open.set(false))
+                                                                            }}
+                                                                        />
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    }
+                                                }
+                                            </div>
+                                            <div class="trace-row__cell trace-row__cell--c-right trace-row__cell--spacer" aria-hidden="true"></div>
                                         </div>
-                                        <div class="trace-row__bottom-right">
-                                            <label class="column" aria-label="Shading preset">
-                                                <span class="caption text-dim">{"Shading preset"}</span>
-                                                <select
-                                                    data-testid={format!("trace-shading-preset-{}", trace_id)}
-                                                    class="input"
-                                                    value={format!("{:?}", trace.shading)}
-                                                    oninput={{
-                                                        let metas = metas_state.clone();
-                                                        let layer_idx = idx;
-                                                        Callback::from(move |e: InputEvent| {
-                                                            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                                                                let val = inp.value();
-                                                                let preset = match val.as_str() {
-                                                                    "Soft" => ShadingPreset::Soft,
-                                                                    "Hard" => ShadingPreset::Hard,
-                                                                    _ => ShadingPreset::None,
-                                                                };
-                                                                update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.shading = preset);
-                                                            }
-                                                        })
-                                                    }}
-                                                >
-                                                    <option value="None">{"None"}</option>
-                                                    <option value="Soft">{"Soft"}</option>
-                                                    <option value="Hard">{"Hard"}</option>
-                                                </select>
-                                            </label>
-                                            
-                                        </div>
-                                    </div>
-                                </div>
                             }
                         }) }
                     </div>

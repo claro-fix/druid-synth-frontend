@@ -49,7 +49,11 @@
 .trace-row {
   display: grid;
   grid-template-columns: var(--pfse-trace-left-w) minmax(0, 1fr) var(--pfse-trace-right-w);
-  grid-template-rows: repeat(2, auto);
+  grid-template-rows: repeat(3, auto);
+  grid-template-areas:
+    "a-left  a-center  a-right"
+    "b-left  b-center  b-right"
+    "c-left  c-center  c-right";
   row-gap: var(--pfse-spacing-1);
   column-gap: var(--pfse-spacing-2);
   align-items: center;
@@ -60,56 +64,34 @@
   font-size: 12px;
 }
 
-/* Route band containers straight into the grid; they don't add layout of their own. */
-.trace-row__top,
-.trace-row__bottom {
-  display: contents;
-}
-
-/* Shared cell styling */
-.trace-row__top-left,
-.trace-row__top-center,
-.trace-row__top-right,
-.trace-row__bottom-left,
-.trace-row__bottom-center,
-.trace-row__bottom-right {
+.trace-row__cell {
   display: flex;
   align-items: center;
   gap: var(--pfse-spacing-1);
   min-width: 0;
 }
 
-/* Row placement */
-.trace-row__top-left,
-.trace-row__top-center,
-.trace-row__top-right {
-  grid-row: 1;
+.trace-row__cell--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--pfse-spacing-1);
 }
 
-.trace-row__bottom-left,
-.trace-row__bottom-center,
-.trace-row__bottom-right {
-  grid-row: 2;
-}
+.trace-row__cell--a-left { grid-area: a-left; justify-content: flex-start; }
+.trace-row__cell--a-center { grid-area: a-center; justify-content: center; }
+.trace-row__cell--a-right { grid-area: a-right; justify-content: flex-end; }
 
-/* Column placement + horizontal alignment */
-.trace-row__top-left,
-.trace-row__bottom-left {
-  grid-column: 1 / 2;
-  justify-content: flex-start;
-}
+.trace-row__cell--b-left { grid-area: b-left; justify-content: flex-start; }
+.trace-row__cell--b-center { grid-area: b-center; justify-content: flex-start; }
+.trace-row__cell--b-right { grid-area: b-right; justify-content: flex-end; }
 
-.trace-row__top-center,
-.trace-row__bottom-center {
-  grid-column: 2 / 3;
-  justify-content: center;
-  max-width: 100%;
-}
+.trace-row__cell--c-left { grid-area: c-left; justify-content: flex-start; }
+.trace-row__cell--c-center { grid-area: c-center; justify-content: flex-start; }
+.trace-row__cell--c-right { grid-area: c-right; justify-content: flex-end; }
 
-.trace-row__top-right,
-.trace-row__bottom-right {
-  grid-column: 3 / 4;
-  justify-content: flex-end;
+.trace-row__cell--spacer {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Make numeric inputs denser */
