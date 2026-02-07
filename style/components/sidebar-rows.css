@@ -1,0 +1,166 @@
+/* style/components/sidebar-rows.css
+   Layout helpers for streamlined sidebar rows
+   Generated for task: 94-streamline-sidebar-ui
+*/
+
+:root {
+  /* compact reserved widths (token-driven, compact mode) */
+  --pfse-sidebar-numeric-w: 48px;    /* ultra-compact numeric inputs */
+  --pfse-sidebar-color-chip-w: 18px; /* ultra-compact color chip */
+  --pfse-sidebar-actions-w: 40px;    /* ultra-compact action buttons block */
+  --pfse-sidebar-control-height-xs: 28px;
+  --pfse-sidebar-gap: var(--pfse-spacing-2);
+  /* grid column widths for trace rows */
+  --pfse-trace-left-w: 120px;
+  --pfse-trace-right-w: 140px;
+}
+
+.growth-knob-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-sidebar-gap);
+  padding: calc(var(--pfse-spacing-2) * 0.45) 0;
+  min-height: var(--pfse-sidebar-control-height-xs);
+}
+
+.growth-knob-row .growth-knob-label {
+  flex: 0 0 112px; /* reduced from 160px to match compact traces */
+  margin-right: var(--pfse-spacing-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.growth-knob-row .growth-knob-control {
+  flex: 1 1 auto;
+}
+
+/* Container for all trace rows */
+.trace-rows,
+/* Back-compat shim: map legacy selector to new layout */
+.trace-shade-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pfse-sidebar-gap);
+  /* allow temporary horizontal inspect when very narrow panels */
+  overflow-x: auto;
+}
+
+.trace-row {
+  display: grid;
+  grid-template-columns: var(--pfse-trace-left-w) minmax(0, 1fr) var(--pfse-trace-right-w);
+  grid-template-rows: repeat(3, auto);
+  grid-template-areas:
+    "a-left  a-center  a-right"
+    "b-left  b-center  b-right"
+    "c-left  c-center  c-right";
+  row-gap: var(--pfse-spacing-1);
+  column-gap: var(--pfse-spacing-2);
+  align-items: center;
+  justify-items: stretch;
+  padding: calc(var(--pfse-spacing-1)) 0;
+  min-height: calc(var(--pfse-sidebar-control-height-xs) * 2);
+  border-bottom: 1px solid rgba(0,0,0,0.04);
+  font-size: 12px;
+}
+
+.trace-row__cell {
+  display: flex;
+  align-items: center;
+  gap: var(--pfse-spacing-1);
+  min-width: 0;
+}
+
+.trace-row__cell--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--pfse-spacing-1);
+}
+
+.trace-row__cell--a-left { grid-area: a-left; justify-content: flex-start; }
+.trace-row__cell--a-center { grid-area: a-center; justify-content: center; }
+.trace-row__cell--a-right { grid-area: a-right; justify-content: flex-end; }
+
+.trace-row__cell--b-left { grid-area: b-left; justify-content: flex-start; }
+.trace-row__cell--b-center { grid-area: b-center; justify-content: flex-start; }
+.trace-row__cell--b-right { grid-area: b-right; justify-content: flex-end; }
+
+.trace-row__cell--c-left { grid-area: c-left; justify-content: flex-start; }
+.trace-row__cell--c-center { grid-area: c-center; justify-content: flex-start; }
+.trace-row__cell--c-right { grid-area: c-right; justify-content: flex-end; }
+
+.trace-row__cell--spacer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Make numeric inputs denser */
+.trace-row .reserved-numeric { padding: 2px 4px; text-align: right; }
+
+/* ensure color chips are compact and don't overflow */
+.trace-row .reserved-color-chip { border-radius: 3px; overflow: hidden; }
+
+/* Reserved widths for conditional controls to avoid reflow when hidden */
+.trace-row .reserved-numeric {
+  width: var(--pfse-sidebar-numeric-w);
+  min-width: var(--pfse-sidebar-numeric-w);
+}
+
+.trace-row .reserved-color-chip {
+  width: var(--pfse-sidebar-color-chip-w);
+  min-width: var(--pfse-sidebar-color-chip-w);
+  height: var(--pfse-sidebar-color-chip-w);
+}
+
+.trace-row__actions {
+  width: var(--pfse-sidebar-actions-w);
+  min-width: var(--pfse-sidebar-actions-w);
+  display: flex;
+  gap: var(--pfse-spacing-1);
+  justify-content: flex-end;
+}
+
+/* Compact action buttons/icons */
+.trace-row__actions button,
+.trace-row__actions .icon {
+  height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+/* Shrink numeric / slider value fields */
+.trace-row .reserved-numeric,
+.number-slider__value {
+  width: var(--pfse-sidebar-numeric-w);
+  min-width: var(--pfse-sidebar-numeric-w);
+  height: var(--pfse-sidebar-control-height-xs);
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+/* smaller color chip */
+.trace-row .reserved-color-chip,
+.trace-row .color-chip {
+  width: var(--pfse-sidebar-color-chip-w);
+  height: var(--pfse-sidebar-color-chip-w);
+  min-width: var(--pfse-sidebar-color-chip-w);
+  border-radius: 3px;
+}
+
+/* Hide but preserve space for conditional controls */
+.trace-row .conditional {
+  transition: visibility 0.12s linear, opacity 0.12s linear;
+}
+
+.trace-row .conditional.hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Small focus/hover affordance */
+.trace-row:focus-within,
+.trace-row:hover {
+  background: rgba(0,0,0,0.01);
+}

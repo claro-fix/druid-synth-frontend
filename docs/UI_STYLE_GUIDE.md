@@ -10,9 +10,7 @@ This is the normative design system for PFSE. It defines the visual “laws” u
 - Use tokens for all colors/spacing/radii/type/shadows. No hard‑coded hex or arbitrary px.
 - Dark is default; toggle theme via body class only.
 - Text contrast ≥ 4.5:1 (muted ≥ 3:1); focus rings ≥ 3:1.
-- 8 px spacing rhythm; controls 32–40 px height; single card borders; shadows for overlays only.
 - States are tokenized and visually distinct; motion is subtle and respects reduced‑motion.
-- Labels are persistent; placeholders are hints; pixels printed as “#### px”; floats ≤ 2 decimals.
 - Accessibility: focus visible, keyboard parity, ARIA roles/regions/live regions; hit targets ≥ 40–44 px.
 - Test hooks: kebab‑case, stable; prefer data‑testids over text selectors.
 
@@ -56,6 +54,12 @@ Rules
 Tokens
 - Theme roots: `.theme-dark`, `.theme-light`
 - Color/space/radius/type/shadow variables under `--pfse-*`
+
+- Module-scoped CSS variables:
+  - Components may define local, module-scoped CSS variables (for example via CSS Modules or component-scoped styles) to avoid magic numbers being hard-coded in component styles.
+  - Naming convention: `--pfse-mod-<component>-<name>` (example: `--pfse-mod-layer-inspector-gap`).
+  - Rules: keep these variables confined to the component's stylesheet and document them in a brief header comment in that file. Do not add module-scoped variables to the central token file (`style/design_tokens.css`) unless they are promoted for reuse across multiple components.
+  - Acceptance: prefer module-scoped variables for component-only constants; only promote to global tokens when multiple components legitimately share the same semantic value.
 
 Acceptance
 - [ ] No hard‑coded colors/sizes

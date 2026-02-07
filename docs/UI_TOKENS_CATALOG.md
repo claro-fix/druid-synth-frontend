@@ -5,6 +5,17 @@ This document lists the exact literal values for all theme and shared tokens. Th
 - Source of truth CSS: `style/design_tokens.css`
 - Themes: `.theme-dark` (default), `.theme-light`
 
+## Local / Module-scoped CSS variables
+
+- Purpose: components may declare local CSS variables inside their module or scoped stylesheet to avoid embedding magic numbers and to make micro-layout tweaks explicit and discoverable.
+- Naming convention: `--pfse-mod-<component>-<name>` (example: `--pfse-mod-layer-inspector-gap`, `--pfse-mod-color-picker-handle-size`).
+- Rules:
+  - Keep module-scoped variables inside the component's stylesheet (CSS Module scope, `:local`, or component-scoped `<style>` block) and document them in the file header.
+  - Do not list module-scoped variables in this canonical catalog unless they are promoted to a global token.
+  - If a module-scoped variable is reused by multiple components, promote it to `style/design_tokens.css` and add it to this catalog with rationale and examples.
+
+This file remains the authoritative source for global tokens; module-scoped variables are intentionally absent from this catalog to avoid token bloat.
+
 ## Shared tokens (theme-agnostic)
 - Fonts
   - --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif
