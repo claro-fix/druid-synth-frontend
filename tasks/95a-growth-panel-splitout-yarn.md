@@ -13,7 +13,7 @@ Next: Implement component skeleton → Wire into controls → Add tests → QA
 Provide a focused, parity-preserving UI panel that exposes the two Yarn parameters (A and B) as horizontal sliders. This task formalizes the UI contract, test hooks, and acceptance criteria so the implementation is low-risk and reversible.
 
 ## Scope
-- In-scope: implement a new `YarnPanel` Yew component under `src/components/`, panel chrome/CSS tokens, unit/wasm tests, and wiring into `PfSynthControlsPanel`.
+- In-scope: implement a new `YarnPanel` Yew component under `src/components/`, panel chrome/CSS tokens, unit tests, and wiring into `PfSynthControlsPanel`.
 - Out-of-scope: changing `PfSynthPreset` shape, backend changes, persistence keys, telemetry, or introducing new controls or behaviours beyond parity.
 
 ## Assumptions & constraints
@@ -30,7 +30,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Yarn paramete
 - `src/components/yarn_panel.rs` implementing `YarnPanel`.
 - Export entry in `src/components/mod.rs`.
 - CSS tokens/classes in `style/evolyarn.css`: `.yarn-panel`, `.yarn-row`, `.yarn-label`, `.yarn-slider`, `.yarn-value`.
-- Unit + WASM tests that cover DOM mount, keyboard accessibility, value formatting, commit behavior, and debounce scheduling.
+- Unit tests that cover DOM mount, keyboard accessibility, value formatting, commit behavior, and debounce scheduling.
 - Short PR with visual QA screenshots and review notes.
 
 ## Acceptance (verifier checklist)
@@ -46,7 +46,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Yarn paramete
 - [ ] Copy/align horizontal slider markup from `src/components/pfsynth_params_panel.rs` preserving `id`/`data-testid`.
 - [ ] Wire `YarnPanel` to receive `preset: UseStateHandle<pf_synth_shared::PfSynthPreset>` and the shared updater.
 - [ ] Add CSS tokens and small visual QA pass to confirm typography/spacing.
-- [ ] Add unit + wasm tests and run `cargo test` / wasm checks.
+- [ ] Add unit tests and run `cargo test` checks.
 
 ## Implementation details (contract)
 
@@ -83,7 +83,6 @@ Provide a focused, parity-preserving UI panel that exposes the two Yarn paramete
 
 ## Tests & verification
 - Unit tests (Rust / Yew harness): mount `YarnPanel`, assert DOM testids and initial values, assert label glyphs.
-- WASM tests: simulate drag + commit, assert `set_pair` invoked and `schedule_render` scheduled after 250ms (mock dispatcher).
 
 ## References
 - `src/components/pfsynth_params_panel.rs` — source of truth for the current Yarn rows and the `set_pair` + `schedule_render` helpers.
@@ -96,9 +95,9 @@ Provide a focused, parity-preserving UI panel that exposes the two Yarn paramete
 - Do not add new persistence keys, telemetry, or unrelated UI features.
 
 ## Quality gates
-- Build: `cargo check` — PASS
-- Tests: `cargo test` — PASS
-- WASM tests: run locally if available — PASS
+- Build: `cargo check`
+- Tests: `cargo test` 
+
 
 ## Rollback / roll-forward
 - Rollback: revert `src/components/yarn_panel.rs` and restore `PfSynthParamsPanel` references.
@@ -194,5 +193,43 @@ Next steps for implementer
 
 Acceptance (finish criteria)
 - The Yarn panel visually matches the layout described above, uses uppercase `Ω`/`Σ` to the left of the sliders in EB Garamond bold/heavy, preserves `id`/`data-testid` hooks, and triggers the same debounced render pipeline on commit.
+
+## Reused functions & structs (Yarn)
+
+- `src/components/discrete_number_slider.rs`
+  - `quantize_value(value: f64, min: f64, max: f64, d_step: f64) -> f64` — quantize a raw float to the nearest discrete step.
+  - `percent_for_index(index: usize, d_step: f64) -> f64` — compute a percent position for an index (inverse mapping).
+  - `DiscreteNumberSlider` — commit-only slider molecule used elsewhere; it exposes an `on_commit` callback which receives a quantized numeric value. Prefer this component for parity and testability.
+
+- `src/components/pfsynth_params_panel.rs`
+  - `set_pair` closure: the canonical updater for `preset.yarn` / `preset.evolution`. Use this single updater from the new `YarnPanel` on commit (e.g., `set_pair("yarn", Some(alpha), None)`).
+  - `schedule_render`: the debounced 250ms render scheduler; do not bypass this path—call it indirectly via `set_pair` or the shared updater helper.
+
+- `src/render_orchestrator/payload.rs`
+  - `build_canvas_document(...)`, `params_from_document(...)`, `assemble_payload(...)`, `apply_activations_and_visibility(...)` — canonical render assembly helpers. Use these to validate end-to-end parity (new panel → same payload).
+
+- `src/render_orchestrator/service.rs`
+  - `OrchestratorService::set_radius_params(r_bias_px, r_scale_px)` and `set_size(RenderSize)` — orchestrator sync functions; keep wiring through `SplitLayout`/shared helpers.
+
+- `src/core.rs`
+  - `StructuralSkeleton::unit_validator()`, `unit_rectifier()` — helpers for normalizing/wrapping evolution/yarn values when necessary.
+
+- `src/validation.rs`
+  - `validate_theta_domain(...)`, `validate_scale_px(...)`, `validate_c(...)` — prefer these validators to ad-hoc checks.
+
+- `src/scale_validation.rs`
+  - `validate_scale(...)`, `SCALE_MIN`, `SCALE_MAX` — used by `RenderScaleSection` for custom-size inputs.
+
+- `src/components/mod.rs`
+  - Export entry for the new `yarn_panel` component.
+
+- `src/components/pf_synth_controls_panel.rs`
+  - Mount point for the new panels; `SplitLayout` passes authoritative state down to this component.
+
+Implementation notes (Yarn)
+
+- Use `DiscreteNumberSlider` as the primary slider molecule for Yarn rows. Configure commit-only semantics: display live feedback (3-decimal) during drag via the slider's live event, but only update `preset` on `on_commit`. If `DiscreteNumberSlider` exposes an index/step API, compute `d_step` so that quantization corresponds to `0.001` (e.g., `steps = ((max - min) / 0.001).round()`), or simply call `quantize_value()` inside `on_commit` to derive the exact 3-decimal value.
+- Preserve ids `p-y-a` and `p-y-b`, and the `data-testid` hooks declared earlier.
+- Tests should assert that `on_commit` triggers `set_pair("yarn", ...)` and that `schedule_render` is scheduled (mock dispatcher), and that numeric output shows 3-decimal values.
 
 Use these references when implementing input validation, commit semantics, and when converting `preset` + scale into the render payload. The goal is reuse (and test coverage) rather than copy/paste logic.

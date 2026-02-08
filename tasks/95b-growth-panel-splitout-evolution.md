@@ -88,11 +88,37 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
 - Unit tests (Rust / Yew harness): mount `EvolutionPanel`, assert DOM testids and initial values, assert label glyphs and placement.
 - WASM tests: simulate keyboard + drag interactions, assert `set_pair` invoked and `schedule_render` scheduled after 250ms (use mocked dispatcher pattern from existing panel tests).
 
-## References
-- `src/components/pfsynth_params_panel.rs` — source of truth for the current Evolution rows and the `set_pair` + `schedule_render` helpers.
-- `src/components/discrete_number_slider.rs` — helpers if commit-only discretization is required.
-- `src/components/render_scale_section.rs` — example of reuse for Sizing panel; not required here but useful for wiring pattern.
-- `src/render_orchestrator/payload.rs` & `src/components/split_layout.rs` — references for how `preset` values flow into `RenderRequest` and how `SplitLayout` dispatches renders and syncs `r_scale_px`.
+-## Reused functions & structs (Evolution)
+
+- `src/components/discrete_number_slider.rs`
+  - `quantize_value(value: f64, min: f64, max: f64, d_step: f64) -> f64`
+  - `percent_for_index(index: usize, d_step: f64) -> f64`
+  - `DiscreteNumberSlider` — prefer this commit-only slider molecule for the vertical evolution sliders so the component remains testable and consistent with other sliders.
+
+- `src/components/pfsynth_params_panel.rs`
+  - `set_pair` closure: canonical updater for `preset.evolution` / `preset.yarn`. Use `set_pair("evolution", Some(a), None)` on commit.
+  - `schedule_render`: shared 250ms debounced scheduler — do not bypass this path.
+
+- `src/render_orchestrator/payload.rs`
+  - `build_canvas_document(...)`, `params_from_document(...)`, `assemble_payload(...)`, `apply_activations_and_visibility(...)` — canonical render assembly helpers for validation.
+
+- `src/render_orchestrator/service.rs`
+  - `OrchestratorService::set_radius_params` and `set_size` — keep orchestrator sync through shared updaters.
+
+- `src/core.rs`
+  - `StructuralSkeleton::unit_validator()`, `unit_rectifier()` — use to normalize/wrap alpha/beta values when parity requires wrapping behavior.
+
+- `src/validation.rs`
+  - `validate_theta_domain(...)`, `validate_scale_px(...)`, `validate_c(...)` — authoritative validators.
+
+- `src/components/mod.rs`
+  - Export entry for `evolution_panel`.
+
+Implementation notes (Evolution)
+
+- Use `DiscreteNumberSlider` configured for the evolution domain (`min=0`, `max=1`) and commit-only behavior. Present sliders in a two-column vertical layout with `aria-orientation="vertical"` and place lowercase `α` and `β` labels beneath each slider.
+- For quantization to 3-decimal precision, either set the slider's internal step count appropriately (`steps = ((1.0 - 0.0) / 0.001)`) or call `quantize_value()` inside `on_commit` to derive the exact value to commit.
+- `oninput` may update a visual `output` for live feedback but commits should go through `set_pair` (preserves central validation and `schedule_render`).
 
 ## Edge cases & constraints
 - Do not change `PfSynthPreset` or other persistent shapes.
