@@ -31,7 +31,6 @@ input[type="number"] {
 label span.caption {
   margin-bottom: var(--pfse-spacing-2)
 }
-@font-face{font-family:"Imperial Script"; src:url("../Imperial_Script/ImperialScript-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; font-display:swap}
 /* Activation card styling and state variants */
 .activation-card{background:var(--pfse-surface-secondary); border:1px solid var(--pfse-border-secondary); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px; position:relative; min-height:140px}
 .activation-card:focus-visible{outline:var(--pfse-focus-ring-width) solid var(--pfse-focus-ring-color); outline-offset:2px}

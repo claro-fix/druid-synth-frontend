@@ -5,6 +5,7 @@
   /* Typography */
   --pfse-font-sans: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif;
   --pfse-font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --pfse-font-greek: "EB Garamond", Georgia, "Times New Roman", serif;
   --pfse-font-size-h1: 21px;
   --pfse-font-size-h2: 18px;
   --pfse-font-size-h3: 16px;
