@@ -27,7 +27,8 @@ fn test_duplicate_trace_inserts_and_selects() {
 #[test]
 fn test_delete_trace_removes_and_selects_next() {
     let mut meta = LayerMeta::new("L", "Layer");
-    meta.traces = vec![TraceState { id: 1, ..TraceState::default() }, TraceState { id: 2, ..TraceState::default() }, TraceState { id: 3, ..TraceState::default() }];
+    meta.traces =
+        vec![TraceState { id: 1, ..TraceState::default() }, TraceState { id: 2, ..TraceState::default() }, TraceState { id: 3, ..TraceState::default() }];
     let cur = 1usize;
     if meta.traces.len() > 1 {
         meta.traces.remove(cur);
@@ -41,17 +42,18 @@ fn test_delete_trace_removes_and_selects_next() {
 #[test]
 fn test_move_trace_left_right_swaps() {
     let mut meta = LayerMeta::new("L", "Layer");
-    meta.traces = vec![TraceState { id: 1, ..TraceState::default() }, TraceState { id: 2, ..TraceState::default() }, TraceState { id: 3, ..TraceState::default() }];
+    meta.traces =
+        vec![TraceState { id: 1, ..TraceState::default() }, TraceState { id: 2, ..TraceState::default() }, TraceState { id: 3, ..TraceState::default() }];
     // move index 1 left
     let cur = 1usize;
     if cur > 0 {
         meta.traces.swap(cur, cur - 1);
     }
-    assert_eq!(meta.traces.iter().map(|t| t.id).collect::<Vec<u32>>(), vec![2,1,3]);
+    assert_eq!(meta.traces.iter().map(|t| t.id).collect::<Vec<u32>>(), vec![2, 1, 3]);
     // move index 0 right
     let cur2 = 0usize;
     if cur2 + 1 < meta.traces.len() {
         meta.traces.swap(cur2, cur2 + 1);
     }
-    assert_eq!(meta.traces.iter().map(|t| t.id).collect::<Vec<u32>>(), vec![1,2,3]);
+    assert_eq!(meta.traces.iter().map(|t| t.id).collect::<Vec<u32>>(), vec![1, 2, 3]);
 }

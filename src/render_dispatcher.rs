@@ -78,7 +78,8 @@ impl RenderDispatcher {
     }
 
     pub fn dispatch(&self, req: RenderRequest, payload: RenderPayload) {
-        if !self.allow(&req) {
+        let allowed = self.allow(&req);
+        if !allowed {
             self.mark_blocked(&req);
             return;
         }

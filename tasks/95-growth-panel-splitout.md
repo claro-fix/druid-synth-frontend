@@ -73,13 +73,13 @@ This work is additive: leave the existing combined panel in-place until the thre
 1. Create component skeletons: `EvolutionPanel`, `YarnPanel`, `SizingPanel` under `src/components/` and export them from `src/components/mod.rs`.
 2. Copy/encapsulate the existing `set_pair` + `schedule_render` logic from `pfsynth_params_panel.rs` into a small helper or into `PfSynthControlsPanel` so the new panels can call into a shared updater rather than duplicating orchestration logic.
 3. Implement `EvolutionPanel` first (vertical sliders):
-   - Two vertical range controls (alpha, beta), values [0..=1], step 0.001.
+   - Two vertical range controls (alpha, beta)
    - Lowercase `α` label under left slider and `β` under right slider per spec.
    - Accessibility: `<label for=...>` + `aria-describedby` where appropriate.
    - Emit updates via shared setter + `schedule_render`.
 4. Add `EvolutionPanel` mount into `PfSynthControlsPanel` while leaving `PfSynthParamsPanel` untouched. Use a temporary feature flag or class to show both if helpful for QA.
 5. Implement `YarnPanel` (horizontal sliders):
-   - Two horizontal range controls, values [0..=1], step 0.001.
+   - Two horizontal range controls
    - Uppercase `Ω` to the left of the first slider, `Σ` to the left of the second slider.
    - Wire updates to the same shared setter.
 6. Implement `SizingPanel` by reusing `RenderScaleSection` (wrap if needed to match panel chrome).
@@ -115,9 +115,8 @@ The following functions/modules are authoritative for validation and for constru
   - `validate_scale(input: &str, min: u32, max: u32) -> Result<u32, ScaleValidationError>` — used by `RenderScaleSection` for the custom-size input. Constants: `SCALE_MIN`, `SCALE_MAX`.
 
 - `src/components/pfsynth_params_panel.rs`
-  - `set_pair` closure: current in-place updater for `preset.evolution` / `preset.yarn`. It performs inline range checks `(0.0..=1.0).contains(&value)` and then updates `preset` and schedules a debounced render via `schedule_render`.
-  - Range inputs already use `min="0" max="1" step="0.001"` — copy these attributes for parity.
-
+  - `set_pair` closure: current in-place updater for `preset.evolution` / `preset.yarn`. render via `schedule_render`.
+ 
 - `src/components/discrete_number_slider.rs`
   - `quantize_value(value,min,max,d_step)` + `percent_for_index(index,d_step)` — pure helpers for discretizing slider positions; `DiscreteNumberSlider` emits `on_commit(quantized_value)` only. Reuse for evolution/yarn if commit-only discrete behavior desired.
 

@@ -73,6 +73,7 @@ pub struct DiscreteNumberSliderProps {
     /// Optional `id` to link with `<label for="...">` or `<output for="...">`.
     #[prop_or_default]
     pub id: Option<String>,
+    // Note: aria_orientation removed — sliders are now horizontal by design.
     pub on_commit: Callback<f64>,
 }
 
@@ -107,7 +108,11 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
         (props.max - props.min).max(1.0)
     } else {
         let s = (props.max - props.min) / (props.d_step as f64);
-        if s <= 0.0 || !s.is_finite() { 1.0 } else { s }
+        if s <= 0.0 || !s.is_finite() {
+            1.0
+        } else {
+            s
+        }
     };
 
     let min_attr = format!("{}", props.min);
@@ -189,9 +194,7 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
     let idx = *visual_index as usize;
     let mut rational_text = None::<String>;
     // denom_f = d_step / (max - min) -> should be integer (N) for evolutionary and yarn cases
-    let denom_f = if (props.max - props.min).abs() > 0.0 {
-        (props.d_step as f64) / (props.max - props.min)
-    } else { 0.0 };
+    let denom_f = if (props.max - props.min).abs() > 0.0 { (props.d_step as f64) / (props.max - props.min) } else { 0.0 };
     if denom_f.is_finite() && denom_f > 0.0 {
         let denom_rounded = denom_f.round();
         if (denom_f - denom_rounded).abs() < 1e-9 {
@@ -218,24 +221,30 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
     // final fallback: show decimal string
     let rational_display = rational_text.unwrap_or_else(|| format!("{:.6}", *display_value));
 
+        let wrapper_class = "number-slider".to_string();
+
     html! {
-        <div class="number-slider">
+        <div class={wrapper_class}>
             <input
                 type="range"
                 id={props.id.clone().unwrap_or_default()}
                 name={props.name.clone().unwrap_or_default()}
                 value={value_attr}
-                min={min_attr}
-                max={max_attr}
+                min={min_attr.clone()}
+                max={max_attr.clone()}
                 step={step_attr}
                 disabled={props.disabled}
                 aria-label={props.aria_label.clone()}
+                aria-valuemin={min_attr.clone()}
+                aria-valuemax={max_attr.clone()}
+                aria-valuenow={format!("{}", *display_value)}
+                aria-valuetext={rational_display.clone()}
                 oninput={oninput}
                 onchange={onchange}
                 onblur={onblur}
                 onkeydown={onkeydown}
             />
-            <div class="number-slider__meta" style="width:100%; display:flex; justify-content:flex-end;">
+            <div class="number-slider__meta" >
                 <output class="number-slider__value">{ rational_display }</output>
             </div>
             { if props.show_ratio {

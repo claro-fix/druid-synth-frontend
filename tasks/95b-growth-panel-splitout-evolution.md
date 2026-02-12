@@ -19,7 +19,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
 ## Assumptions & constraints
 - Preserve existing debounced render scheduling semantics (250ms) and use the shared `set_pair` + `schedule_render` updater from `src/components/pfsynth_params_panel.rs`.
 - Preserve test hooks and `id` attributes used by existing tests (notably `p-e-a` and `p-e-b`).
-- Numeric domains: evolution values in `[0.0, 1.0]`, slider `step=0.001` and visible readouts formatted to 3 decimals.
+- Numeric domains: evolution values in `[0.0, 1.0]`, quantization subdivides the range by the Steps dropdown (defaults to 4 ⇒ 0.25 increments) with visible readouts formatted to 3 decimals.
 - Visual placement: `α` (lowercase alpha) is shown beneath the left vertical slider; `β` (lowercase beta) beneath the right vertical slider.
 
 ## Invariants & contracts
@@ -30,7 +30,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
 ## Deliverables
 - `src/components/evolution_panel.rs` implementing `EvolutionPanel`.
 - Export entry in `src/components/mod.rs`.
-- CSS tokens/classes in `style/evolyarn.css`: `.evolution-panel`, `.evolution-column`, `.vertical-slider`, `.evolution-label`, `.evolution-value`.
+- CSS tokens/classes in `style/components/growth_panel.css`: `.evolution-panel`, `.evolution-column`, `.vertical-slider`, `.evolution-label`, `.evolution-value`.
 - Unit + WASM tests that cover DOM mount, keyboard accessibility, value formatting, commit behavior, and debounce scheduling.
 - Short PR with visual QA screenshots and review notes.
 
@@ -64,7 +64,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
   - Add `data-testid` attributes: `panel-evolution-e-a-slider`, `panel-evolution-e-b-slider`, `panel-evolution-e-a-value`, `panel-evolution-e-b-value`, `panel-evolution-e-a-label`, `panel-evolution-e-b-label`.
 
 - Slider attributes & formatting
-  - `min="0"` `max="1"` `step="0.001"`.
+  - `min="0"`, `max="1"`, and `step` derived from the selected Steps subdivision count (N buckets across the domain, default N=4).
   - Visible numeric `output` formatted to 3 decimal places.
   - Include `aria-orientation="vertical"` on the slider for assistive tech clarity.
 
@@ -88,11 +88,11 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
 - Unit tests (Rust / Yew harness): mount `EvolutionPanel`, assert DOM testids and initial values, assert label glyphs and placement.
 - WASM tests: simulate keyboard + drag interactions, assert `set_pair` invoked and `schedule_render` scheduled after 250ms (use mocked dispatcher pattern from existing panel tests).
 
--## Reused functions & structs (Evolution)
+## Reused functions & structs (Evolution)
 
 - `src/components/discrete_number_slider.rs`
-  - `quantize_value(value: f64, min: f64, max: f64, d_step: f64) -> f64`
-  - `percent_for_index(index: usize, d_step: f64) -> f64`
+  - `quantize_value(value: f64, min: f64, max: f64, d_step: usize) -> (usize, f64)`
+  - `percent_for_index(index: usize, d_step: usize) -> f32`
   - `DiscreteNumberSlider` — prefer this commit-only slider molecule for the vertical evolution sliders so the component remains testable and consistent with other sliders.
 
 - `src/components/pfsynth_params_panel.rs`
@@ -117,7 +117,7 @@ Provide a focused, parity-preserving UI panel that exposes the two Evolution par
 Implementation notes (Evolution)
 
 - Use `DiscreteNumberSlider` configured for the evolution domain (`min=0`, `max=1`) and commit-only behavior. Present sliders in a two-column vertical layout with `aria-orientation="vertical"` and place lowercase `α` and `β` labels beneath each slider.
-- For quantization to 3-decimal precision, either set the slider's internal step count appropriately (`steps = ((1.0 - 0.0) / 0.001)`) or call `quantize_value()` inside `on_commit` to derive the exact value to commit.
+- Quantization follows the Steps dropdown: use `d_step = selected_n` subdivisions across `[0.0, 1.0]` (default 4) and keep the visible readout at 3 decimals; call `quantize_value()` with the active `d_step` when handling `oninput`/`on_commit`.
 - `oninput` may update a visual `output` for live feedback but commits should go through `set_pair` (preserves central validation and `schedule_render`).
 
 ## Edge cases & constraints

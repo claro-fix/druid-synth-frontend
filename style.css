@@ -5,6 +5,7 @@
 @import url("style/components/layer_list.css");
 @import url("style/components/color_strip.css");
 @import url("style/components/color_picker.css");
+@import url("style/components/growth_panel.css");
 
 /* Map legacy variables to design tokens so existing components pick up the DS palette */
 :root{

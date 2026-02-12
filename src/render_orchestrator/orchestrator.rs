@@ -7,11 +7,16 @@ use pf_synth_shared::{CanvasDocument, PfSynthPreset};
 use crate::core::{next_delay_ms, RenderSize};
 use serde_json::json;
 use crate::log;
-use super::core::{OrchestratorCore, RenderTrigger, should_trigger};
+use super::core::{CompletionOutcome, OrchestratorCore, RenderTrigger, should_trigger};
 use super::payload::{
     RenderPayload, cache_key as render_cache_key, hash_geometry, hash_render_payload, hash_style, params_from_document, theta_window_from_entries,
 };
 use crate::model::layer_meta::LayerMeta;
+
+fn log_completion_outcome(req_id: u64, source: &str, outcome: CompletionOutcome) -> bool {
+    crate::log(&format!("orchestrator: completion req_id={} source={} outcome={:?}", req_id, source, outcome));
+    matches!(outcome, CompletionOutcome::Accepted)
+}
 
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 pub mod testing {
@@ -152,6 +157,7 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                 core.in_flight_req_id.is_none() && core.pending_hash.is_none() && core.last_render_hash.as_ref() == Some(&cache_key)
             };
             if skip {
+                crate::log("RenderOrchestrator::request skip explicit hash match");
                 self.core.borrow_mut().metrics.skipped_hash_match += 1;
                 self.pending = None;
                 return;
@@ -168,14 +174,14 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         self.pending = Some(pending);
         self.core.borrow_mut().request(now, trigger, cache_key.clone());
         let poll_after = self.core.borrow().debounce_ms;
-        let weak_self = self.self_weak.as_ref().cloned();
-        self.clock.timeout(poll_after, move || {
-            if let Some(w) = weak_self.as_ref() {
-                if let Some(rc) = w.upgrade() {
-                    rc.borrow_mut().poll();
+        if let Some(strong_rc) = self.self_weak.as_ref().and_then(|w| w.upgrade()) {
+            self.clock.timeout(poll_after, move || {
+                if let Ok(mut borrow) = strong_rc.try_borrow_mut() {
+                    borrow.poll();
                 }
-            }
-        });
+            });
+        } else {
+        }
     }
     pub fn poll(&mut self) {
         let now = self.clock.now_ms();
@@ -196,7 +202,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
             None => {
                 self.error.set(Some("payload missing".into()));
                 self.loading.set(false);
-                self.core.borrow_mut().complete(req_id, cache_key.clone(), None);
+                let outcome = self.core.borrow_mut().complete(req_id, cache_key.clone(), None);
+                log_completion_outcome(req_id, "pending-missing", outcome);
                 return;
             }
         };
@@ -256,9 +263,9 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
         let cache_key_tuple = (geom_hash.clone(), style_hash.clone(), payload.size.pixels(), payload.include_label);
         if let Some(decoded) = self.decoded_cache.borrow_mut().get(&cache_key_tuple) {
             let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-            let stale = self.core.borrow().in_flight_req_id != Some(req_id);
-            self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
-            if !stale {
+            let outcome = self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+            let accepted = log_completion_outcome(req_id, "decoded-cache", outcome);
+            if accepted {
                 self.object_url.set(Some(decoded.url.clone()));
                 super::globals::set_global_last_object_url(Some(decoded.url));
                 self.img_decoding.set(false);
@@ -270,9 +277,9 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
 
         if let Some(url) = self.cache.borrow_mut().get(crate::CacheKind::BackendFinal, &cache_key_tuple).cloned() {
             let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-            let stale = self.core.borrow().in_flight_req_id != Some(req_id);
-            self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
-            if !stale {
+            let outcome = self.core.borrow_mut().complete(req_id, cache_key_for_complete.clone(), Some(latency));
+            let accepted = log_completion_outcome(req_id, "url-cache", outcome);
+            if accepted {
                 self.object_url.set(Some(url.clone()));
                 super::globals::set_global_last_object_url(Some(url));
                 self.img_decoding.set(false);
@@ -329,9 +336,9 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     if let Some(decoded) = decoded_cache.borrow_mut().get(&key) {
                         log("orchestrator: decoded cache hit (execute)");
                         let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                        let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
-                        core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
-                        if !stale {
+                        let outcome = core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                        let accepted = log_completion_outcome(req_id, "async-decoded-cache", outcome);
+                        if accepted {
                             object_url.set(Some(decoded.url.clone()));
                             super::globals::set_global_last_object_url(Some(decoded.url));
                             img_decoding.set(false);
@@ -344,9 +351,9 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     if let Some(url) = cache.borrow_mut().get(crate::CacheKind::BackendFinal, &key).cloned() {
                         log("orchestrator: cache hit (execute)");
                         let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                        let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
-                        core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
-                        if !stale {
+                        let outcome = core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                        let accepted = log_completion_outcome(req_id, "async-url-cache", outcome);
+                        if accepted {
                             object_url.set(Some(url.clone()));
                             super::globals::set_global_last_object_url(Some(url));
                             img_decoding.set(false);
@@ -388,13 +395,13 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                     match bytes {
                         Ok(bytes) => {
                             let latency = (js_sys::Date::now() as u64).saturating_sub(started_ms) as u32;
-                            let stale = core_rc.borrow().in_flight_req_id != Some(req_id);
-                            core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                            let outcome = core_rc.borrow_mut().complete(req_id, schedule_key.clone(), Some(latency));
+                            let accepted = log_completion_outcome(req_id, "backend-success", outcome);
                             {
                                 let mut core = core_rc.borrow_mut();
                                 core.metrics.last_error_message = None;
                             }
-                            if stale {
+                            if !accepted {
                                 loading.set(false);
                                 return;
                             }
@@ -436,7 +443,8 @@ impl<C: super::clock::Clock> RenderOrchestrator<C> {
                                 core.metrics.last_error_count = core.metrics.last_error_count.saturating_add(1);
                                 core.metrics.last_error_message = Some(format!("{}", e));
                             }
-                            core_rc.borrow_mut().complete(req_id, schedule_key.clone(), None);
+                            let outcome = core_rc.borrow_mut().complete(req_id, schedule_key.clone(), None);
+                            log_completion_outcome(req_id, "backend-error", outcome);
                             error.set(Some(format!("request error: {}", e)));
                         }
                     }

@@ -132,7 +132,7 @@ pub fn activations_grid(props: &Props) -> Html {
     {
         let logged = use_mut_ref(|| false);
         if !*logged.borrow() {
-            crate::log(&format!("ActivationsGrid: mount with len={} (props.res={}?)", curr_res, *props.resolution));
+            // crate::log(&format!("ActivationsGrid: mount with len={} (props.res={}?)", curr_res, *props.resolution));
             *logged.borrow_mut() = true;
         }
     }
@@ -182,7 +182,7 @@ pub fn activations_grid(props: &Props) -> Html {
             indices
         })
     };
-    crate::log(&format!("ActivationsGrid: visible_indices={} (values={}, primes={})", (*visible_indices).len(), (*props.activations).len(), primes.len()));
+    // crate::log(&format!("ActivationsGrid: visible_indices={} (values={}, primes={})", (*visible_indices).len(), (*props.activations).len(), primes.len()));
 
     // Clamp focused_pos when visible set shrinks (but do not force focus when none is set).
     {
@@ -826,7 +826,7 @@ pub fn activations_grid(props: &Props) -> Html {
 
         </div>
     };
-    crate::log("ActivationsGrid: render complete");
+    // crate::log("ActivationsGrid: render complete");
     out
 }
 

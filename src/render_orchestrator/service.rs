@@ -101,8 +101,9 @@ impl<C: super::clock::Clock> OrchestratorServiceRc<C> {
 }
 impl<C: super::clock::Clock> OrchestratorService for OrchestratorServiceRc<C> {
     fn request(&self, trigger: super::core::RenderTrigger, payload: super::payload::RenderPayload) {
-        if let Some(mut borrow) = self.inner.try_borrow_mut().ok() {
-            borrow.request(trigger, payload);
+        match self.inner.try_borrow_mut() {
+            Ok(mut borrow) => borrow.request(trigger, payload),
+            Err(_) => crate::log("OrchestratorServiceRc: borrow_mut failed; render not scheduled"),
         }
     }
     fn set_debounce(&self, ms: u32) {

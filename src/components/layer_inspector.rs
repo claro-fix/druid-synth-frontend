@@ -173,75 +173,65 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |v: f64| {
-            match validate_non_negative("Yarn alpha", v) {
-                Ok(vv) => {
-                    let mut updated = entry.clone();
-                    updated.args.y_alpha = vv;
-                    on_change.emit(updated);
-                }
-                Err(msg) => emit_error(&toast_api, msg),
+        Callback::from(move |v: f64| match validate_non_negative("Yarn alpha", v) {
+            Ok(vv) => {
+                let mut updated = entry.clone();
+                updated.args.y_alpha = vv;
+                on_change.emit(updated);
             }
+            Err(msg) => emit_error(&toast_api, msg),
         })
     };
     let on_yarn_beta_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |v: f64| {
-            match validate_non_negative("Yarn beta", v) {
-                Ok(vv) => {
-                    let mut updated = entry.clone();
-                    updated.args.y_beta = vv;
-                    on_change.emit(updated);
-                }
-                Err(msg) => emit_error(&toast_api, msg),
+        Callback::from(move |v: f64| match validate_non_negative("Yarn beta", v) {
+            Ok(vv) => {
+                let mut updated = entry.clone();
+                updated.args.y_beta = vv;
+                on_change.emit(updated);
             }
+            Err(msg) => emit_error(&toast_api, msg),
         })
     };
     let on_evol_alpha_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |v: f64| {
-            match validate_non_negative("Evolution alpha", v) {
-                Ok(vv) => {
-                    let mut updated = entry.clone();
-                    updated.args.e_alpha = vv;
-                    on_change.emit(updated);
-                }
-                Err(msg) => emit_error(&toast_api, msg),
+        Callback::from(move |v: f64| match validate_non_negative("Evolution alpha", v) {
+            Ok(vv) => {
+                let mut updated = entry.clone();
+                updated.args.e_alpha = vv;
+                on_change.emit(updated);
             }
+            Err(msg) => emit_error(&toast_api, msg),
         })
     };
     let on_evol_beta_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |v: f64| {
-            match validate_non_negative("Evolution beta", v) {
-                Ok(vv) => {
-                    let mut updated = entry.clone();
-                    updated.args.e_beta = vv;
-                    on_change.emit(updated);
-                }
-                Err(msg) => emit_error(&toast_api, msg),
+        Callback::from(move |v: f64| match validate_non_negative("Evolution beta", v) {
+            Ok(vv) => {
+                let mut updated = entry.clone();
+                updated.args.e_beta = vv;
+                on_change.emit(updated);
             }
+            Err(msg) => emit_error(&toast_api, msg),
         })
     };
     let on_r_scale_commit = {
         let entry = props.entry.clone();
         let on_change = props.on_change.clone();
         let toast_api = toast_api.clone();
-        Callback::from(move |v: f64| {
-            match validate_r_scale_px(v) {
-                Ok(vv) => {
-                    let mut updated = entry.clone();
-                    updated.args.r_scale_px = vv;
-                    on_change.emit(updated);
-                }
-                Err(msg) => emit_error(&toast_api, msg),
+        Callback::from(move |v: f64| match validate_r_scale_px(v) {
+            Ok(vv) => {
+                let mut updated = entry.clone();
+                updated.args.r_scale_px = vv;
+                on_change.emit(updated);
             }
+            Err(msg) => emit_error(&toast_api, msg),
         })
     };
 
@@ -283,7 +273,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
 
                     <div class="growth-knob-row" data-testid="growth-knob-row-yarn-alpha">
                         <div class="growth-knob-label">
-                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <div >
                                 <span class="caption text-dim">{"Yarn α"}</span>
                                 <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_alpha) }</span>
                             </div>
@@ -306,7 +296,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
 
                     <div class="growth-knob-row" data-testid="growth-knob-row-yarn-beta">
                         <div class="growth-knob-label">
-                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <div >
                                 <span class="caption text-dim">{"Yarn β"}</span>
                                 <span class="caption number-slider__percent">{ format_percent(props.entry.args.y_beta) }</span>
                             </div>
@@ -329,7 +319,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
 
                     <div class="growth-knob-row" data-testid="growth-knob-row-evolution-alpha">
                         <div class="growth-knob-label">
-                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <div >
                                 <span class="caption text-dim">{"Evolution α"}</span>
                                 <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_alpha) }</span>
                             </div>
@@ -352,7 +342,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
 
                     <div class="growth-knob-row" data-testid="growth-knob-row-evolution-beta">
                         <div class="growth-knob-label">
-                            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                            <div >
                                 <span class="caption text-dim">{"Evolution β"}</span>
                                 <span class="caption number-slider__percent">{ format_percent(props.entry.args.e_beta) }</span>
                             </div>

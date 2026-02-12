@@ -329,15 +329,15 @@ use yew::prelude::*;
 
 #[function_component(App)]
 fn app() -> Html {
-    crate::log("App: render start");
+    // crate::log("App: render start");
     {
         use yew::prelude::*;
         use_effect_with((), move |_| {
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
                 if let Some(root) = doc.get_element_by_id("app") {
                     let count = root.child_element_count();
-                    crate::log(&format!("App: #app child count = {}", count));
-                }
+                    // crate::log(&format!("App: #app child count = {}", count));
+                } 
             }
             || ()
         });

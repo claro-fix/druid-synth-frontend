@@ -3,6 +3,8 @@ use yew::prelude::*;
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderScaleSectionProps {
     pub scale_px: UseStateHandle<u32>,
+    pub width_px: UseStateHandle<u32>,
+    pub height_px: UseStateHandle<u32>,
     pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
@@ -15,21 +17,6 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     // Context
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let input_ref = use_node_ref();
-    // Debounce for render scheduling
-    let debounce = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
-    let schedule_render = {
-        let debounce = debounce.clone();
-        let rt = props.render_trigger.clone();
-        Callback::from(move |_| {
-            if let Some(t) = debounce.borrow_mut().take() {
-                t.cancel();
-            }
-            let rt2 = rt.clone();
-            *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
-                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
-            }));
-        })
-    };
     // State
     let raw_input = use_state(|| format!("{}", *props.scale_px));
     let error_msg = use_state(|| None::<String>);
@@ -46,7 +33,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     };
     let on_preset = {
         let scale_px = props.scale_px.clone();
-        let schedule_render = schedule_render.clone();
+        let width_px = props.width_px.clone();
+        let height_px = props.height_px.clone();
         let raw_input = raw_input.clone();
         let error_msg = error_msg.clone();
         let custom_mode = custom_mode.clone();
@@ -62,7 +50,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                     error_msg.set(None);
                     if *scale_px != px {
                         scale_px.set(px);
-                        schedule_render.emit(());
+                        width_px.set(px);
+                        height_px.set(px);
                     }
                     raw_input.set(px.to_string());
                 }
@@ -72,7 +61,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     let on_blur_custom = {
         let raw_input = raw_input.clone();
         let scale_px = props.scale_px.clone();
-        let schedule_render = schedule_render.clone();
+        let width_px = props.width_px.clone();
+        let height_px = props.height_px.clone();
         let toast_api = toast_api.clone();
         let error_msg = error_msg.clone();
         let custom_mode = custom_mode.clone();
@@ -91,7 +81,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                     error_msg.set(None);
                     if v != *scale_px {
                         scale_px.set(v);
-                        schedule_render.emit(());
+                        width_px.set(v);
+                        height_px.set(v);
                     }
                     raw_input.set(v.to_string());
                 }

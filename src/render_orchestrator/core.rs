@@ -17,6 +17,14 @@ pub fn should_trigger(policy: &crate::persistence::RenderTriggerPolicy, trigger:
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletionOutcome {
+    Accepted,
+    SupersededByPending,
+    StaleRequestId,
+    NoInFlight,
+}
+
 /// Metrics snapshot (immutable data returned to observers / UI).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrchestratorMetrics {
@@ -76,30 +84,35 @@ impl OrchestratorCore {
         self.metrics.in_flight = true;
         Some((req_id, hash, trig))
     }
-    pub fn complete(&mut self, req_id: u64, hash: String, latency_ms: Option<u32>) {
-        if let Some(in_f) = self.in_flight_req_id {
+    pub fn complete(&mut self, req_id: u64, hash: String, latency_ms: Option<u32>) -> CompletionOutcome {
+        let outcome = if let Some(in_f) = self.in_flight_req_id {
             if req_id != in_f {
                 self.metrics.dropped_stale += 1;
-                return;
+                CompletionOutcome::StaleRequestId
+            } else if self.pending_hash.is_some() {
+                self.in_flight_req_id = None;
+                self.metrics.dropped_stale += 1;
+                self.metrics.in_flight = false;
+                CompletionOutcome::SupersededByPending
+            } else {
+                self.in_flight_req_id = None;
+                self.last_render_hash = Some(hash);
+                if let Some(lat) = latency_ms {
+                    self.metrics.last_latency_ms = Some(lat);
+                    self.metrics.latency_window.push(lat);
+                    if self.metrics.latency_window.len() > 20 {
+                        let overflow = self.metrics.latency_window.len() - 20;
+                        self.metrics.latency_window.drain(0..overflow);
+                    }
+                }
+                self.metrics.in_flight = false;
+                CompletionOutcome::Accepted
             }
-        }
-        if self.pending_hash.is_some() {
-            self.in_flight_req_id = None;
+        } else {
             self.metrics.dropped_stale += 1;
-            self.metrics.in_flight = false;
-            return;
-        }
-        self.in_flight_req_id = None;
-        self.last_render_hash = Some(hash);
-        if let Some(lat) = latency_ms {
-            self.metrics.last_latency_ms = Some(lat);
-            self.metrics.latency_window.push(lat);
-            if self.metrics.latency_window.len() > 20 {
-                let overflow = self.metrics.latency_window.len() - 20;
-                self.metrics.latency_window.drain(0..overflow);
-            }
-        }
-        self.metrics.in_flight = false;
+            CompletionOutcome::NoInFlight
+        };
+        outcome
     }
 }
 
@@ -120,7 +133,8 @@ mod core_tests {
         assert!(core.should_execute(now));
         let (req_id, hash, _trig) = core.mark_executing().expect("mark_executing should produce a request");
         assert_eq!(hash, "h");
-        core.complete(req_id, hash.clone(), Some(12));
+        let outcome = core.complete(req_id, hash.clone(), Some(12));
+        assert_eq!(outcome, CompletionOutcome::Accepted);
         assert_eq!(core.last_render_hash, Some("h".into()));
         assert_eq!(core.metrics.executed, 1);
         core.request(now + 1, RenderTrigger::SettingsChanged, "h".into());

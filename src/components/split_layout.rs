@@ -30,7 +30,7 @@ pub enum PageKind {
 
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {
-    crate::log("SplitLayout: render start");
+    // crate::log("SplitLayout: render start");
     // Layout sizing state: left pane width in pixels (not persisted)
     // Task 48: authoritative clamp constants (shared also in ui_constants.rs)
     const MIN_LEFT_PX: f64 = crate::ui_constants::MIN_LEFT_PX; // 360px min width (bottom dock spec)
@@ -59,7 +59,17 @@ pub fn split_layout() -> Html {
     let render_dispatcher = crate::render_dispatcher::use_render_dispatcher();
     // Source of truth for activations/muted now comes from OrchestratorService (AppProvider).
     // Hooks must be top-level; declare fallback then replace if service provides handles.
-    let fallback_activations = use_state(|| vec![0.0_f32; 8]);
+    // Seed fallback with visible non-zero entries so backend skip-on-zero guard does not fire in dev shells.
+    let fallback_activations = use_state(|| {
+        let mut v = vec![0.0_f32; 8];
+        if !v.is_empty() {
+            v[1] = 1.0;
+            if v.len() > 3 {
+                v[3] = 1.0;
+            }
+        }
+        v
+    });
     let fallback_muted = use_state(|| vec![false; 8]);
     let activations =
         if let Some(svc) = orchestrator_service.as_ref() { svc.activations_handle().unwrap_or(fallback_activations) } else { fallback_activations };
@@ -124,6 +134,11 @@ pub fn split_layout() -> Html {
     #[cfg(not(target_arch = "wasm32"))]
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
 
+    
+
+    
+
+
     // Keep CanvasDocument canvas_size and placement output sizes in sync with UI dimensions.
     {
         let canvas_store = canvas_store.clone();
@@ -140,6 +155,13 @@ pub fn split_layout() -> Html {
                     entry.args.r_scale_px = max_dim;
                 }
                 store.doc.set(doc);
+                crate::log(&format!(
+                    "SplitLayout: canvas doc resized -> {}x{} (output {:.2} / scale {:.2})",
+                    *w,
+                    *h,
+                    min_dim,
+                    max_dim
+                ));
             }
             || ()
         });
@@ -155,37 +177,6 @@ pub fn split_layout() -> Html {
             render_args_log.set(v);
         })
     };
-    // orchestrator_service already declared above; reuse here for clarity in subsequent sections.
-    // Keep r_scale_px and orchestrator size in sync when scale preset changes
-    {
-        let r_scale_px = r_scale_px.clone();
-        let render_size = render_size.clone();
-        let orchestrator_service = orchestrator_service.clone();
-        let width_px_state = width_px_state.clone();
-        let height_px_state = height_px_state.clone();
-        let scale_px_state = scale_px_state.clone();
-        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
-            let min_dim = (*w).min(*h);
-            let max_dim = (*w).max(*h);
-            let s_f = max_dim as f64; // scale literal = selected preset edge
-            if *scale_px_state != max_dim {
-                scale_px_state.set(max_dim);
-            }
-            if *r_scale_px != s_f {
-                r_scale_px.set(s_f);
-            }
-            let rs = render_size_from_px(max_dim);
-            if *render_size != rs {
-                render_size.set(rs);
-            }
-            if let Some(svc) = orchestrator_service.as_ref() {
-                svc.set_radius_params(0.0, s_f);
-                svc.set_size(rs);
-            }
-            crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, max_dim);
-            || ()
-        });
-    }
     let dispatch_render = {
         let dispatcher = render_dispatcher.clone();
         let canvas_store = canvas_store.clone();
@@ -206,12 +197,67 @@ pub fn split_layout() -> Html {
         })
     };
     let render_trigger = dispatch_render.clone();
+    // orchestrator_service already declared above; reuse here for clarity in subsequent sections.
+    // Keep r_scale_px and orchestrator size in sync when scale preset changes
+    {
+        let r_scale_px = r_scale_px.clone();
+        let render_size = render_size.clone();
+        let orchestrator_service = orchestrator_service.clone();
+        let width_px_state = width_px_state.clone();
+        let height_px_state = height_px_state.clone();
+        let scale_px_state = scale_px_state.clone();
+        let render_dispatcher = render_dispatcher.clone();
+        let canvas_store = canvas_store.clone();
+        let activations = activations.clone();
+        let muted = muted.clone();
+        let include_label = include_label.clone();
+        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
+            let min_dim = (*w).min(*h);
+            let max_dim = (*w).max(*h);
+            let s_f = max_dim as f64; // scale literal = selected preset edge
+            if *scale_px_state != max_dim {
+                scale_px_state.set(max_dim);
+            }
+            if *r_scale_px != s_f {
+                r_scale_px.set(s_f);
+            }
+            let rs = render_size_from_px(max_dim);
+            if *render_size != rs {
+                render_size.set(rs);
+            }
+            crate::log(&format!(
+                "SplitLayout: size selection {}x{} -> {:?} (scale {:.2})",
+                *w,
+                *h,
+                rs,
+                s_f
+            ));
+            if let Some(svc) = orchestrator_service.as_ref() {
+                svc.set_radius_params(0.0, s_f);
+                svc.set_size(rs);
+            }
+            crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, max_dim);
+            if let (Some(dispatcher), Some(store)) = (render_dispatcher.as_ref(), canvas_store.as_ref()) {
+                let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(
+                    &(*store.doc),
+                    &(*store.metas),
+                    &(*activations),
+                    &(*muted),
+                );
+                let payload = crate::render_orchestrator::assemble_payload(doc_for_render, rs, *include_label);
+                dispatcher.dispatch(
+                    crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged),
+                    payload,
+                );
+            }
+            || ()
+        });
+    }
     // Keep document args and orchestrator radius in sync when radial scale changes, and trigger render.
     {
         let canvas_store = canvas_store.clone();
         let r_scale_px = r_scale_px.clone();
         let orchestrator_service = orchestrator_service.clone();
-        let dispatch_render_cb = dispatch_render.clone();
         use_effect_with(*r_scale_px, move |scale: &f64| {
             if let Some(store) = canvas_store.as_ref() {
                 let mut doc = (*store.doc).clone();
@@ -223,7 +269,7 @@ pub fn split_layout() -> Html {
             if let Some(svc) = orchestrator_service.as_ref() {
                 svc.set_radius_params(0.0, *scale);
             }
-            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
+            crate::log(&format!("SplitLayout: r_scale_px applied -> {:.2}", scale));
             || ()
         });
     }
@@ -239,7 +285,9 @@ pub fn split_layout() -> Html {
         let dispatch_render_cb = dispatch_render.clone();
         use_effect_with(composition_deps, move |_| {
             crate::log("SplitLayout: composition changed -> render trigger");
-            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
+            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(
+                crate::render_dispatcher::RenderCause::CompositionChanged,
+            ));
             || ()
         });
     }
@@ -521,7 +569,35 @@ pub fn split_layout() -> Html {
             let _ = web_sys::Url::revoke_object_url(&url);
         })
     };
-    crate::log("SplitLayout: before left_content match");
+
+    // Shared setter for evolution/yarn that also syncs the CanvasDocument before triggering render.
+    let set_pair = {
+        let preset = preset.clone();
+        let render_trigger = render_trigger.clone();
+        let toast_api = toast_api.clone();
+        let canvas_store = canvas_store.clone();
+        crate::components::growth_updater::make_set_pair_with_hook(
+            preset,
+            render_trigger,
+            toast_api,
+            Some(Callback::from(move |(which, new_a, new_b): (&'static str, f32, f32)| {
+                if let Some(store) = canvas_store.as_ref() {
+                    let mut doc = (*store.doc).clone();
+                    for entry in doc.entries.iter_mut() {
+                        if which == "yarn" {
+                            entry.args.y_alpha = new_a as f64;
+                            entry.args.y_beta = new_b as f64;
+                        } else {
+                            entry.args.e_alpha = new_a as f64;
+                            entry.args.e_beta = new_b as f64;
+                        }
+                    }
+                    store.doc.set(doc);
+                }
+            })),
+        )
+    };
+    // crate::log("SplitLayout: before left_content match");
     let left_content = match *page {
         PageKind::Settings => html! {
             <div data-testid="panel-settings" class="stack-col">
@@ -530,7 +606,7 @@ pub fn split_layout() -> Html {
             </div>
         },
         PageKind::Creator => {
-            crate::log("SplitLayout: building Creator left_content (authoring stack)");
+            // crate::log("SplitLayout: building Creator left_content (authoring stack)");
             html! {
                 <div data-testid="panel-creator" class="stack-col">
                     <crate::components::layer_list::LayerList />
@@ -541,6 +617,7 @@ pub fn split_layout() -> Html {
                         <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                             preset={preset.clone()}
                             render_trigger={render_trigger.clone()}
+                            set_pair={set_pair.clone()}
                             scale_px_state={scale_px_state.clone()}
                             width_px_state={width_px_state.clone()}
                             height_px_state={height_px_state.clone()}
@@ -571,7 +648,7 @@ pub fn split_layout() -> Html {
             }
         }
         PageKind::Export => {
-            crate::log("SplitLayout: building Export left_content (render/export stack)");
+            // crate::log("SplitLayout: building Export left_content (render/export stack)");
             // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
             let snapshot = orchestrator_snapshot.clone();
             let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
@@ -606,7 +683,7 @@ pub fn split_layout() -> Html {
             }
         }
     };
-    crate::log("SplitLayout: after left_content match");
+    // crate::log("SplitLayout: after left_content match");
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     // Recent-in-canvas feature removed; always treat layout as current-only.
     let recent_enabled = false;
@@ -793,7 +870,7 @@ pub fn split_layout() -> Html {
         let view_box = view_box.clone();
         let canvas_ref = canvas_ref.clone();
         use_effect_with((), move |_| {
-            crate::log("SplitLayout: canvas measure effect");
+            // crate::log("SplitLayout: canvas measure effect");
             if let Some(el) = canvas_ref.cast::<web_sys::HtmlElement>() {
                 let w = el.client_width() as f64;
                 let h = el.client_height() as f64;
@@ -922,7 +999,7 @@ pub fn split_layout() -> Html {
         let toast_api = use_context::<crate::components::toast::ToastApi>();
         let first_shortcut_seen = use_mut_ref(|| false);
         use_effect_with((), move |_| {
-            crate::log("SplitLayout: install global keydown listener");
+            // crate::log("SplitLayout: install global keydown listener");
             let Some(window) = web_sys::window() else {
                 let cleanup: Box<dyn FnOnce()> = Box::new(|| {});
                 return cleanup;
@@ -1178,7 +1255,7 @@ pub fn split_layout() -> Html {
                     }
                 } else { html!{} } }
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
-                { { crate::log("SplitLayout: before PrimaryCanvasRow block"); html!{} } }
+  
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                 </div>
                     { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
