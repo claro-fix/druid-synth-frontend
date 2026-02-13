@@ -284,12 +284,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             { current_view }
         </div>
     };
-    // When no current snapshot, show a gentle CTA overlay in the right pane to guide first render
-    let overlay_cta = if props.current.is_none() {
-        html! { <div class="empty-state-cta" role="note" aria-live="off">{"Tip: choose a Render Size on the left and click Render Now to see your first image."}</div> }
-    } else {
-        html! {}
-    };
+    
     let loading_overlay = if props.loading {
         html! {
             <div class="canvas-loading-overlay" role="status" aria-live="polite">
@@ -300,13 +295,10 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     } else {
         html! {}
     };
-    // Always single view (previous duplicate canvas removed per Task 50 update).
-    // Recent chip removed (feature deprecated).
-    let chip = html! {};
+    
     html! {
         <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" aria-busy={props.loading.to_string()}>
-            { chip }
-            { overlay_cta }
+    
             { loading_overlay }
             { canvas_el }
         </div>
