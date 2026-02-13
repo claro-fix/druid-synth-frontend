@@ -67,12 +67,17 @@ mod tests {
 }
 // Additional simple validation helpers (non-theta)
 
-/// Validate intensity C is within [1, 12].
+/// App-wide bounds for intensity C (copies/winding count).
+pub const C_MIN: u32 = 1;
+pub const C_MAX: u32 = 6;
+const C_ERR: &str = "C must be in 1..=6";
+
+/// Validate intensity C using app-wide bounds.
 pub fn validate_c(c: u32) -> Result<u32, &'static str> {
-    if (1..=12).contains(&c) {
-        Ok(c)
+    if c < C_MIN || c > C_MAX {
+        Err(C_ERR)
     } else {
-        Err("C must be in 1..=12")
+        Ok(c)
     }
 }
 
@@ -90,10 +95,10 @@ mod extra_tests {
     use super::*;
     #[test]
     fn c_bounds() {
-        assert_eq!(validate_c(1).unwrap(), 1);
+        assert_eq!(validate_c(C_MIN).unwrap(), C_MIN);
         assert!(validate_c(0).is_err());
-        assert!(validate_c(13).is_err());
-        assert_eq!(validate_c(12).unwrap(), 12);
+        assert!(validate_c(C_MAX + 1).is_err());
+        assert_eq!(validate_c(C_MAX).unwrap(), C_MAX);
     }
     #[test]
     fn scale_rules() {

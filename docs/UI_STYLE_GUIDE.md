@@ -55,7 +55,7 @@ Tokens
 - Theme roots: `.theme-dark`, `.theme-light`
 - Color/space/radius/type/shadow variables under `--pfse-*`
 
-- Module-scoped CSS variables:
+'- Module-scoped CSS variables:
   - Components may define local, module-scoped CSS variables (for example via CSS Modules or component-scoped styles) to avoid magic numbers being hard-coded in component styles.
   - Naming convention: `--pfse-mod-<component>-<name>` (example: `--pfse-mod-layer-inspector-gap`).
   - Rules: keep these variables confined to the component's stylesheet and document them in a brief header comment in that file. Do not add module-scoped variables to the central token file (`style/design_tokens.css`) unless they are promoted for reuse across multiple components.

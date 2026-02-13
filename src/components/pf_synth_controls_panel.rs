@@ -9,6 +9,7 @@ pub struct PfSynthControlsPanelProps {
     pub scale_px_state: UseStateHandle<u32>,
     pub width_px_state: UseStateHandle<u32>,
     pub height_px_state: UseStateHandle<u32>,
+    pub r_scale_px: UseStateHandle<f64>,
     pub checkerboard: UseStateHandle<bool>,
     pub c_state: UseStateHandle<u32>,
     pub grid_resolution: UseStateHandle<u32>,
@@ -40,6 +41,14 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
 
     html! {
         <>
+            <div class="rail-section" aria-label="Sizing" role="region">
+                <crate::components::sizing_panel::SizingPanel
+                    r_scale_px={props.r_scale_px.clone()}
+                    c_state={props.c_state.clone()}
+                    render_trigger={props.render_trigger.clone()}
+                />
+            </div>
+
             <div class="rail-section" aria-label="Source Channel Editor" data-testid="source-channel-editor" role="region">
                 <crate::components::activations_grid::ActivationsGrid
                     resolution={props.grid_resolution.clone()}
@@ -102,9 +111,7 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
                 </div>
                     <div style="margin-top:var(--pfse-spacing-3);">
                         <crate::components::sizing_panel::SizingPanel
-                            scale_px_state={props.scale_px_state.clone()}
-                            width_px_state={props.width_px_state.clone()}
-                            height_px_state={props.height_px_state.clone()}
+                            r_scale_px={props.r_scale_px.clone()}
                             c_state={props.c_state.clone()}
                             render_trigger={props.render_trigger.clone()}
                         />

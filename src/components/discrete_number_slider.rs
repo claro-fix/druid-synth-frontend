@@ -62,6 +62,10 @@ pub struct DiscreteNumberSliderProps {
     pub d_step_options: Vec<usize>,
     #[prop_or(true)]
     pub show_ratio: bool,
+    #[prop_or(true)]
+    pub show_fraction_value: bool,
+    #[prop_or(true)]
+    pub show_value_meta: bool,
     #[prop_or(false)]
     pub disabled: bool,
     /// Optional ARIA label when the visible label is not present in the DOM.
@@ -220,6 +224,15 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
     }
     // final fallback: show decimal string
     let rational_display = rational_text.unwrap_or_else(|| format!("{:.6}", *display_value));
+    let value_display = if props.show_fraction_value {
+        rational_display.clone()
+    } else {
+        if (*display_value - display_value.round()).abs() < 1e-9 {
+            format!("{:.0}", *display_value)
+        } else {
+            format!("{:.6}", *display_value)
+        }
+    };
 
         let wrapper_class = "number-slider".to_string();
 
@@ -238,15 +251,17 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
                 aria-valuemin={min_attr.clone()}
                 aria-valuemax={max_attr.clone()}
                 aria-valuenow={format!("{}", *display_value)}
-                aria-valuetext={rational_display.clone()}
+                aria-valuetext={value_display.clone()}
                 oninput={oninput}
                 onchange={onchange}
                 onblur={onblur}
                 onkeydown={onkeydown}
             />
-            <div class="number-slider__meta" >
-                <output class="number-slider__value">{ rational_display }</output>
-            </div>
+            { if props.show_value_meta {
+                html! {<div class="number-slider__meta" >
+                    <output class="number-slider__value">{ value_display.clone() }</output>
+                </div>}
+            } else { html!{} } }
             { if props.show_ratio {
                 html! { <div class="number-slider__ratio">{ format!("{}/{}", *visual_index + 1, props.d_step + 1) }</div> }
             } else { html!{} } }

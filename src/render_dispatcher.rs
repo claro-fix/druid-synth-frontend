@@ -232,7 +232,16 @@ mod tests {
         let activations = vec![0.0_f32; 8];
         let muted = vec![false; 8];
         let domain = DomainMode::Custom { min: -SD, max: SD };
-        let doc = crate::render_orchestrator::build_canvas_document(&preset, &activations, &muted, &domain, crate::core::R_BIAS_PX, 720.0, RenderSize::Px700);
+        let doc = crate::render_orchestrator::build_canvas_document(
+            &preset,
+            &activations,
+            &muted,
+            &domain,
+            crate::core::R_BIAS_PX,
+            720.0,
+            crate::validation::C_MIN,
+            RenderSize::Px700,
+        );
         RenderPayload { doc, size: RenderSize::Px700, include_label: true }
     }
 

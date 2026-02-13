@@ -1,8 +1,10 @@
+use gloo::timers::callback::Timeout;
 use yew::prelude::*;
 use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
 use crate::components::history_strip::HistoryStrip;
 use crate::snapshots::{SnapshotEntry, SnapshotParams};
+use crate::validation::C_MIN;
 use web_sys::{HtmlCanvasElement, KeyboardEvent, MouseEvent, WheelEvent};
 use wasm_bindgen::JsCast;
 
@@ -116,7 +118,7 @@ pub fn split_layout() -> Html {
     let checkerboard = use_state(|| false);
     let canvas_store = crate::components::canvas_store::use_canvas_store();
     // Parameter C state (placeholder scalar until full pairing logic integrated)
-    let c_state = use_state(|| 1_u32);
+    let c_state = use_state(|| C_MIN);
     // Recent render args log (for dev inspection)
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     // Current render size tier derived from scale_px_state
@@ -152,7 +154,6 @@ pub fn split_layout() -> Html {
                 doc.canvas_size = (*w, *h);
                 for entry in doc.entries.iter_mut() {
                     entry.placement.output_size = min_dim;
-                    entry.args.r_scale_px = max_dim;
                 }
                 store.doc.set(doc);
                 crate::log(&format!(
@@ -162,6 +163,28 @@ pub fn split_layout() -> Html {
                     min_dim,
                     max_dim
                 ));
+            }
+            || ()
+        });
+    }
+
+    // Keep CanvasDocument args.c in sync with the slider state.
+    {
+        let canvas_store = canvas_store.clone();
+        let c_state = c_state.clone();
+        use_effect_with(*c_state, move |c_val: &u32| {
+            if let Some(store) = canvas_store.as_ref() {
+                let mut doc = (*store.doc).clone();
+                let mut changed = false;
+                for entry in doc.entries.iter_mut() {
+                    if entry.args.c != *c_val {
+                        entry.args.c = *c_val;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    store.doc.set(doc);
+                }
             }
             || ()
         });
@@ -214,12 +237,8 @@ pub fn split_layout() -> Html {
         use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
             let min_dim = (*w).min(*h);
             let max_dim = (*w).max(*h);
-            let s_f = max_dim as f64; // scale literal = selected preset edge
             if *scale_px_state != max_dim {
                 scale_px_state.set(max_dim);
-            }
-            if *r_scale_px != s_f {
-                r_scale_px.set(s_f);
             }
             let rs = render_size_from_px(max_dim);
             if *render_size != rs {
@@ -230,10 +249,9 @@ pub fn split_layout() -> Html {
                 *w,
                 *h,
                 rs,
-                s_f
+                max_dim as f64
             ));
             if let Some(svc) = orchestrator_service.as_ref() {
-                svc.set_radius_params(0.0, s_f);
                 svc.set_size(rs);
             }
             crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, max_dim);
@@ -269,11 +287,13 @@ pub fn split_layout() -> Html {
             if let Some(svc) = orchestrator_service.as_ref() {
                 svc.set_radius_params(0.0, *scale);
             }
-            crate::log(&format!("SplitLayout: r_scale_px applied -> {:.2}", scale));
+            // carate::log(&format!("SplitLayout: r_scale_px applied -> {:.2}", scale));
             || ()
         });
     }
     // Trigger render when the canvas document or layer metadata (traces/shading) change.
+    let composition_debounce = use_mut_ref(|| None::<Timeout>);
+    let composition_last_dispatched = use_mut_ref(|| None::<(String, String, bool)>);
     let composition_deps = if let Some(store) = canvas_store.as_ref() {
         let doc_serialized = serde_json::to_string(&(*store.doc)).unwrap_or_default();
         let metas_serialized = serde_json::to_string(&(*store.metas)).unwrap_or_default();
@@ -281,14 +301,39 @@ pub fn split_layout() -> Html {
     } else {
         (String::new(), String::new(), *include_label)
     };
+    if composition_last_dispatched.borrow().is_none() {
+        composition_last_dispatched.borrow_mut().replace(composition_deps.clone());
+    }
     {
         let dispatch_render_cb = dispatch_render.clone();
-        use_effect_with(composition_deps, move |_| {
-            crate::log("SplitLayout: composition changed -> render trigger");
-            dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(
-                crate::render_dispatcher::RenderCause::CompositionChanged,
-            ));
-            || ()
+        let composition_debounce = composition_debounce.clone();
+        let composition_last_dispatched = composition_last_dispatched.clone();
+        use_effect_with(composition_deps, move |deps| {
+            let cleanup = || ();
+            if let Some(t) = composition_debounce.borrow_mut().take() {
+                t.cancel();
+            }
+
+            let deps_cloned = deps.clone();
+            let already_sent = composition_last_dispatched
+                .borrow()
+                .as_ref()
+                .map_or(false, |prev| prev == &deps_cloned);
+            if already_sent {
+                return cleanup;
+            }
+
+            let dispatch_render_inner = dispatch_render_cb.clone();
+            let composition_last_dispatched_inner = composition_last_dispatched.clone();
+            *composition_debounce.borrow_mut() = Some(Timeout::new(250, move || {
+                composition_last_dispatched_inner.borrow_mut().replace(deps_cloned.clone());
+                crate::log("SplitLayout: composition changed -> render trigger (debounced)");
+                dispatch_render_inner.emit(crate::render_dispatcher::RenderRequest::auto(
+                    crate::render_dispatcher::RenderCause::CompositionChanged,
+                ));
+            }));
+
+            cleanup
         });
     }
     // Trigger render when activations change (content hash diff). Relies on orchestrator debounce.
@@ -621,6 +666,7 @@ pub fn split_layout() -> Html {
                             scale_px_state={scale_px_state.clone()}
                             width_px_state={width_px_state.clone()}
                             height_px_state={height_px_state.clone()}
+                            r_scale_px={r_scale_px.clone()}
                             checkerboard={checkerboard.clone()}
                             c_state={c_state.clone()}
                             grid_resolution={grid_resolution.clone()}

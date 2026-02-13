@@ -2,9 +2,8 @@ use yew::prelude::*;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct RenderScaleSectionProps {
-    pub scale_px: UseStateHandle<u32>,
-    pub width_px: UseStateHandle<u32>,
-    pub height_px: UseStateHandle<u32>,
+    /// Zoom factor (radius scale) in pixels. Mutates `r_scale_px` only.
+    pub r_scale_px: UseStateHandle<f64>,
     pub render_trigger: Callback<crate::render_dispatcher::RenderRequest>,
 }
 
@@ -18,9 +17,24 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let input_ref = use_node_ref();
     // State
-    let raw_input = use_state(|| format!("{}", *props.scale_px));
+    let raw_input = use_state(|| format!("{:.0}", *props.r_scale_px));
     let error_msg = use_state(|| None::<String>);
     let custom_mode = use_state(|| false);
+    // Debounced render scheduler (emit SizeChanged)
+    let debounce = use_mut_ref(|| None::<gloo::timers::callback::Timeout>);
+    let schedule_render = {
+        let debounce = debounce.clone();
+        let rt = props.render_trigger.clone();
+        Callback::from(move |_| {
+            if let Some(t) = debounce.borrow_mut().take() {
+                t.cancel();
+            }
+            let rt2 = rt.clone();
+            *debounce.borrow_mut() = Some(gloo::timers::callback::Timeout::new(250, move || {
+                rt2.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged));
+            }));
+        })
+    };
     // Handlers
     let on_input = {
         let input_ref = input_ref.clone();
@@ -32,26 +46,24 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
         })
     };
     let on_preset = {
-        let scale_px = props.scale_px.clone();
-        let width_px = props.width_px.clone();
-        let height_px = props.height_px.clone();
+        let r_scale_px = props.r_scale_px.clone();
         let raw_input = raw_input.clone();
         let error_msg = error_msg.clone();
         let custom_mode = custom_mode.clone();
+        let schedule_render = schedule_render.clone();
         Callback::from(move |e: Event| {
             if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
                 let value = sel.value();
                 if value == "custom" {
                     custom_mode.set(true);
                     error_msg.set(None);
-                    raw_input.set(scale_px.to_string());
+                    raw_input.set(format!("{:.0}", *r_scale_px));
                 } else if let Ok(px) = value.parse::<u32>() {
                     custom_mode.set(false);
                     error_msg.set(None);
-                    if *scale_px != px {
-                        scale_px.set(px);
-                        width_px.set(px);
-                        height_px.set(px);
+                    if (*r_scale_px - (px as f64)).abs() > std::f64::EPSILON {
+                        r_scale_px.set(px as f64);
+                        schedule_render.emit(());
                     }
                     raw_input.set(px.to_string());
                 }
@@ -60,9 +72,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     };
     let on_blur_custom = {
         let raw_input = raw_input.clone();
-        let scale_px = props.scale_px.clone();
-        let width_px = props.width_px.clone();
-        let height_px = props.height_px.clone();
+        let r_scale_px = props.r_scale_px.clone();
+        let schedule_render = schedule_render.clone();
         let toast_api = toast_api.clone();
         let error_msg = error_msg.clone();
         let custom_mode = custom_mode.clone();
@@ -73,16 +84,15 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
             let txt = (*raw_input).trim().to_string();
             if txt.is_empty() {
                 error_msg.set(Some("Enter a size".into()));
-                raw_input.set(scale_px.to_string());
+                raw_input.set(format!("{:.0}", *r_scale_px));
                 return;
             }
             match crate::scale_validation::validate_scale(&txt, MIN_SCALE, MAX_SCALE) {
                 Ok(v) => {
                     error_msg.set(None);
-                    if v != *scale_px {
-                        scale_px.set(v);
-                        width_px.set(v);
-                        height_px.set(v);
+                    if (v as f64 - *r_scale_px).abs() > std::f64::EPSILON {
+                        r_scale_px.set(v as f64);
+                        schedule_render.emit(());
                     }
                     raw_input.set(v.to_string());
                 }
@@ -102,18 +112,18 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                             duration_ms: Some(1400),
                         });
                     }
-                    raw_input.set(scale_px.to_string());
+                    raw_input.set(format!("{:.0}", *r_scale_px));
                 }
             }
         })
     };
     html! {
-        <section class="panel-section scale-section" data-testid="scale-section" aria-labelledby="scale-section-label">
-            <header id="scale-section-label" class="section-heading">{"Render Size"}</header>
+        <section class="panel-section scale-section" data-testid="zoom-section" aria-labelledby="scale-section-label">
+            <header id="scale-section-label" class="section-heading">{"Zoom"}</header>
             <div class="controls-group" role="group" aria-label="Render size">
                 <label for="scale-select" class="label">{"Size"}</label>
                 <select id="scale-select" data-testid="scale-select" aria-label="Render size preset or custom" onchange={on_preset.clone()} class="input input--select">
-                    { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px==*props.scale_px}>{ format!("{} px", px) }</option> }) }
+                    { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={(*px as f64)==*props.r_scale_px}>{ format!("{} px", px) }</option> }) }
                     <option value="custom" selected={*custom_mode}>{"Custom…"}</option>
                 </select>
                 { if let Some(el) = error_msg.as_ref() { html!{<span id="scale-error" data-testid="scale-error" class={classes!("field-error","visible")} role="status" aria-live="polite">{ el.clone() }</span>} } else { html!{<span id="scale-error" data-testid="scale-error" class={classes!("field-error","hidden")} role="status" aria-live="polite"></span>} } }

@@ -6,9 +6,8 @@ use gloo::timers::callback::Timeout;
 /// Callback signature for the canonical set_pair updater: (which, alpha_opt, beta_opt)
 pub type SetPair = Callback<(&'static str, Option<f32>, Option<f32>)>;
 
-/// Create a `SetPair` callback that mirrors the behaviour of the original
-/// `set_pair` closure in `pfsynth_params_panel.rs` (validation, toast on error,
-/// and a 250ms debounced `schedule_render`).
+/// Create a `SetPair` callback that matches the canonical pair-updater
+/// behaviour (validation, toast on error, 250ms debounced render).
 ///
 /// `after_commit` (optional) is invoked after validation succeeds and before
 /// the debounced render is scheduled; it receives the resolved pair values

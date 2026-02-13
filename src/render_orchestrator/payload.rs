@@ -7,6 +7,7 @@ use south_north::style::{PathCap, PathJoin, Stroke};
 use crate::model::fx::FxBoxState;
 use crate::model::layer_meta::LayerMeta;
 use crate::model::trace::{ShadingPreset, TraceRenderMode, TraceThetaPreset};
+use crate::validation::{validate_c, C_MIN};
 
 use crate::core::{apply_mute, domain_to_window, Params, RenderSize, SD};
 
@@ -31,15 +32,17 @@ pub fn build_canvas_document(
     domain_mode: &crate::core::DomainMode,
     r_bias_px: f64,
     r_scale_px: f64,
+    c: u32,
     size: RenderSize,
 ) -> CanvasDocument {
     let effective = apply_mute(activations, muted);
     let (theta_min, theta_max) = domain_to_window(domain_mode);
     let theta = ThetaSpec::path(theta_min, theta_max, DEFAULT_THETA_SAMPLES);
+    let c_val = validate_c(c).unwrap_or(C_MIN);
     let args = PfSynthArgs {
         v: effective.iter().map(|&x| x as f64).collect(),
         l: None,
-        c: 1,
+        c: c_val,
         y_alpha: preset.yarn.alpha as f64,
         y_beta: preset.yarn.beta as f64,
         e_alpha: preset.evolution.alpha as f64,

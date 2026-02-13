@@ -17,6 +17,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
         use crate::model::layer_meta::LayerMeta;
+        use crate::validation::C_MIN;
         use std::cell::RefCell;
         use std::rc::Rc;
         let initial_preset = pf_synth_shared::PfSynthPreset {
@@ -74,6 +75,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 &initial_domain_mode,
                 crate::core::R_BIAS_PX,
                 persisted_scale as f64,
+                C_MIN,
                 initial_size,
             )
         });

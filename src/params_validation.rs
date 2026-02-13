@@ -9,14 +9,8 @@ pub fn validate_scale_px(px: u32) -> Result<u32, &'static str> {
     }
 }
 
-/// Validate Intensity C (copies/winding count). Allowed inclusive range: [1, 12].
-pub fn validate_c(c: u32) -> Result<u32, &'static str> {
-    if (1..=12).contains(&c) {
-        Ok(c)
-    } else {
-        Err("c must be an integer in [1,12]")
-    }
-}
+/// Re-export Intensity C validation and bounds.
+pub use crate::validation::{validate_c, C_MAX, C_MIN};
 
 #[cfg(test)]
 mod tests {
@@ -37,7 +31,7 @@ mod tests {
 
     #[test]
     fn validate_c_ok_range() {
-        for c in 1..=12 {
+        for c in C_MIN..=C_MAX {
             assert_eq!(validate_c(c).unwrap(), c);
         }
     }
@@ -45,6 +39,6 @@ mod tests {
     #[test]
     fn validate_c_err_out_of_range() {
         assert!(validate_c(0).is_err());
-        assert!(validate_c(13).is_err());
+        assert!(validate_c(C_MAX + 1).is_err());
     }
 }

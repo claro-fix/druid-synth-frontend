@@ -1000,7 +1000,6 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
 
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
-            <LayerArgsSection entry={entry.clone()} on_change={on_change.clone()} />
             <div class="rail-card rail-card--stack" aria-label="Traces & Shading" data-testid="trace-shading-card">
                 <div
                     class="rail-header rail-header--clickable"

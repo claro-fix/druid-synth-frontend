@@ -9,44 +9,43 @@ Branch: 96-add-c-slider
 Task file: tasks/96-add-c-slider.md
 Outcome file (on completion): task-outcomes/96-add-c-slider.md
 Next:
-- Add `C` intensity control using `DiscreteNumberSlider` with options 1..12.
-- Wire slider to `c_state`/preset and dispatch debounced renders.
-- Ensure validation uses `validate_c` and payload includes selected `c`.
-- Add data-testid/aria and wasm test for commit-only updates.
-- Update docs/tasks and note acceptance gating.
+- Verify render payload/hash paths use updated `c` (doc args synced via c_state; confirm hash coverage).
+- Add wasm test for `DiscreteNumberSlider` (1..=C_MAX default 6) committing and dispatching once.
+- Consider legacy panel parity or removal once new sizing panel is primary.
+- Run `cargo fmt`/`cargo test` and update outcomes/CHANGELOG if needed.
 
 ## Purpose
-Restore the `C` (intensity) control as a discrete slider with integer steps 1..12, reusing the existing `DiscreteNumberSlider` component so users can adjust intensity while keeping render behavior and debouncing consistent with other sizing inputs.
+Implement the `C` (intensity) control as a discrete slider with integer steps 1..=C_MAX (default 6), reusing the existing `DiscreteNumberSlider` component so users can adjust intensity while keeping render behavior and debouncing consistent with other sizing inputs.
 
 ## Scope
-- In-scope: UI control for `C`, wiring to preset/state, render dispatch, tests, and small docs/task updates.
+- In-scope: UI control for `C`, struct field updates, wiring to preset/state, render dispatch, tests, and small docs/task updates.
 - Out-of-scope: backend API changes, persistence shape changes, or new sizing semantics beyond discrete 1..12 selection.
 
 ## Assumptions & constraints
-- Assumption: `C` domain remains integer 1..12 and uses `validate_c` for enforcement.
-- Constraint: Use `DiscreteNumberSlider` (commit-only) with visible options covering all 12 integers; no fractional values.
+- Assumption: `C` domain remains integer 1..=C_MAX (default 6) and uses `validate_c` for enforcement.
+- Constraint: Use `DiscreteNumberSlider` (commit-only) with visible options covering all integers up to `C_MAX` (default 6); no fractional values.
 
 ## Invariants & contracts
 - Determinism: Render payloads must only change when `C` changes value; no time-based effects.
 - Performance budget: Slider updates follow existing 250 ms debounce path; no extra renders beyond commits.
 - Error handling: Invalid values clamp via `validate_c`; UI must prevent NaN/inf.
-- Public API surface: None (UI-only change; shared model unchanged unless required by wiring).
+- Public API surface: None (UI-only change; shared model unchanged unless required by wiring). `C_MAX` is an app-side constant (default 6) for future tuning.
 
 ## Deliverables
-- Code: `src/components/*` (slider mount), wiring in `split_layout`/controls, payload usage for `c`.
+- Code: `src/components/*` (slider mount), wiring in `split_layout`/controls, payload usage for `c`, app constant for `C_MAX` (default 6).
 - Tests: unit (validation if added) and wasm integration covering slider commit + dispatch.
 - Docs: task file updates; note in relevant UI docs if control placement changes.
 
 ## Acceptance (verifier checklist)
-- [ ] `C` slider shows 12 discrete positions (1..12) using `DiscreteNumberSlider`; data-testid: `p-c` (or new id recorded).
+- [ ] `C` slider shows discrete positions 1..=C_MAX (default 6) using `DiscreteNumberSlider`; data-testid: `p-c` (or new id recorded).
 - [ ] A11y: slider has label/aria-label; keyboard Enter commits; tab order matches rail controls.
-- [ ] Render payload carries selected `c` (no hardcoded `1`); hashes update only on value change.
+- [ ] Render payload carries selected `c` (no hardcoded `1` or `C_MAX`); hashes update only on value change.
 - [ ] No new console errors/warnings during slider interaction and render.
 
 ## Tasks
 - [ ] Mount `C` `DiscreteNumberSlider` in the sizing/controls panel with id/data-testid.
 - [ ] Wire `on_commit` to update `c_state`/preset and trigger debounced render via dispatcher.
-- [ ] Ensure payload builders read `c` from state/preset (remove hardcoded defaults) and validate with `validate_c`.
+- [ ] Ensure payload builders read `c` from state/preset (remove hardcoded defaults), validate with `validate_c`, and honor `C_MAX` (default 6).
 - [ ] Update docs/task references if control placement changes; add acceptance notes.
 - [ ] Add tests (unit for validation/path; wasm for UI commit and render dispatch).
 
@@ -54,12 +53,12 @@ Restore the `C` (intensity) control as a discrete slider with integer steps 1..1
 - Unit:
 	- validate_c_pass_fail — clamps/rejects out-of-range inputs for `c` if touched.
 - Integration/WASM (if UI/async):
-	- c_slider_commits — selecting each discrete position sends a render request with matching `c` and keeps debounce policy.
+	- c_slider_commits — selecting each discrete position (1..=C_MAX default 6) sends a render request with matching `c` and keeps debounce policy.
 - Benches (optional, hot paths):
 	- None planned.
 
 ## Edge cases
-- Lowest bucket (1) and highest bucket (12) commit cleanly and render once each.
+- Lowest bucket (1) and highest bucket (C_MAX default 6) commit cleanly and render once each.
 - Non-finite input from DOM (NaN/inf) resets to last valid value and does not crash.
 
 ## Quality gates (to be filled before merge)
