@@ -1,9 +1,6 @@
 use yew::prelude::*;
-use web_sys::{HtmlCanvasElement, KeyboardEvent, MouseEvent, WheelEvent};
+use web_sys::{HtmlCanvasElement, WheelEvent};
 use crate::snapshots::SnapshotEntry;
-
-// Deterministic threshold (px) for enabling side-by-side recent canvas when show_recent=true
-const TWO_UP_THRESHOLD_PX: f64 = 1100.0; // tweakable constant
 
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 6.0;
@@ -14,7 +11,6 @@ fn initial_view_state(content_w: f64, content_h: f64) -> crate::view::ViewState 
 #[derive(Properties, Clone)]
 pub struct PrimaryCanvasRowProps {
     pub current: Option<SnapshotEntry>,
-    pub previous: Option<SnapshotEntry>,
     pub show_recent: bool,
     pub loading: bool,
     /// Live preview URL (e.g., bloom progressive frame) shown when available.
@@ -25,18 +21,20 @@ pub struct PrimaryCanvasRowProps {
     pub content_width: u32,
     /// Rendered content height in pixels (intrinsic).
     pub content_height: u32,
+    /// UI-only visual flag: render canvas image as rounded (circle)
+    pub is_rounded: bool,
 }
 
 impl PartialEq for PrimaryCanvasRowProps {
     fn eq(&self, other: &Self) -> bool {
         self.current == other.current
-            && self.previous == other.previous
             && self.show_recent == other.show_recent
             && self.loading == other.loading
             && self.live_url == other.live_url
             && self.preview_canvas.is_some() == other.preview_canvas.is_some()
             && self.content_width == other.content_width
             && self.content_height == other.content_height
+            && self.is_rounded == other.is_rounded
     }
 }
 
@@ -50,14 +48,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             crate::a11y::label_snapshot_current(short, Some(e.id as u64))
         })
         .unwrap_or_else(|| crate::a11y::label_snapshot_current("", None));
-    let previous_label = props
-        .previous
-        .as_ref()
-        .map(|e| {
-            let short = &e.hash[..e.hash.len().min(8)];
-            crate::a11y::label_snapshot_previous(short, Some(e.id as u64), false)
-        })
-        .unwrap_or_else(|| crate::a11y::label_snapshot_previous("", None, false));
+    // `previous` snapshot/label removed — single-slot viewer only.
 
     // Shared viewport state for the interactive canvas (current slot)
     let canvas_ref = use_node_ref();
@@ -66,8 +57,6 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     let view_box = use_state(|| crate::view::ViewBox::new(content_w, content_h));
     let view_state = use_state(|| initial_view_state(content_w, content_h));
     let cfg = use_state(crate::view::ViewConfig::from_persistence);
-    let dragging = use_mut_ref(|| false);
-    let last_pos = use_mut_ref(|| (0.0_f64, 0.0_f64));
 
     // Clamp or refit when intrinsic content size changes.
     {
@@ -102,34 +91,21 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         })
     };
 
-    // Track container width to decide between single vs two-up layout
-    let container_ref = use_node_ref();
-    let container_width = use_state(|| 0.0_f64);
-    let recompute_width = {
-        let container_ref = container_ref.clone();
-        let container_width = container_width.clone();
-        Callback::from(move |_: ()| {
-            if let Some(el) = container_ref.cast::<web_sys::Element>() {
-                let rect = el.get_bounding_client_rect();
-                let w = rect.width().max(0.0);
-                if *container_width != w {
-                    container_width.set(w);
-                }
-            }
-        })
-    };
-    // Install a resize listener (window-level) for deterministic layout switching
+    // Compute whether the rendered content fits entirely within the measured view box.
+    // Recomputed whenever the measured view box or intrinsic content size changes.
+    let content_fits = use_state(|| {
+        let vb = *view_box;
+        content_w <= vb.width && content_h <= vb.height
+    });
     {
-        let recompute_width = recompute_width.clone();
-        use_effect_with((), move |_| {
-            // initial measure on mount
-            recompute_width.emit(());
-            let listener = gloo::events::EventListener::new(&web_sys::window().unwrap(), "resize", move |_e| {
-                recompute_width.emit(());
-            });
-            move || drop(listener)
+        let content_fits = content_fits.clone();
+        use_effect_with((*view_box, content_w, content_h), move |(vb, w, h)| {
+            content_fits.set(*w <= vb.width && *h <= vb.height);
+            || {}
         });
     }
+
+    // Two-up layout measurement removed — single canvas only.
 
     // Wheel (Ctrl+wheel => zoom at cursor)
     let on_wheel = {
@@ -156,90 +132,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
         })
     };
 
-    // Keyboard: 0 toggles fit
-    let on_keydown = {
-        let view_box = view_box.clone();
-        let view_state = view_state.clone();
-        let cfg = cfg.clone();
-        Callback::from(move |e: KeyboardEvent| {
-            let key = e.key();
-            if key == "0" {
-                // Fit toggle
-                let mut next_cfg = (*cfg).clone();
-                if !next_cfg.fit_mode {
-                    next_cfg.fit_mode = true;
-                    next_cfg.pre_fit_zoom = view_state.zoom;
-                    let vb = *view_box;
-                    let fitted = crate::view::fit(vb, content_w, content_h, 0.0);
-                    view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
-                } else {
-                    next_cfg.fit_mode = false;
-                    view_state.set(crate::view::ViewState { zoom: next_cfg.pre_fit_zoom, ..*view_state });
-                }
-                cfg.set(next_cfg);
-            }
-        })
-    };
-
-    // Double-click toggles fit
-    let on_dblclick = {
-        let view_box = view_box.clone();
-        let view_state = view_state.clone();
-        let cfg = cfg.clone();
-        Callback::from(move |_e: MouseEvent| {
-            let mut next_cfg = (*cfg).clone();
-            if !next_cfg.fit_mode {
-                next_cfg.fit_mode = true;
-                next_cfg.pre_fit_zoom = view_state.zoom;
-                let vb = *view_box;
-                let fitted = crate::view::fit(vb, content_w, content_h, 0.0);
-                view_state.set(crate::view::ViewState { center_x: fitted.center_x, center_y: fitted.center_y, zoom: fitted.zoom });
-            } else {
-                next_cfg.fit_mode = false;
-                view_state.set(crate::view::ViewState { zoom: next_cfg.pre_fit_zoom, ..*view_state });
-            }
-            cfg.set(next_cfg);
-        })
-    };
-
-    // Pan via mouse drag
-    let on_mousedown = {
-        let dragging = dragging.clone();
-        let last_pos = last_pos.clone();
-        Callback::from(move |e: MouseEvent| {
-            if e.button() == 0 {
-                // primary
-                *dragging.borrow_mut() = true;
-                *last_pos.borrow_mut() = (e.client_x() as f64, e.client_y() as f64);
-            }
-        })
-    };
-    let on_mousemove = {
-        let dragging = dragging.clone();
-        let last_pos = last_pos.clone();
-        let view_state = view_state.clone();
-        Callback::from(move |e: MouseEvent| {
-            if !*dragging.borrow() {
-                return;
-            }
-            let (lx, ly) = *last_pos.borrow();
-            let cx = e.client_x() as f64;
-            let cy = e.client_y() as f64;
-            let dx = cx - lx;
-            let dy = cy - ly;
-            *last_pos.borrow_mut() = (cx, cy);
-            let vs = *view_state;
-            let next = crate::view::ViewState { center_x: vs.center_x - dx * vs.zoom, center_y: vs.center_y - dy * vs.zoom, zoom: vs.zoom };
-            let clamped = crate::view::clamp(next, MIN_ZOOM, MAX_ZOOM, content_w, content_h);
-            view_state.set(clamped);
-        })
-    };
-    let end_drag = {
-        let dragging = dragging.clone();
-        Callback::from(move |_e: MouseEvent| {
-            *dragging.borrow_mut() = false;
-        })
-    };
+    // Keyboard and mouse-drag handlers removed: native scroll and wheel (Ctrl+wheel for zoom) remain.
 
     // Measure once on mount; subsequent resizes will be measured on wheel
     {
@@ -257,15 +150,15 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     let current_view: Html = if let Some(canvas) = preview_canvas {
         Html::VRef(canvas.into())
     } else if let Some(url) = current_img.as_ref() {
-        html! { <img src={url.clone()} alt={current_label.clone()} class="canvas-image" /> }
+        html! { <img src={url.clone()} alt={current_label.clone()} class={classes!("canvas-image", if props.is_rounded { "rounded" } else { "" })} width={props.content_width.to_string()} height={props.content_height.to_string()} /> }
     } else {
         html! {}
     };
-    let prev_img = props.previous.as_ref().and_then(|e| if e.url.is_empty() { None } else { Some(e.url.clone()) });
+    // previous image removed; single current slot only
     let canvas_el = html! {
         <div
             ref={canvas_ref.clone()}
-            class="canvas-slot current"
+            class={classes!("canvas-slot", "current", if *content_fits { "fit" } else { "overflow" })}
             role="img"
             aria-label={current_label.clone()}
             tabindex={0.to_string()}
@@ -274,17 +167,11 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
             data-center-y={format!("{:.3}", view_state.center_y)}
             data-zoom={format!("{:.6}", view_state.zoom)}
             onwheel={on_wheel}
-            onkeydown={on_keydown}
-            ondblclick={on_dblclick}
-            onmousedown={on_mousedown}
-            onmousemove={on_mousemove}
-            onmouseup={end_drag.clone()}
-            onmouseleave={end_drag}
         >
             { current_view }
         </div>
     };
-    
+
     let loading_overlay = if props.loading {
         html! {
             <div class="canvas-loading-overlay" role="status" aria-live="polite">
@@ -295,10 +182,10 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     } else {
         html! {}
     };
-    
+
     html! {
-        <div ref={container_ref.clone()} class="primary-canvas-row single" data-testid="primary-canvas-row-single" aria-busy={props.loading.to_string()}>
-    
+        <div class="primary-canvas-row single" data-testid="primary-canvas-row-single" aria-busy={props.loading.to_string()}>
+
             { loading_overlay }
             { canvas_el }
         </div>
@@ -309,15 +196,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
 mod tests {
     use super::*;
 
-    #[test]
-    fn two_up_threshold_boundary() {
-        // The constant TWO_UP_THRESHOLD_PX controls switching; assert its intended value and behavior examples.
-        assert!((TWO_UP_THRESHOLD_PX - 1100.0).abs() < f64::EPSILON);
-        let below = TWO_UP_THRESHOLD_PX - 0.1;
-        let above = TWO_UP_THRESHOLD_PX + 0.1;
-        assert!(below < TWO_UP_THRESHOLD_PX);
-        assert!(above > TWO_UP_THRESHOLD_PX);
-    }
+    // two-up threshold test removed: component now single-slot.
 
     #[test]
     fn current_previous_img_urls_present_when_provided() {

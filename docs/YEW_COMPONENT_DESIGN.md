@@ -2,7 +2,6 @@
 
 This RFC defines conventions for building Yew function components using a functional‑reactive approach. It also provides a monotonic methodology to decompose large components into small, testable ones with predictable contracts. Though generalized for any Yew app, these rules reflect patterns in this repository.
 
-See also: `docs/YEW_MONOLITH_MIGRATION.md` for a hands‑on step‑by‑step migration playbook.
 
 ## Motivation
 

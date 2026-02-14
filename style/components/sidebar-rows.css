@@ -164,3 +164,8 @@
 .trace-row:hover {
   background: rgba(0,0,0,0.01);
 }
+
+/* Ensure discrete slider fills the trace bottom cell and value badge aligns */
+.trace-row__cell--c-left .number-slider { width: 100%; }
+.trace-row__cell--c-left .number-slider__meta { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.trace-row__cell--a-left .caption { text-align: left; }

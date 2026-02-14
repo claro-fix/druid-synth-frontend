@@ -234,7 +234,7 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
         }
     };
 
-        let wrapper_class = "number-slider".to_string();
+    let wrapper_class = "number-slider".to_string();
 
     html! {
         <div class={wrapper_class}>
@@ -246,6 +246,7 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
                 min={min_attr.clone()}
                 max={max_attr.clone()}
                 step={step_attr}
+                class={"number-slider__range"}
                 disabled={props.disabled}
                 aria-label={props.aria_label.clone()}
                 aria-valuemin={min_attr.clone()}
@@ -266,5 +267,44 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
                 html! { <div class="number-slider__ratio">{ format!("{}/{}", *visual_index + 1, props.d_step + 1) }</div> }
             } else { html!{} } }
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantize_value_basic() {
+        let (idx, q) = quantize_value(2.0, 0.5, 12.0, 23);
+        assert_eq!(idx, 3);
+        assert!((q - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn quantize_value_clamps_low() {
+        let (idx, q) = quantize_value(0.0, 0.5, 12.0, 23);
+        assert_eq!(idx, 0);
+        assert!((q - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn quantize_value_clamps_high() {
+        let (idx, q) = quantize_value(100.0, 0.5, 12.0, 23);
+        assert_eq!(idx, 23);
+        assert!((q - 12.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn percent_for_index_bounds() {
+        assert_eq!(percent_for_index(0, 23), 0.0);
+        assert_eq!(percent_for_index(23, 23), 100.0);
+    }
+
+    #[test]
+    fn quantize_single_bucket() {
+        let (idx, q) = quantize_value(5.0, 1.0, 1.0, 1);
+        assert_eq!(idx, 0);
+        assert!((q - 1.0).abs() < 1e-12);
     }
 }

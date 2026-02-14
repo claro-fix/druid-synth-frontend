@@ -337,7 +337,7 @@ fn app() -> Html {
                 if let Some(root) = doc.get_element_by_id("app") {
                     let count = root.child_element_count();
                     // crate::log(&format!("App: #app child count = {}", count));
-                } 
+                }
             }
             || ()
         });

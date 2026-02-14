@@ -117,6 +117,8 @@ pub fn split_layout() -> Html {
     let scale_px_state = use_state(|| (*width_px_state).max(*height_px_state));
     let checkerboard = use_state(|| false);
     let canvas_store = crate::components::canvas_store::use_canvas_store();
+    // UI-only visual toggle: rounded canvas (square vs circle) — not persisted
+    let is_rounded = use_state(|| false);
     // Parameter C state (placeholder scalar until full pairing logic integrated)
     let c_state = use_state(|| C_MIN);
     // Recent render args log (for dev inspection)
@@ -136,11 +138,6 @@ pub fn split_layout() -> Html {
     #[cfg(not(target_arch = "wasm32"))]
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
 
-    
-
-    
-
-
     // Keep CanvasDocument canvas_size and placement output sizes in sync with UI dimensions.
     {
         let canvas_store = canvas_store.clone();
@@ -156,13 +153,7 @@ pub fn split_layout() -> Html {
                     entry.placement.output_size = min_dim;
                 }
                 store.doc.set(doc);
-                crate::log(&format!(
-                    "SplitLayout: canvas doc resized -> {}x{} (output {:.2} / scale {:.2})",
-                    *w,
-                    *h,
-                    min_dim,
-                    max_dim
-                ));
+                crate::log(&format!("SplitLayout: canvas doc resized -> {}x{} (output {:.2} / scale {:.2})", *w, *h, min_dim, max_dim));
             }
             || ()
         });
@@ -244,29 +235,15 @@ pub fn split_layout() -> Html {
             if *render_size != rs {
                 render_size.set(rs);
             }
-            crate::log(&format!(
-                "SplitLayout: size selection {}x{} -> {:?} (scale {:.2})",
-                *w,
-                *h,
-                rs,
-                max_dim as f64
-            ));
+            crate::log(&format!("SplitLayout: size selection {}x{} -> {:?} (scale {:.2})", *w, *h, rs, max_dim as f64));
             if let Some(svc) = orchestrator_service.as_ref() {
                 svc.set_size(rs);
             }
             crate::persistence::set_u32(crate::persistence::keys::DEFAULT_RENDER_PX, max_dim);
             if let (Some(dispatcher), Some(store)) = (render_dispatcher.as_ref(), canvas_store.as_ref()) {
-                let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(
-                    &(*store.doc),
-                    &(*store.metas),
-                    &(*activations),
-                    &(*muted),
-                );
+                let doc_for_render = crate::render_orchestrator::apply_activations_and_visibility(&(*store.doc), &(*store.metas), &(*activations), &(*muted));
                 let payload = crate::render_orchestrator::assemble_payload(doc_for_render, rs, *include_label);
-                dispatcher.dispatch(
-                    crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged),
-                    payload,
-                );
+                dispatcher.dispatch(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged), payload);
             }
             || ()
         });
@@ -315,10 +292,7 @@ pub fn split_layout() -> Html {
             }
 
             let deps_cloned = deps.clone();
-            let already_sent = composition_last_dispatched
-                .borrow()
-                .as_ref()
-                .map_or(false, |prev| prev == &deps_cloned);
+            let already_sent = composition_last_dispatched.borrow().as_ref().map_or(false, |prev| prev == &deps_cloned);
             if already_sent {
                 return cleanup;
             }
@@ -328,9 +302,7 @@ pub fn split_layout() -> Html {
             *composition_debounce.borrow_mut() = Some(Timeout::new(250, move || {
                 composition_last_dispatched_inner.borrow_mut().replace(deps_cloned.clone());
                 crate::log("SplitLayout: composition changed -> render trigger (debounced)");
-                dispatch_render_inner.emit(crate::render_dispatcher::RenderRequest::auto(
-                    crate::render_dispatcher::RenderCause::CompositionChanged,
-                ));
+                dispatch_render_inner.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }));
 
             cleanup
@@ -658,6 +630,10 @@ pub fn split_layout() -> Html {
                     <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
                         <div class="rail-header">
                             <div class="rail-title">{"Synthesizer Controls"}</div>
+                            <div class="canvas-shape-toggle" role="group" aria-label="Canvas shape">
+                                <button class="icon-btn" aria-label="Square canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
+                                <button class="icon-btn" aria-label="Round canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
+                            </div>
                         </div>
                         <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                             preset={preset.clone()}
@@ -928,25 +904,12 @@ pub fn split_layout() -> Html {
         });
     }
 
-    // Helper to update test-friendly attributes on the canvas element
-    let update_canvas_data_attrs = {
-        let canvas_ref = canvas_ref.clone();
-        let view_state = view_state.clone();
-        Callback::from(move |_: ()| {
-            if let Some(el) = canvas_ref.cast::<web_sys::HtmlElement>() {
-                let s = *view_state;
-                let _ = el.set_attribute("data-center-x", &format!("{:.6}", s.center_x));
-                let _ = el.set_attribute("data-center-y", &format!("{:.6}", s.center_y));
-                let _ = el.set_attribute("data-zoom", &format!("{:.6}", s.zoom));
-            }
-        })
-    };
+    // Canvas attribute updater removed — `PrimaryCanvasRow` is canonical source for data-* attributes.
 
     // Wheel handler (Ctrl+wheel smoothing)
     let _onwheel = {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
-        let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |e: WheelEvent| {
             if !e.ctrl_key() {
                 return;
@@ -966,7 +929,6 @@ pub fn split_layout() -> Html {
             };
             let next = crate::view::apply_zoom(vb, s, s.zoom * factor, ax, ay, MIN_ZOOM, MAX_ZOOM, content_width, content_height);
             view_state.set(next);
-            update_canvas_data_attrs.emit(());
         })
     };
 
@@ -975,7 +937,6 @@ pub fn split_layout() -> Html {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let view_cfg = view_cfg.clone();
-        let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |e: KeyboardEvent| {
             let key = e.key();
             let mut cfg = (*view_cfg).clone();
@@ -1003,7 +964,6 @@ pub fn split_layout() -> Html {
                 }
                 _ => {}
             }
-            update_canvas_data_attrs.emit(());
         })
     };
 
@@ -1012,7 +972,6 @@ pub fn split_layout() -> Html {
         let view_state = view_state.clone();
         let view_box = view_box.clone();
         let view_cfg = view_cfg.clone();
-        let update_canvas_data_attrs = update_canvas_data_attrs.clone();
         Callback::from(move |_e: MouseEvent| {
             let mut cfg = (*view_cfg).clone();
             let mut s = *view_state;
@@ -1030,7 +989,6 @@ pub fn split_layout() -> Html {
             }
             view_cfg.set(cfg);
             view_state.set(s);
-            update_canvas_data_attrs.emit(());
         })
     };
 
@@ -1301,24 +1259,19 @@ pub fn split_layout() -> Html {
                     }
                 } else { html!{} } }
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
-  
+
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                 </div>
-                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
-                        <div class="previous-restore">
-                            // Omit explicit type="button" to avoid raw identifier mapping edge cases in the wasm test harness.
-                            <button class="btn" onclick={on_restore_previous.clone()} disabled={previous_snapshot.is_none()} aria-label="Restore previous snapshot">{"Restore Previous"}</button>
-                        </div>
-                    } } else { html!{} } }
+
                     { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
                         <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
-                            previous={preview_previous.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             show_recent={recent_enabled}
                             loading={canvas_loading}
                             live_url={live_preview_url.clone()}
                             preview_canvas={live_preview_canvas.clone()}
                             content_width={*width_px_state}
-                            content_height={*height_px_state} />
+                            content_height={*height_px_state}
+                            is_rounded={*is_rounded} />
                     } } else { html!{} } }
                 </div>
 
