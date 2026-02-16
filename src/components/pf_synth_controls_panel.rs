@@ -109,13 +109,6 @@ pub fn pf_synth_controls_panel(props: &PfSynthControlsPanelProps) -> Html {
                         <crate::components::yarn_panel::YarnPanel preset={props.preset.clone()} set_pair={props.set_pair.clone()} selected_n={yarn_steps.clone()} />
                     </div>
                 </div>
-                    <div style="margin-top:var(--pfse-spacing-3);">
-                        <crate::components::sizing_panel::SizingPanel
-                            r_scale_px={props.r_scale_px.clone()}
-                            c_state={props.c_state.clone()}
-                            render_trigger={props.render_trigger.clone()}
-                        />
-                    </div>
             </div>
         </>
     }

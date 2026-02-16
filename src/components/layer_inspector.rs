@@ -414,10 +414,9 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
 
 #[function_component(LayerStyleSection)]
 pub fn layer_style_section(props: &LayerSectionProps) -> Html {
-    let toast_api = use_context::<ToastApi>();
     let stroke_style = props.entry.theta.mode;
     let is_points = matches!(stroke_style, RenderMode::Points);
-    let stroke_width = props.entry.style.stroke.map(|s| s.width).unwrap_or(2.0);
+    let stroke_width = props.entry.style.stroke.map(|s| s.width as f64).unwrap_or(2.0);
     let primary_color = props
         .entry
         .style
@@ -473,29 +472,6 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
                 updated.style.fill = CanvasFill::Flat { color, alpha: 1.0 };
             }
             on_change.emit(updated);
-        })
-    };
-    let on_stroke_width = {
-        let entry = props.entry.clone();
-        let on_change = props.on_change.clone();
-        let toast_api = toast_api.clone();
-        Callback::from(move |e: InputEvent| {
-            if let Some(inp) = e.target_dyn_into::<web_sys::HtmlInputElement>() {
-                if let Ok(raw) = inp.value().parse::<f32>() {
-                    match validate_stroke_width(raw) {
-                        Ok(v) => {
-                            let mut updated = entry.clone();
-                            if let Some(stroke) = &mut updated.style.stroke {
-                                stroke.width = v;
-                            } else {
-                                updated.style.stroke = Some(Stroke::new(v, Color::WHITE));
-                            }
-                            on_change.emit(updated);
-                        }
-                        Err(msg) => emit_error(&toast_api, msg),
-                    }
-                }
-            }
         })
     };
     let on_toggle_fill = {
@@ -569,10 +545,6 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
                         </button>
                     </div>
                 </div>
-                <label class="column" aria-label="Stroke width">
-                    <span class="caption text-dim">{ if is_points { "Point size (px)" } else { "Stroke width (px)" } }</span>
-                    <input type="number" step="0.1" value={format!("{:.2}", stroke_width)} oninput={on_stroke_width} class="input" />
-                </label>
                 <label class="column" aria-label="Blend mode">
                     <span class="caption text-dim">{"Blend"}</span>
                     <select class="select" value={match blend_mode { BlendMode::Add => "Add", BlendMode::Multiply => "Multiply", BlendMode::Screen => "Screen", BlendMode::Difference => "Difference", BlendMode::Overlay => "Overlay", _ => "Normal" }} onchange={on_blend_change}>
@@ -654,6 +626,36 @@ pub fn layer_style_section(props: &LayerSectionProps) -> Html {
                     }
                 }
             }
+            <div class="rail-card rail-card--stack" aria-label="Stroke width control">
+                <div class="rail-header">
+                    <div class="rail-title">{ if is_points { "Point size (px)" } else { "Stroke width (px)" } }</div>
+                </div>
+                <div class="rail-section">
+                    <crate::components::DiscreteNumberSlider
+                        value={stroke_width}
+                        min={0.5}
+                        max={12.0}
+                        d_step={23}
+                        show_fraction_value={true}
+                        show_value_meta={true}
+                        aria_label={Some("Stroke width".to_string())}
+                        on_commit={{
+                            let entry = props.entry.clone();
+                            let on_change = props.on_change.clone();
+                            Callback::from(move |v: f64| {
+                                let v = v.max(0.5).min(12.0);
+                                let mut updated = entry.clone();
+                                if let Some(stroke) = &mut updated.style.stroke {
+                                    stroke.width = v as f32;
+                                } else {
+                                    updated.style.stroke = Some(Stroke::new(v as f32, Color::WHITE));
+                                }
+                                on_change.emit(updated);
+                            })
+                        }}
+                    />
+                </div>
+            </div>
         </div>
     }
 }
@@ -921,6 +923,28 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
         });
     }
 
+    // Stroke-only mode: coerce any existing traces to stroke to match the simplified UI.
+    {
+        let metas = metas_state.clone();
+        let layer_idx = idx;
+        use_effect_with((*metas).clone(), move |metas_vec| {
+            let mut updated = metas_vec.clone();
+            let mut changed = false;
+            if let Some(meta) = updated.get_mut(layer_idx) {
+                for t in meta.traces.iter_mut() {
+                    if !matches!(t.render_mode, TraceRenderMode::Stroke) {
+                        t.render_mode = TraceRenderMode::Stroke;
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                metas.set(updated);
+            }
+            || ()
+        });
+    }
+
     html! {
         <div class="stack-12" data-testid="layer-inspector" data-embedded={props.embedded.to_string()}>
             <div class="rail-card rail-card--stack" aria-label="Traces & Shading" data-testid="trace-shading-card">
@@ -1001,13 +1025,6 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                 Callback::from(move |(t_idx, v): (usize, f64)| {
                                     let w = v.max(0.5).min(12.0) as f32;
                                     update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.stroke_width = w);
-                                })
-                            }}
-                            on_set_render_mode={{
-                                let metas = metas_state.clone();
-                                let layer_idx = idx;
-                                Callback::from(move |(t_idx, mode): (usize, TraceRenderMode)| {
-                                    update_trace_at_idx(metas.clone(), layer_idx, t_idx, |t: &mut TraceState| t.render_mode = mode);
                                 })
                             }}
                             on_set_fill={{

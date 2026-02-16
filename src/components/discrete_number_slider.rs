@@ -227,10 +227,15 @@ pub fn discrete_number_slider(props: &DiscreteNumberSliderProps) -> Html {
     let value_display = if props.show_fraction_value {
         rational_display.clone()
     } else {
-        if (*display_value - display_value.round()).abs() < 1e-9 {
-            format!("{:.0}", *display_value)
+        // Prefer simple decimal output: whole numbers as int, half-steps as one decimal, otherwise 2 decimals.
+        let val = *display_value;
+        let frac = (val.fract()).abs();
+        if (val - val.round()).abs() < 1e-9 {
+            format!("{:.0}", val)
+        } else if ((val * 2.0).round() - val * 2.0).abs() < 1e-6 {
+            format!("{:.1}", val)
         } else {
-            format!("{:.6}", *display_value)
+            format!("{:.2}", val)
         }
     };
 
