@@ -119,9 +119,8 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
     };
     html! {
         <section class="panel-section scale-section" data-testid="zoom-section" aria-labelledby="scale-section-label">
-            <header id="scale-section-label" class="section-heading">{"Zoom"}</header>
             <div class="controls-group" role="group" aria-label="Render size">
-                <label for="scale-select" class="label">{"Size"}</label>
+                <header id="scale-section-label" class="section-heading">{"Zoom"}</header>
                 <select id="scale-select" data-testid="scale-select" aria-label="Render size preset or custom" onchange={on_preset.clone()} class="input input--select">
                     { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={(*px as f64)==*props.r_scale_px}>{ format!("{} px", px) }</option> }) }
                     <option value="custom" selected={*custom_mode}>{"Custom…"}</option>

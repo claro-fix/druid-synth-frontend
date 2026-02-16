@@ -2,6 +2,7 @@ use gloo::timers::callback::Timeout;
 use yew::prelude::*;
 use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
+use crate::components::presets::PRESETS;
 use crate::components::history_strip::HistoryStrip;
 use crate::snapshots::{SnapshotEntry, SnapshotParams};
 use crate::validation::C_MIN;
@@ -624,6 +625,8 @@ pub fn split_layout() -> Html {
         })
     };
 
+    
+
     // Shared setter for evolution/yarn that also syncs the CanvasDocument before triggering render.
     let set_pair = {
         let preset = preset.clone();
@@ -652,6 +655,9 @@ pub fn split_layout() -> Html {
         )
     };
     // crate::log("SplitLayout: before left_content match");
+
+
+
     let left_content = match *page {
         PageKind::Settings => html! {
             <div data-testid="panel-settings" class="stack-col">
@@ -674,6 +680,62 @@ pub fn split_layout() -> Html {
                             <div class="canvas-bg-toggle" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
                                 <button class="icon-btn" aria-label="Light canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
                                 <button class="icon-btn" aria-label="Dark canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
+                            </div>
+                            <div class="controls-group" role="group" aria-label="Image size">
+                                <label class="label" for="creator-image-size-select">{"Image size"}</label>
+                                <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select"
+                                    onchange={
+                                        Callback::from({
+                                            let orientation_state = orientation_state.clone();
+                                            let aspect_value_state = aspect_value_state.clone();
+                                            let width_px_state = width_px_state.clone();
+                                            let height_px_state = height_px_state.clone();
+                                            move |e: Event| {
+                                                if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                                                    if let Ok(px) = sel.value().parse::<u32>() {
+                                                        let ratio_val = (*aspect_value_state).clone();
+                                                        let (rw, rh) = if ratio_val == "golden_tall" {
+                                                            (1000.0, 1618.0)
+                                                        } else if ratio_val == "golden_wide" {
+                                                            (1618.0, 1000.0)
+                                                        } else if ratio_val.contains(":") {
+                                                            let parts: Vec<&str> = ratio_val.split(':').collect();
+                                                            if parts.len() == 2 {
+                                                                match (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
+                                                                    (Ok(a), Ok(b)) if b != 0.0 => (a, b),
+                                                                    _ => (1.0, 1.0),
+                                                                }
+                                                            } else {
+                                                                (1.0, 1.0)
+                                                            }
+                                                        } else {
+                                                            (1.0, 1.0)
+                                                        };
+                                                        let ori = *orientation_state;
+                                                        let (w, h) = match ori {
+                                                            crate::components::canvas_settings_section::Orientation::Square => (px, px),
+                                                            crate::components::canvas_settings_section::Orientation::Portrait => {
+                                                                let h = px;
+                                                                let w = ((h as f64) * (rw / rh)).round() as u32;
+                                                                (w, h)
+                                                            }
+                                                            crate::components::canvas_settings_section::Orientation::Landscape => {
+                                                                let w = px;
+                                                                let h = ((w as f64) * (rh / rw)).round() as u32;
+                                                                (w, h)
+                                                            }
+                                                        };
+                                                        let w = w.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
+                                                        let h = h.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
+                                                        width_px_state.set(w);
+                                                        height_px_state.set(h);
+                                                    }
+                                                }
+                                            }
+                                        })
+                                    }>
+                                    { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px == *scale_px_state}>{ format!("{} px", px) }</option> }) }
+                                </select>
                             </div>
                             <button class="btn" data-testid="download-button-top" aria-label="Download" onclick={on_download_top.clone()} disabled={*download_in_progress || canvas_loading || svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_none()}> {"Download"} </button>
                         </div>
@@ -747,6 +809,8 @@ pub fn split_layout() -> Html {
             }
         }
     };
+
+    
     // crate::log("SplitLayout: after left_content match");
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     // Recent-in-canvas feature removed; always treat layout as current-only.

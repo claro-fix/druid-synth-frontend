@@ -28,6 +28,7 @@ pub mod organisms;
 pub mod pf_synth_controls_panel; // PF Synth Controls Panel (renamed from interactive_panel)
 pub mod pip_nav;
 pub mod presets_panel;
+pub mod presets;
 pub mod primary_canvas_row;
 pub mod region_anchor;
 pub mod render_export_cluster;

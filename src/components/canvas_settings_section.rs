@@ -112,7 +112,7 @@ pub struct CanvasSettingsSectionProps {
 
 const MIN_SIZE: u32 = crate::scale_validation::SCALE_MIN;
 const MAX_SIZE: u32 = crate::scale_validation::SCALE_MAX;
-const PRESETS: &[u32] = &[128, 256, 512, 768, 1024, 1400, 1920, 2560, 3840, 4096, 5120, 5600];
+use crate::components::presets::PRESETS;
 
 #[function_component(CanvasSettingsSection)]
 pub fn canvas_settings_section(props: &CanvasSettingsSectionProps) -> Html {
