@@ -4,7 +4,7 @@
 .canvas-loading-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--pfse-spacing-2); background: color-mix(in srgb, var(--pfse-surface-secondary) 78%, transparent); color: var(--pfse-text-high); z-index: 20; pointer-events: none; font-weight: 600; }
 .canvas-loading-overlay .spinner { width: 20px; height: 20px; border-width: 2px; }
 .canvas-loading-overlay .loading-label { font-size: 0.95rem; }
-.canvas-slot { flex: 1; height: 100%; background: var(--pfse-surface-secondary); border: 1px solid var(--pfse-border-primary); outline: none; padding: var(--pfse-spacing-4); box-sizing: border-box; }
+.canvas-slot { flex: 1; height: 100%; background: #fff; border: 1px solid var(--pfse-border-primary); outline: none; padding: var(--pfse-spacing-4); box-sizing: border-box; }
 
 .canvas-slot.fit { display: grid; place-items: center; }
 .canvas-slot.overflow { display: block; overflow: auto; }
@@ -12,9 +12,11 @@
 .canvas-slot > img,
 .canvas-slot > canvas { max-width: none; max-height: none; display: block; }
 .canvas-slot.previous { background: var(--pfse-surface-secondary); }
+.canvas-slot.bg-dark { background: #000; color: var(--pfse-text-high); }
 .canvas-image.rounded { border-radius: 50%; }
 
 /* Simple toggle button styles for canvas shape (UI-only) */
 .canvas-shape-toggle { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
+.canvas-bg-toggle { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
 .icon-btn { background: transparent; border: none; padding: 4px 6px; font-size: 14px; cursor: pointer; color: var(--pfse-text-high); }
 .icon-btn:focus { outline: 2px solid color-mix(in srgb, var(--pfse-accent) 80%, transparent); outline-offset: 2px; }

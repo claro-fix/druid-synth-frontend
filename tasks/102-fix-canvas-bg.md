@@ -17,7 +17,7 @@ Next:
 Make the canvas image display area use a white background by default so alpha/transparency in rendered PNGs shows the true image colors. Add a simple UI toggle (Light / Dark) adjacent to the existing square/circle canvas shape buttons so users can switch the canvas background to black for dark-mode previews.
 
 ## Scope
-- In-scope: small, local frontend changes only (Yew/WASM): `split_layout.rs`, `primary_canvas_row.rs`, and canvas CSS.
+- In-scope: small, local frontend changes only (Yew): `split_layout.rs`, `primary_canvas_row.rs`, and canvas CSS.
 - Out-of-scope: persistence of the choice (do not persist to storage in this change), global theming, or backend changes.
 
 ## Assumptions & constraints
@@ -32,7 +32,7 @@ Make the canvas image display area use a white background by default so alpha/tr
 
 ## Deliverables
 - Code: small edits to `src/components/split_layout.rs`, `src/components/primary_canvas_row.rs` and `style/components/canvas.css`.
-- Tests: a small component test (wasm or unit) that asserts the default background state and that toggle sets `.canvas-slot.bg-dark`.
+- Tests: a small unit/component test that asserts the default background state and that toggle sets `.canvas-slot.bg-dark`.
 - Docs: short note in the task-outcome file describing the UX decision and why persistence was deferred.
 
 ## Acceptance (verifier checklist)
@@ -54,11 +54,11 @@ Make the canvas image display area use a white background by default so alpha/tr
 	- Change the default `.canvas-slot` background to white (e.g. `background: #fff;`).
 	- Add `.canvas-slot.bg-dark { background: #000; }` (and consider applying `color: var(--pfse-text-high)` or similar contrast adjustments for overlay text).
 	- Ensure `.canvas-image` rendering still allows transparent pixels to show the canvas background (no extra overlay).
-4. Add a small test (wasm or unit) that mounts `PrimaryCanvasRow` with `bg_dark=false` and `bg_dark=true` and asserts the DOM class is present/absent as expected (add `data-testid` if needed to locate the slot reliably).
+4. Add a small unit test that asserts the DOM class presence for `PrimaryCanvasRow` when `bg_dark` is toggled (add `data-testid` if needed to locate the slot reliably).
 5. Run `cargo check` and `cargo test`, fix any compile issues introduced by `PrimaryCanvasRowProps` change, and update call sites in `split_layout.rs` where `PrimaryCanvasRow` is instantiated.
 
 ## Tests
-- Unit/WASM: verify `PrimaryCanvasRow` renders default white background and the toggle flips the class.
+- Unit: verify `PrimaryCanvasRow` renders default white background and the toggle flips the class.
 - Manual QA: visually verify transparent areas of a rendered PNG show white by default and black when toggled.
 
 ## Edge cases

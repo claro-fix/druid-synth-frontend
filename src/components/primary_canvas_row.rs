@@ -23,6 +23,8 @@ pub struct PrimaryCanvasRowProps {
     pub content_height: u32,
     /// UI-only visual flag: render canvas image as rounded (circle)
     pub is_rounded: bool,
+    /// UI-only visual flag: render canvas background dark (black) when true
+    pub bg_dark: bool,
 }
 
 impl PartialEq for PrimaryCanvasRowProps {
@@ -35,6 +37,7 @@ impl PartialEq for PrimaryCanvasRowProps {
             && self.content_width == other.content_width
             && self.content_height == other.content_height
             && self.is_rounded == other.is_rounded
+            && self.bg_dark == other.bg_dark
     }
 }
 
@@ -158,7 +161,7 @@ pub fn primary_canvas_row(props: &PrimaryCanvasRowProps) -> Html {
     let canvas_el = html! {
         <div
             ref={canvas_ref.clone()}
-            class={classes!("canvas-slot", "current", if *content_fits { "fit" } else { "overflow" })}
+            class={classes!("canvas-slot", "current", if *content_fits { "fit" } else { "overflow" }, if props.bg_dark { "bg-dark" } else { "" })}
             role="img"
             aria-label={current_label.clone()}
             tabindex={0.to_string()}

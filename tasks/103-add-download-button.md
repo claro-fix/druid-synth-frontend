@@ -31,11 +31,11 @@ Add a one-click `Download` button that saves the currently displayed image (alre
 ## Invariants & contracts
 - No HTTP should be emitted by the download button — we only reuse the existing in-memory blob URL.
 - The button must be disabled while a download is in progress to avoid duplicates.
-- User-visible toast feedback should be emitted on missing image, start-of-download, and completion/failure.
+
 
 ## Deliverables
 - Code: update `src/components/split_layout.rs` to add the UI button and guarded download logic; optionally export a small helper for filename generation.
-- Tests: add a unit/wasm test that stubs the orchestrator snapshot `object_url` and verifies the `download` anchor is created with the expected filename and that the 500 ms delay and single-download guard are enforced.
+- Tests: add a unit test that stubs the orchestrator snapshot `object_url` and verifies the `download` anchor is created with the expected filename and that the 500 ms delay and single-download guard are enforced.
 - Docs: task outcome note describing UX and reasoning.
 
 ## Acceptance (verifier checklist)

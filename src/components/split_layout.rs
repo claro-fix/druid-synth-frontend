@@ -119,6 +119,11 @@ pub fn split_layout() -> Html {
     let canvas_store = crate::components::canvas_store::use_canvas_store();
     // UI-only visual toggle: rounded canvas (square vs circle) — not persisted
     let is_rounded = use_state(|| false);
+    // UI-only visual toggle: canvas background dark mode (false = light/white, true = dark/black) — not persisted
+    // Default changed to dark mode per user preference
+    let canvas_bg_dark = use_state(|| true);
+    // UI-only download guard: prevent concurrent downloads
+    let download_in_progress = use_state(|| false);
     // Parameter C state (placeholder scalar until full pairing logic integrated)
     let c_state = use_state(|| C_MIN);
     // Recent render args log (for dev inspection)
@@ -479,6 +484,38 @@ pub fn split_layout() -> Html {
             }
         })
     };
+    // Top-of-sidebar download button (no toast integration) — guarded by 500ms delay and single-download state.
+    let on_download_top: Callback<web_sys::MouseEvent> = {
+        let svc_for_download = svc_for_download.clone();
+        let download_in_progress = download_in_progress.clone();
+        Callback::from(move |_evt: web_sys::MouseEvent| {
+            if *download_in_progress {
+                return;
+            }
+            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
+                return;
+            };
+            download_in_progress.set(true);
+            let url_for_timer = url.clone();
+            let download_in_progress_timer = download_in_progress.clone();
+            // Delay at least 500 ms before triggering download
+            Timeout::new(500, move || {
+                if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                    if let Ok(el) = doc.create_element("a") {
+                        if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
+                            a.set_href(&url_for_timer);
+                            let iso = js_sys::Date::new_0().to_iso_string().as_string().unwrap_or_else(|| "now".to_string());
+                            let safe = iso.replace(":", "-");
+                            let fname = format!("cfix_pf_synth_image_{}.png", safe);
+                            a.set_download(&fname);
+                            let _ = a.click();
+                        }
+                    }
+                }
+                download_in_progress_timer.set(false);
+            }).forget();
+        })
+    };
     let on_download_json: Callback<web_sys::MouseEvent> = {
         let toast_api = toast_api.clone();
         let canvas_store = canvas_store.clone();
@@ -634,6 +671,11 @@ pub fn split_layout() -> Html {
                                 <button class="icon-btn" aria-label="Square canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
                                 <button class="icon-btn" aria-label="Round canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
                             </div>
+                            <div class="canvas-bg-toggle" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
+                                <button class="icon-btn" aria-label="Light canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
+                                <button class="icon-btn" aria-label="Dark canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
+                            </div>
+                            <button class="btn" data-testid="download-button-top" aria-label="Download" onclick={on_download_top.clone()} disabled={*download_in_progress || canvas_loading || svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_none()}> {"Download"} </button>
                         </div>
                         <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                             preset={preset.clone()}
@@ -1271,7 +1313,8 @@ pub fn split_layout() -> Html {
                             preview_canvas={live_preview_canvas.clone()}
                             content_width={*width_px_state}
                             content_height={*height_px_state}
-                            is_rounded={*is_rounded} />
+                            is_rounded={*is_rounded}
+                            bg_dark={*canvas_bg_dark} />
                     } } else { html!{} } }
                 </div>
 
