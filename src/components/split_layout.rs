@@ -284,7 +284,7 @@ pub fn split_layout() -> Html {
     }
     // Trigger render when the canvas document or layer metadata (traces/shading) change.
     let composition_debounce = use_mut_ref(|| None::<Timeout>);
-    let composition_last_dispatched = use_mut_ref(|| None::<(String, String, bool)>);
+    let composition_last_dispatched = use_mut_ref(|| None::<((String, String, bool), RestoreStatus)>);
     let composition_deps = if let Some(store) = canvas_store.as_ref() {
         let doc_serialized = serde_json::to_string(&(*store.doc)).unwrap_or_default();
         let metas_serialized = serde_json::to_string(&(*store.metas)).unwrap_or_default();
@@ -292,20 +292,29 @@ pub fn split_layout() -> Html {
     } else {
         (String::new(), String::new(), *include_label)
     };
+    let restore_status_val = restore_status;
     if composition_last_dispatched.borrow().is_none() {
-        composition_last_dispatched.borrow_mut().replace(composition_deps.clone());
+        composition_last_dispatched.borrow_mut().replace((composition_deps.clone(), restore_status_val));
     }
     {
         let dispatch_render_cb = dispatch_render.clone();
         let composition_debounce = composition_debounce.clone();
         let composition_last_dispatched = composition_last_dispatched.clone();
-        use_effect_with(composition_deps, move |deps| {
-            let cleanup = || ();
+        let restore_status_val = restore_status;
+        use_effect_with((composition_deps, restore_status_val), move |(deps, status): &((String, String, bool), RestoreStatus)| {
+            let status_copy = *status;
+            let cleanup = move || {
+                let _ = status_copy;
+            };
             if let Some(t) = composition_debounce.borrow_mut().take() {
                 t.cancel();
             }
 
-            let deps_cloned = deps.clone();
+            if matches!(status, RestoreStatus::Pending) {
+                return cleanup;
+            }
+
+            let deps_cloned = (deps.clone(), *status);
             let already_sent = composition_last_dispatched.borrow().as_ref().map_or(false, |prev| prev == &deps_cloned);
             if already_sent {
                 return cleanup;

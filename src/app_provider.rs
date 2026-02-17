@@ -171,7 +171,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                         }
                         let doc_val = state.doc.clone();
                         canvas_doc.set(doc_val.clone());
-                        dispatch_composition(&doc_val, &state.metas);
                         restore_status.set(RestoreStatus::Succeeded);
                     }
                     Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
@@ -183,7 +182,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                             crate::render_orchestrator::build_canvas_document(&restored, &acts, &mutes, &domain_mode, *r_bias_px, *r_scale_px, C_MIN, *size);
                         preset.set(restored);
                         canvas_doc.set(doc_for_render.clone());
-                        dispatch_composition(&doc_for_render, &metas_val);
                         restore_status.set(RestoreStatus::Succeeded);
                     }
                     None => {
