@@ -59,7 +59,7 @@ pub fn render_request_payload(preset: &PfSynthPreset, size: RenderSize, include_
     obj
 }
 
-// New: params-path payload. Build PfSynthArgs-like object from V and size.
+// Build PfSynthArgs-like object from V and size.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Params {
     pub v: Vec<f64>,
