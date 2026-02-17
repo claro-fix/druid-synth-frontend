@@ -36,8 +36,10 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         use crate::model::layer_meta::LayerMeta;
         use crate::validation::C_MIN;
         use std::cell::RefCell;
+        use gloo::events::EventListener;
         use std::rc::Rc;
-        let restore_status = use_state(|| RestoreStatus::Pending);
+        let initial_hash_restore = crate::bootstrap::hash_restore::decode_from_hash();
+        let restore_status = use_state(|| if initial_hash_restore.is_some() { RestoreStatus::Succeeded } else { RestoreStatus::Pending });
         let restore_status_ctx = RestoreStatusContext(restore_status.clone());
         let initial_preset = pf_synth_shared::PfSynthPreset {
             label: Some("Untitled".to_string()),
@@ -48,57 +50,103 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             expected_l_len: 8,
             version: 1,
         };
-        let preset = use_state(|| initial_preset.clone());
-        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512);
-        let initial_size = match persisted_scale {
-            512 => crate::core::RenderSize::Px512,
-            700 => crate::core::RenderSize::Px700,
-            1400 => crate::core::RenderSize::Px1400,
-            2100 => crate::core::RenderSize::Px2100,
-            2800 => crate::core::RenderSize::Px2800,
-            5600 => crate::core::RenderSize::Px5600,
-            v => crate::core::RenderSize::Custom(v),
+        let initial_render_state = initial_hash_restore
+            .as_ref()
+            .and_then(|h| match h {
+                crate::bootstrap::hash_restore::HashRestore::RenderState(s) => Some(s.clone()),
+                _ => None,
+            });
+        let initial_preset_for_state = match &initial_hash_restore {
+            Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(p)) => p.clone(),
+            _ => initial_preset.clone(),
         };
+        let preset = use_state(|| initial_preset_for_state.clone());
+        let persisted_scale = crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512);
+        let initial_size = initial_render_state
+            .as_ref()
+            .map(|s| s.size)
+            .unwrap_or_else(|| match persisted_scale {
+                512 => crate::core::RenderSize::Px512,
+                700 => crate::core::RenderSize::Px700,
+                1400 => crate::core::RenderSize::Px1400,
+                2100 => crate::core::RenderSize::Px2100,
+                2800 => crate::core::RenderSize::Px2800,
+                5600 => crate::core::RenderSize::Px5600,
+                v => crate::core::RenderSize::Custom(v),
+            });
         let size = use_state(|| initial_size);
         // Default to full domain [-SD, SD] per canonical backend examples.
-        let initial_domain_mode = crate::core::DomainMode::Custom { min: -crate::core::SD, max: crate::core::SD };
+        let initial_domain_mode = initial_render_state
+            .as_ref()
+            .map(|s| crate::core::DomainMode::Custom { min: s.theta_window.0, max: s.theta_window.1 })
+            .unwrap_or(crate::core::DomainMode::Custom { min: -crate::core::SD, max: crate::core::SD });
         let domain_mode_state = use_state(|| initial_domain_mode.clone());
-        let include_label = use_state(|| true);
+        let include_label = use_state(|| initial_render_state.as_ref().map(|s| s.include_label).unwrap_or(true));
         // Initialize radius bias to zero (fixed, non-editable).
         let r_bias_px = use_state(|| crate::core::R_BIAS_PX);
         // Seed a few activation values to produce visible geometry on first render.
-        let r_scale_px = use_state(|| persisted_scale as f64);
+        let initial_r_scale_px = initial_render_state
+            .as_ref()
+            .and_then(|s| s.doc.entries.first().map(|e| e.args.r_scale_px))
+            .unwrap_or(persisted_scale as f64);
+        let r_scale_px = use_state(|| initial_r_scale_px);
         let cache = Rc::new(RefCell::new(crate::LruCache::with_cap(48)));
         let decoded_cache = Rc::new(RefCell::new(crate::DecodedImageCache::new(6)));
         let object_url = use_state(|| None::<String>);
         let loading = use_state(|| false);
         let error = use_state(|| None::<String>);
         let img_decoding = use_state(|| false);
-        let initial_activations: Vec<f32> = {
-            let mut v = vec![0.0f32; 64];
-            // Deterministic seeding (first 4 non-zero) purely for initial visibility; user may edit.
-            v[0] = 0.0;
-            v[1] = 1.0;
-            v[2] = 0.0;
-            v[3] = 1.0;
-            v
-        };
+        let last_hash = use_mut_ref(String::new);
+        let initial_activations: Vec<f32> = initial_render_state
+            .as_ref()
+            .map(|s| s.activations.clone())
+            .unwrap_or_else(|| {
+                let mut v = vec![0.0f32; 64];
+                // Deterministic seeding (first 4 non-zero) purely for initial visibility; user may edit.
+                v[0] = 0.0;
+                v[1] = 1.0;
+                v[2] = 0.0;
+                v[3] = 1.0;
+                v
+            });
         let activations = use_state(|| initial_activations.clone());
-        let initial_muted = vec![false; initial_activations.len()];
+        let initial_muted = initial_render_state
+            .as_ref()
+            .map(|s| s.muted.clone())
+            .unwrap_or_else(|| vec![false; initial_activations.len()]);
         let muted = use_state(|| initial_muted.clone());
         let canvas_doc = use_state(|| {
-            crate::render_orchestrator::build_canvas_document(
-                &initial_preset,
-                &initial_activations,
-                &initial_muted,
-                &initial_domain_mode,
-                crate::core::R_BIAS_PX,
-                persisted_scale as f64,
-                C_MIN,
-                initial_size,
-            )
+            if let Some(state) = &initial_render_state {
+                state.doc.clone()
+            } else if let Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) = &initial_hash_restore {
+                let domain_mode = initial_domain_mode.clone();
+                crate::render_orchestrator::build_canvas_document(
+                    restored,
+                    &initial_activations,
+                    &initial_muted,
+                    &domain_mode,
+                    crate::core::R_BIAS_PX,
+                    initial_r_scale_px,
+                    C_MIN,
+                    initial_size,
+                )
+            } else {
+                crate::render_orchestrator::build_canvas_document(
+                    &initial_preset,
+                    &initial_activations,
+                    &initial_muted,
+                    &initial_domain_mode,
+                    crate::core::R_BIAS_PX,
+                    initial_r_scale_px,
+                    C_MIN,
+                    initial_size,
+                )
+            }
         });
-        let initial_meta = vec![LayerMeta::new("layer-1", "Layer 1")];
+        let initial_meta = initial_render_state
+            .as_ref()
+            .map(|s| s.metas.clone())
+            .unwrap_or_else(|| vec![LayerMeta::new("layer-1", "Layer 1")]);
         let metas = use_state(|| initial_meta);
         let selected_layer_id = use_state(|| Some(String::from("layer-1")));
         let next_layer_id = use_state(|| 2u64);
@@ -172,6 +220,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                         let doc_val = state.doc.clone();
                         canvas_doc.set(doc_val.clone());
                         restore_status.set(RestoreStatus::Succeeded);
+                        crate::log("hash_restore: initial render-state applied; status=Succeeded");
                     }
                     Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
                         let domain_mode = (*domain_mode_state).clone();
@@ -183,6 +232,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                         preset.set(restored);
                         canvas_doc.set(doc_for_render.clone());
                         restore_status.set(RestoreStatus::Succeeded);
+                        crate::log("hash_restore: initial legacy preset applied; status=Succeeded");
                     }
                     None => {
                         restore_status.set(RestoreStatus::Skipped);
@@ -215,7 +265,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
             let domain_mode_state = domain_mode_state.clone();
             let object_url = object_url.clone();
             let restore_status = restore_status.clone();
-            let last_hash = use_mut_ref(String::new);
             let deps = {
                 let doc_val = (*doc).clone();
                 let doc_hash = doc_val.hash_hex().unwrap_or_else(|e| format!("err:{e}"));
@@ -229,6 +278,7 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 let object_url_val = (*object_url).clone();
                 (doc_hash, metas_val, acts, mutes, size_val, include_label_val, theta_window, restore_status_val, object_url_val)
             };
+            let last_hash_writer = last_hash.clone();
             use_effect_with(deps, move |(_doc_hash, metas_val, acts, mutes, size_val, include_label_val, theta_window, restore_status_val, object_url_val)| {
                 let noop = {
                     let guard = ();
@@ -255,19 +305,101 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 };
                 match frag_state.encode_to_fragment() {
                     Ok(frag) => {
-                        if *last_hash.borrow() != frag {
-                            *last_hash.borrow_mut() = frag.clone();
-                            if let Some(win) = web_sys::window() {
-                                if let Err(err) = win.location().set_hash(&format!("#{frag}")) {
-                                    let short = &frag[..frag.len().min(8)];
-                                    crate::log(&format!("hash_writer: write failed frag8={short} err={err:?}"));
+                        if *last_hash_writer.borrow() != frag {
+                                    *last_hash_writer.borrow_mut() = frag.clone();
+                                    if let Some(win) = web_sys::window() {
+                                        if let Err(err) = win.location().set_hash(&format!("#{frag}")) {
+                                            let short = &frag[..frag.len().min(8)];
+                                            crate::log(&format!("hash_writer: write failed frag8={short} err={err:?}"));
+                                        }
+                                    }
                                 }
-                            }
-                        }
                     }
                     Err(err) => crate::log(&format!("hash_writer: encode failed no hash err={err:?}")),
                 };
                 noop
+            });
+        }
+        // Listen for external hash changes (e.g., user pastes a new hash into address bar)
+        {
+            let dispatch_composition = dispatch_composition.clone();
+            let canvas_doc = canvas_doc.clone();
+            let metas = metas.clone();
+            let activations = activations.clone();
+            let muted = muted.clone();
+            let size = size.clone();
+            let include_label = include_label.clone();
+            let domain_mode_state = domain_mode_state.clone();
+            let r_bias_px = r_bias_px.clone();
+            let r_scale_px = r_scale_px.clone();
+            let preset = preset.clone();
+            let restore_status = restore_status.clone();
+            let last_hash = last_hash.clone();
+            use_effect_with((), move |_| {
+                let Some(window) = web_sys::window() else {
+                    let cleanup: Box<dyn FnOnce()> = Box::new(|| {});
+                    return cleanup;
+                };
+                let handler = EventListener::new(&window, "hashchange", move |_ev| {
+                    let hash = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
+                    let frag = hash.strip_prefix('#').unwrap_or(hash.as_str()).to_string();
+                    let tail = if frag.len() > 16 { &frag[frag.len() - 16..] } else { frag.as_str() };
+                    let last_tail = {
+                        let lh = last_hash.borrow();
+                        if lh.len() > 16 { lh[lh.len() - 16..].to_string() } else { lh.clone() }
+                    };
+                    crate::log(&format!("hash_listener: observed tail16={tail} len={} status={:?} last_tail16={}" , frag.len(), *restore_status, last_tail));
+                    if frag.is_empty() {
+                        crate::log("hash_listener: empty hash, skipping");
+                        return;
+                    }
+                    if *last_hash.borrow() == frag {
+                        let short = &frag[..frag.len().min(8)];
+                        crate::log(&format!("hash_listener: skip frag8={short} (matches last_hash)"));
+                        return;
+                    }
+                    match crate::bootstrap::hash_restore::decode_from_hash() {
+                        Some(crate::bootstrap::hash_restore::HashRestore::RenderState(state)) => {
+                            let theta_window = state.theta_window;
+                            let domain_mode = crate::core::DomainMode::Custom { min: theta_window.0, max: theta_window.1 };
+                            domain_mode_state.set(domain_mode.clone());
+                            activations.set(state.activations.clone());
+                            muted.set(state.muted.clone());
+                            metas.set(state.metas.clone());
+                            size.set(state.size);
+                            include_label.set(state.include_label);
+                            if let Some(first_entry) = state.doc.entries.first() {
+                                r_scale_px.set(first_entry.args.r_scale_px);
+                            }
+                            let doc_val = state.doc.clone();
+                            canvas_doc.set(doc_val.clone());
+                            restore_status.set(RestoreStatus::Succeeded);
+                            *last_hash.borrow_mut() = frag.clone();
+                            crate::log("hash_listener: applied render-state fragment; status=Succeeded");
+                            dispatch_composition(&doc_val, &(*metas));
+                        }
+                        Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
+                            let domain_mode = (*domain_mode_state).clone();
+                            let acts = (*activations).clone();
+                            let mutes = (*muted).clone();
+                            let metas_val = (*metas).clone();
+                            let doc_for_render =
+                                crate::render_orchestrator::build_canvas_document(&restored, &acts, &mutes, &domain_mode, *r_bias_px, *r_scale_px, C_MIN, *size);
+                            preset.set(restored);
+                            canvas_doc.set(doc_for_render.clone());
+                            restore_status.set(RestoreStatus::Succeeded);
+                            *last_hash.borrow_mut() = frag.clone();
+                            crate::log("hash_listener: applied legacy preset fragment; status=Succeeded");
+                            dispatch_composition(&doc_for_render, &metas_val);
+                        }
+                        None => {
+                            let short = &frag[..frag.len().min(8)];
+                            crate::log(&format!("hash_listener: decode failed frag8={short}"));
+                        }
+                    }
+                });
+                let cleanup: Box<dyn FnOnce()> = Box::new(move || drop(handler));
+                cleanup
             });
         }
         let add_layer = {
