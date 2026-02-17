@@ -79,6 +79,7 @@ impl RenderDispatcher {
 
     pub fn dispatch(&self, req: RenderRequest, payload: RenderPayload) {
         let allowed = self.allow(&req);
+        crate::log(&format!("render_dispatcher: dispatch kind={:?} cause={:?} allowed={}", req.kind, req.cause, allowed));
         if !allowed {
             self.mark_blocked(&req);
             return;
@@ -222,7 +223,7 @@ mod tests {
     fn dummy_payload() -> RenderPayload {
         let preset = PfSynthPreset {
             label: Some("Test".into()),
-            activation: Activation::Binary { v: vec![false; 8] },
+            activation: Activation::Counts { v: vec![0; 8] },
             evolution: Pair { alpha: 1.0, beta: 1.0 },
             yarn: Pair { alpha: 1.0, beta: 1.0 },
             resolution: NonZeroU32::new(1).unwrap(),

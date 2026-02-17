@@ -21,7 +21,7 @@ fn temp_config() -> Config {
 fn sample_preset(label: Option<&str>) -> PfSynthPreset {
     PfSynthPreset {
         label: label.map(|s| s.to_string()),
-        activation: Activation::Binary { v: vec![true, false, true] },
+        activation: Activation::Counts { v: vec![1, 0, 1] },
         evolution: Pair { alpha: 0.5, beta: -0.0 },
         // Use only finite floats; JSON cannot represent NaN/Inf reliably
         yarn: Pair { alpha: 1.0, beta: 0.25 },

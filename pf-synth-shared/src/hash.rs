@@ -142,7 +142,7 @@ mod tests {
     fn base_preset() -> PfSynthPreset {
         PfSynthPreset {
             label: Some("butterfly".into()),
-            activation: Activation::Binary { v: vec![false, true, true, false, false] },
+            activation: Activation::Counts { v: vec![0, 1, 1, 0, 0] },
             evolution: Pair { alpha: 0.5, beta: -0.0 },
             yarn: Pair { alpha: 1.0, beta: f32::NAN },
             resolution: NonZeroU32::new(1).unwrap(),
@@ -203,7 +203,7 @@ mod tests {
     fn array_order_matters() {
         let p1 = base_preset();
         let mut p2 = base_preset();
-        if let Activation::Binary { v } = &mut p2.activation {
+        if let Activation::Counts { v } = &mut p2.activation {
             // swap indices with different values to ensure a change
             v.swap(0, 1);
         }
@@ -225,8 +225,8 @@ mod tests {
 
     #[test]
     fn b_gate_trims_trailing_false() {
-        let act1 = Activation::Binary { v: vec![true, false, false] };
-        let act2 = Activation::Binary { v: vec![true] };
+        let act1 = Activation::Counts { v: vec![1, 0, 0] };
+        let act2 = Activation::Counts { v: vec![1] };
         assert_eq!(activation_boolean_gate(&act1), vec![true]);
         assert_eq!(activation_boolean_gate(&act2), vec![true]);
         assert_eq!(b_gate_hash_hex(&act1), b_gate_hash_hex(&act2));

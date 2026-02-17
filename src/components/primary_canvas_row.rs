@@ -204,9 +204,9 @@ mod tests {
     #[test]
     fn current_previous_img_urls_present_when_provided() {
         let params = crate::snapshots::SnapshotParams {
-            activation: pf_synth_shared::Activation::Binary { v: vec![] },
-            evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
-            yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 },
+            activation: pf_synth_shared::Activation::Counts { v: vec![] },
+            evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
+            yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
             resolution: std::num::NonZeroU32::new(1).unwrap(),
             label: None,
         };

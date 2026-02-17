@@ -129,6 +129,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
             tmin_state.set(minv);
             tmax_state.set(maxv);
             mode_state.set(new_preset.clone());
+            crate::log(&format!("theta_window: commit custom [{:.3},{:.3}]", minv, maxv));
             on_change.emit((new_preset, minv, maxv));
             render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
         })
@@ -166,6 +167,7 @@ pub fn theta_window_section(props: &ThetaWindowSectionProps) -> Html {
                     tmax_state.set(disp_max);
                 }
                 mode_state.set(new_preset.clone());
+                crate::log(&format!("theta_window: mode change -> {:?} (disp [{:.3},{:.3}])", new_preset, disp_min, disp_max));
                 on_change.emit((new_preset, disp_min, disp_max));
                 render_trigger.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
             }

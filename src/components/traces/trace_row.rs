@@ -31,10 +31,7 @@ pub struct TraceRowProps {
 #[function_component(TraceRow)]
 pub fn trace_row(props: &TraceRowProps) -> Html {
     let trace = &props.trace;
-    let row_testid = props
-        .row_testid
-        .clone()
-        .unwrap_or_else(|| format!("trace-row-{}", trace.id));
+    let row_testid = props.row_testid.clone().unwrap_or_else(|| format!("trace-row-{}", trace.id));
 
     html! {
         <div
@@ -219,11 +216,7 @@ mod tests {
 
     #[test]
     fn trace_row_wires_callbacks() {
-        let trace = TraceState {
-            id: 3,
-            fill: true,
-            ..TraceState::default()
-        };
+        let trace = TraceState { id: 3, fill: true, ..TraceState::default() };
 
         let select_hit = Rc::new(Cell::new(0));
         let stroke_hit = Rc::new(Cell::new(0));

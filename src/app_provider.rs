@@ -1,6 +1,22 @@
 use yew::prelude::*;
 use std::borrow::Cow;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreStatus {
+    Pending,
+    Succeeded,
+    Skipped,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct RestoreStatusContext(pub UseStateHandle<RestoreStatus>);
+
+impl RestoreStatusContext {
+    pub fn status(&self) -> RestoreStatus {
+        *self.0
+    }
+}
+
 #[derive(Properties, PartialEq)]
 pub struct AppProviderProps {
     #[prop_or_default]
@@ -13,6 +29,7 @@ pub struct AppProviderProps {
 pub fn app_provider(props: &AppProviderProps) -> Html {
     #[cfg(target_arch = "wasm32")]
     {
+        use crate::url_fragment_codec::UrlFragmentCodec;
         use crate::render_dispatcher::{RenderDispatcher, RenderDispatcherContext};
         use crate::render_orchestrator::{OrchestratorContext, OrchestratorServiceRc, RealClock, RenderOrchestrator};
         use crate::components::canvas_store::{CanvasStore, CanvasStoreContext, default_entry_like, move_item};
@@ -20,9 +37,11 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         use crate::validation::C_MIN;
         use std::cell::RefCell;
         use std::rc::Rc;
+        let restore_status = use_state(|| RestoreStatus::Pending);
+        let restore_status_ctx = RestoreStatusContext(restore_status.clone());
         let initial_preset = pf_synth_shared::PfSynthPreset {
             label: Some("Untitled".to_string()),
-            activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
+            activation: pf_synth_shared::Activation::Counts { v: vec![0; 8] },
             evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
             yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
             resolution: std::num::NonZeroU32::new(1).unwrap(),
@@ -122,6 +141,137 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                 dispatcher.dispatch(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged), payload);
             }
         };
+
+        {
+            let preset = preset.clone();
+            let canvas_doc = canvas_doc.clone();
+            let metas = metas.clone();
+            let size = size.clone();
+            let domain_mode_state = domain_mode_state.clone();
+            let r_bias_px = r_bias_px.clone();
+            let r_scale_px = r_scale_px.clone();
+            let activations = activations.clone();
+            let muted = muted.clone();
+            let include_label_for_restore = include_label.clone();
+            let dispatch_composition = dispatch_composition.clone();
+            let restore_status = restore_status.clone();
+            use_effect_with((), move |_| {
+                match crate::bootstrap::hash_restore::decode_from_hash() {
+                    Some(crate::bootstrap::hash_restore::HashRestore::RenderState(state)) => {
+                        let theta_window = state.theta_window;
+                        let domain_mode = crate::core::DomainMode::Custom { min: theta_window.0, max: theta_window.1 };
+                        domain_mode_state.set(domain_mode.clone());
+                        activations.set(state.activations.clone());
+                        muted.set(state.muted.clone());
+                        metas.set(state.metas.clone());
+                        size.set(state.size);
+                        include_label_for_restore.set(state.include_label);
+                        if let Some(first_entry) = state.doc.entries.first() {
+                            r_scale_px.set(first_entry.args.r_scale_px);
+                        }
+                        let doc_val = state.doc.clone();
+                        canvas_doc.set(doc_val.clone());
+                        dispatch_composition(&doc_val, &state.metas);
+                        restore_status.set(RestoreStatus::Succeeded);
+                    }
+                    Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
+                        let domain_mode = (*domain_mode_state).clone();
+                        let acts = (*activations).clone();
+                        let mutes = (*muted).clone();
+                        let metas_val = (*metas).clone();
+                        let doc_for_render =
+                            crate::render_orchestrator::build_canvas_document(&restored, &acts, &mutes, &domain_mode, *r_bias_px, *r_scale_px, C_MIN, *size);
+                        preset.set(restored);
+                        canvas_doc.set(doc_for_render.clone());
+                        dispatch_composition(&doc_for_render, &metas_val);
+                        restore_status.set(RestoreStatus::Succeeded);
+                    }
+                    None => {
+                        restore_status.set(RestoreStatus::Skipped);
+                    }
+                }
+                || ()
+            });
+        }
+
+        {
+            let preset = preset.clone();
+            use_effect_with((*preset).clone(), move |p: &pf_synth_shared::PfSynthPreset| {
+                let label = p.label.clone().unwrap_or_default();
+                let acts_len = match &p.activation {
+                    pf_synth_shared::Activation::Binary { v } => v.len(),
+                    pf_synth_shared::Activation::Counts { v } => v.len(),
+                };
+                crate::log(&format!("preset_change: label={label} version={} expected_l_len={} acts_len={}", p.version, p.expected_l_len, acts_len));
+                || ()
+            });
+        }
+
+        {
+            let doc = canvas_doc.clone();
+            let metas = metas.clone();
+            let activations = activations.clone();
+            let muted = muted.clone();
+            let size = size.clone();
+            let include_label = include_label.clone();
+            let domain_mode_state = domain_mode_state.clone();
+            let object_url = object_url.clone();
+            let restore_status = restore_status.clone();
+            let last_hash = use_mut_ref(String::new);
+            let deps = {
+                let doc_val = (*doc).clone();
+                let doc_hash = doc_val.hash_hex().unwrap_or_else(|e| format!("err:{e}"));
+                let metas_val = (*metas).clone();
+                let acts = (*activations).clone();
+                let mutes = (*muted).clone();
+                let size_val = *size;
+                let include_label_val = *include_label;
+                let theta_window = crate::core::domain_to_window(&(*domain_mode_state));
+                let restore_status_val = *restore_status;
+                let object_url_val = (*object_url).clone();
+                (doc_hash, metas_val, acts, mutes, size_val, include_label_val, theta_window, restore_status_val, object_url_val)
+            };
+            use_effect_with(deps, move |(_doc_hash, metas_val, acts, mutes, size_val, include_label_val, theta_window, restore_status_val, object_url_val)| {
+                let noop = {
+                    let guard = ();
+                    move || {
+                        let _ = &guard;
+                    }
+                };
+                if *restore_status_val == RestoreStatus::Pending {
+                    return noop;
+                }
+                if object_url_val.is_none() {
+                    return noop;
+                }
+                let doc_val = (*doc).clone();
+                let frag_state = crate::url_fragment_codec::RenderStateFragment {
+                    version: 1,
+                    doc: doc_val,
+                    metas: metas_val.clone(),
+                    activations: acts.clone(),
+                    muted: mutes.clone(),
+                    size: *size_val,
+                    include_label: *include_label_val,
+                    theta_window: *theta_window,
+                };
+                match frag_state.encode_to_fragment() {
+                    Ok(frag) => {
+                        if *last_hash.borrow() != frag {
+                            *last_hash.borrow_mut() = frag.clone();
+                            if let Some(win) = web_sys::window() {
+                                if let Err(err) = win.location().set_hash(&format!("#{frag}")) {
+                                    let short = &frag[..frag.len().min(8)];
+                                    crate::log(&format!("hash_writer: write failed frag8={short} err={err:?}"));
+                                }
+                            }
+                        }
+                    }
+                    Err(err) => crate::log(&format!("hash_writer: encode failed no hash err={err:?}")),
+                };
+                noop
+            });
+        }
         let add_layer = {
             let doc = canvas_doc.clone();
             let metas = metas.clone();
@@ -243,13 +393,15 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
         return html! {
             <crate::settings::SettingsProvider>
                 <crate::components::color_strip_store::ColorStripProvider>
-                    <yew::ContextProvider<CanvasStoreContext> context={canvas_store_ctx}>
-                        <yew::ContextProvider<OrchestratorContext> context={ctx}>
-                            <yew::ContextProvider<RenderDispatcherContext> context={dispatch_ctx}>
-                                { for props.children.iter() }
-                            </yew::ContextProvider<RenderDispatcherContext>>
-                        </yew::ContextProvider<OrchestratorContext>>
-                    </yew::ContextProvider<CanvasStoreContext>>
+                    <yew::ContextProvider<RestoreStatusContext> context={restore_status_ctx.clone()}>
+                        <yew::ContextProvider<CanvasStoreContext> context={canvas_store_ctx}>
+                            <yew::ContextProvider<OrchestratorContext> context={ctx}>
+                                <yew::ContextProvider<RenderDispatcherContext> context={dispatch_ctx}>
+                                    { for props.children.iter() }
+                                </yew::ContextProvider<RenderDispatcherContext>>
+                            </yew::ContextProvider<OrchestratorContext>>
+                        </yew::ContextProvider<CanvasStoreContext>>
+                    </yew::ContextProvider<RestoreStatusContext>>
                 </crate::components::color_strip_store::ColorStripProvider>
             </crate::settings::SettingsProvider>
         };

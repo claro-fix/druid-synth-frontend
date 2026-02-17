@@ -2496,6 +2496,7 @@ version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.21.7",
  "futures",
  "gloo 0.6.1",
  "gloo-file 0.3.0",

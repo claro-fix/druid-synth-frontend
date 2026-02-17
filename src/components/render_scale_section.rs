@@ -62,6 +62,7 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                     custom_mode.set(false);
                     error_msg.set(None);
                     if (*r_scale_px - (px as f64)).abs() > std::f64::EPSILON {
+                        crate::log(&format!("render_scale: preset -> {} (was {:.1})", px, *r_scale_px));
                         r_scale_px.set(px as f64);
                         schedule_render.emit(());
                     }
@@ -91,6 +92,7 @@ pub fn render_scale_section(props: &RenderScaleSectionProps) -> Html {
                 Ok(v) => {
                     error_msg.set(None);
                     if (v as f64 - *r_scale_px).abs() > std::f64::EPSILON {
+                        crate::log(&format!("render_scale: custom -> {} (was {:.1})", v, *r_scale_px));
                         r_scale_px.set(v as f64);
                         schedule_render.emit(());
                     }

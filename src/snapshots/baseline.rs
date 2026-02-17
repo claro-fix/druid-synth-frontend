@@ -76,7 +76,7 @@ mod tests {
     fn mk_preset() -> pf_synth_shared::PfSynthPreset {
         pf_synth_shared::PfSynthPreset {
             label: Some("T".into()),
-            activation: pf_synth_shared::Activation::Binary { v: vec![false; 4] },
+            activation: pf_synth_shared::Activation::Counts { v: vec![0; 4] },
             evolution: pf_synth_shared::Pair { alpha: 1.1, beta: 2.2 },
             yarn: pf_synth_shared::Pair { alpha: 3.3, beta: 4.4 },
             resolution: std::num::NonZeroU32::new(700).unwrap(),

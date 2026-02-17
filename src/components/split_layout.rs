@@ -1,5 +1,6 @@
 use gloo::timers::callback::Timeout;
 use yew::prelude::*;
+use crate::app_provider::{RestoreStatus, RestoreStatusContext};
 use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
 use crate::components::presets::PRESETS;
@@ -47,7 +48,7 @@ pub fn split_layout() -> Html {
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Untitled".to_string()),
-        activation: pf_synth_shared::Activation::Binary { v: vec![false; 8] },
+        activation: pf_synth_shared::Activation::Counts { v: vec![0; 8] },
         evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         resolution: std::num::NonZeroU32::new(1).unwrap(),
@@ -60,6 +61,8 @@ pub fn split_layout() -> Html {
     // Orchestrator service (must be declared before we derive activation/muted hooks from it)
     let orchestrator_service = crate::render_orchestrator::use_render_orchestrator();
     let render_dispatcher = crate::render_dispatcher::use_render_dispatcher();
+    let restore_status_ctx = use_context::<RestoreStatusContext>();
+    let restore_status = restore_status_ctx.as_ref().map(|c| c.status()).unwrap_or(RestoreStatus::Skipped);
     // Source of truth for activations/muted now comes from OrchestratorService (AppProvider).
     // Hooks must be top-level; declare fallback then replace if service provides handles.
     // Seed fallback with visible non-zero entries so backend skip-on-zero guard does not fire in dev shells.
@@ -231,7 +234,12 @@ pub fn split_layout() -> Html {
         let activations = activations.clone();
         let muted = muted.clone();
         let include_label = include_label.clone();
-        use_effect_with((*width_px_state, *height_px_state), move |(w, h): &(u32, u32)| {
+        let restore_status_val = restore_status;
+        use_effect_with(((*width_px_state, *height_px_state), restore_status_val), move |((w, h), status): &((u32, u32), RestoreStatus)| {
+            let cleanup = || ();
+            if matches!(status, RestoreStatus::Pending) {
+                return cleanup;
+            }
             let min_dim = (*w).min(*h);
             let max_dim = (*w).max(*h);
             if *scale_px_state != max_dim {
@@ -251,7 +259,7 @@ pub fn split_layout() -> Html {
                 let payload = crate::render_orchestrator::assemble_payload(doc_for_render, rs, *include_label);
                 dispatcher.dispatch(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::SizeChanged), payload);
             }
-            || ()
+            cleanup
         });
     }
     // Keep document args and orchestrator radius in sync when radial scale changes, and trigger render.
@@ -319,7 +327,12 @@ pub fn split_layout() -> Html {
         let activations = activations.clone();
         let dispatch_render_cb = dispatch_render.clone();
         let prev_hash = use_mut_ref(|| 0_u64);
-        use_effect_with((*activations).clone(), move |acts: &Vec<f32>| {
+        let restore_status_val = restore_status;
+        use_effect_with(((*activations).clone(), restore_status_val), move |(acts, status): &(Vec<f32>, RestoreStatus)| {
+            let cleanup = || ();
+            if matches!(status, RestoreStatus::Pending) {
+                return cleanup;
+            }
             use std::hash::{Hash, Hasher};
             struct F32Bits<'a>(&'a [f32]);
             impl<'a> Hash for F32Bits<'a> {
@@ -337,7 +350,7 @@ pub fn split_layout() -> Html {
                 crate::log("SplitLayout: activations changed -> render trigger");
                 dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::ActivationsChanged));
             }
-            || ()
+            cleanup
         });
     }
     // Trigger render when muted state changes (content hash diff).
@@ -345,7 +358,12 @@ pub fn split_layout() -> Html {
         let muted = muted.clone();
         let dispatch_render_cb = dispatch_render.clone();
         let prev_hash = use_mut_ref(|| 0_u64);
-        use_effect_with((*muted).clone(), move |m: &Vec<bool>| {
+        let restore_status_val = restore_status;
+        use_effect_with(((*muted).clone(), restore_status_val), move |(m, status): &(Vec<bool>, RestoreStatus)| {
+            let cleanup = || ();
+            if matches!(status, RestoreStatus::Pending) {
+                return cleanup;
+            }
             use std::hash::{Hash, Hasher};
             struct BoolBits<'a>(&'a [bool]);
             impl<'a> Hash for BoolBits<'a> {
@@ -363,7 +381,7 @@ pub fn split_layout() -> Html {
                 crate::log("SplitLayout: muted changed -> render trigger");
                 dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::MutedChanged));
             }
-            || ()
+            cleanup
         });
     }
     // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
@@ -514,7 +532,8 @@ pub fn split_layout() -> Html {
                     }
                 }
                 download_in_progress_timer.set(false);
-            }).forget();
+            })
+            .forget();
         })
     };
     let on_download_json: Callback<web_sys::MouseEvent> = {
@@ -625,8 +644,6 @@ pub fn split_layout() -> Html {
         })
     };
 
-    
-
     // Shared setter for evolution/yarn that also syncs the CanvasDocument before triggering render.
     let set_pair = {
         let preset = preset.clone();
@@ -655,8 +672,6 @@ pub fn split_layout() -> Html {
         )
     };
     // crate::log("SplitLayout: before left_content match");
-
-
 
     let left_content = match *page {
         PageKind::Settings => html! {
@@ -810,7 +825,6 @@ pub fn split_layout() -> Html {
         }
     };
 
-    
     // crate::log("SplitLayout: after left_content match");
     let app_settings = use_context::<crate::settings::AppSettingsContext>();
     // Recent-in-canvas feature removed; always treat layout as current-only.
@@ -1370,7 +1384,7 @@ pub fn split_layout() -> Html {
                 </div>
 
                     { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
-                        <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Binary { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, yarn: pf_synth_shared::Pair { alpha: 0.0, beta: 0.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                        <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Counts { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
                             show_recent={recent_enabled}
                             loading={canvas_loading}
                             live_url={live_preview_url.clone()}

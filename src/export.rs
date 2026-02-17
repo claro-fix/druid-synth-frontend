@@ -161,7 +161,7 @@ mod tests {
     fn dummy_preset_with_label(label: &str) -> PfSynthPreset {
         PfSynthPreset {
             label: Some(label.to_string()),
-            activation: pf_synth_shared::Activation::Binary { v: vec![false; 4] },
+            activation: pf_synth_shared::Activation::Counts { v: vec![0; 4] },
             evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 2.0 },
             yarn: pf_synth_shared::Pair { alpha: 0.3, beta: 0.7 },
             resolution: std::num::NonZeroU32::new(1).unwrap(),

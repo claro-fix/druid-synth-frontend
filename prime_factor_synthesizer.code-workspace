@@ -8,6 +8,9 @@
 		},
 		{
 			"path": "../stroods"
+		},
+		{
+			"path": "../story-jam"
 		}
 	],
 	"settings": {}

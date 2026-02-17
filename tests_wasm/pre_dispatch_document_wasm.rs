@@ -25,7 +25,7 @@ wasm_bindgen_test_configure!(run_in_browser);
 fn pre_dispatch_harness() -> Html {
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Harness".into()),
-        activation: pf_synth_shared::Activation::Binary { v: vec![false; 64] },
+        activation: pf_synth_shared::Activation::Counts { v: vec![0; 64] },
         evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         resolution: std::num::NonZeroU32::new(1).unwrap(),
@@ -176,7 +176,7 @@ async fn two_traces_present_before_backend_call() {
 fn fill_payload_harness() -> Html {
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Harness".into()),
-        activation: pf_synth_shared::Activation::Binary { v: vec![false; 64] },
+        activation: pf_synth_shared::Activation::Counts { v: vec![0; 64] },
         evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
         resolution: std::num::NonZeroU32::new(1).unwrap(),

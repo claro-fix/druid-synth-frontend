@@ -111,7 +111,7 @@ mod tests {
 
     fn dummy_params() -> SnapshotParams {
         SnapshotParams {
-            activation: pf_synth_shared::Activation::Binary { v: vec![false; 4] },
+            activation: pf_synth_shared::Activation::Counts { v: vec![0; 4] },
             evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
             yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 },
             resolution: std::num::NonZeroU32::new(4).unwrap(),

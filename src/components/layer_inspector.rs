@@ -115,6 +115,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             Ok(vv) => {
                 let mut updated = entry.clone();
                 updated.args.y_alpha = vv;
+                crate::log(&format!("layer_inspector: y_alpha -> {:.3}", vv));
                 on_change.emit(updated);
             }
             Err(msg) => emit_error(&toast_api, msg),
@@ -128,6 +129,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             Ok(vv) => {
                 let mut updated = entry.clone();
                 updated.args.y_beta = vv;
+                crate::log(&format!("layer_inspector: y_beta -> {:.3}", vv));
                 on_change.emit(updated);
             }
             Err(msg) => emit_error(&toast_api, msg),
@@ -141,6 +143,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             Ok(vv) => {
                 let mut updated = entry.clone();
                 updated.args.e_alpha = vv;
+                crate::log(&format!("layer_inspector: e_alpha -> {:.3}", vv));
                 on_change.emit(updated);
             }
             Err(msg) => emit_error(&toast_api, msg),
@@ -154,6 +157,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             Ok(vv) => {
                 let mut updated = entry.clone();
                 updated.args.e_beta = vv;
+                crate::log(&format!("layer_inspector: e_beta -> {:.3}", vv));
                 on_change.emit(updated);
             }
             Err(msg) => emit_error(&toast_api, msg),
@@ -167,6 +171,7 @@ pub fn layer_args_section(props: &LayerSectionProps) -> Html {
             Ok(vv) => {
                 let mut updated = entry.clone();
                 updated.args.r_scale_px = vv;
+                crate::log(&format!("layer_inspector: r_scale_px -> {:.1}", vv));
                 on_change.emit(updated);
             }
             Err(msg) => emit_error(&toast_api, msg),
@@ -384,6 +389,7 @@ pub fn layer_theta_section(props: &LayerSectionProps) -> Html {
                     }
                 }
             }
+            crate::log(&format!("layer_inspector: theta window -> [{:.3},{:.3}] preset={:?}", updated.theta.start, updated.theta.end, preset));
             on_change.emit(updated);
         })
     };

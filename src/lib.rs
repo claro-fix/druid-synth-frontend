@@ -9,6 +9,7 @@ pub use api2 as api;
 pub mod a11y;
 mod a11y_audio_help;
 pub mod audio_cues;
+pub mod bootstrap;
 pub mod color_utils;
 mod components;
 pub mod contexts;
@@ -29,6 +30,7 @@ pub mod render_dispatcher;
 pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
 pub mod ui_constants;
+pub mod url_fragment_codec;
 #[cfg(feature = "test-api")]
 pub use crate::core::{DomainMode, RenderSize, R_BIAS_PX};
 #[cfg(feature = "test-api")]

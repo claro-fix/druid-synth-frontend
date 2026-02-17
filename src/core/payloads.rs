@@ -78,7 +78,7 @@ pub fn next_delay_ms(attempt: u32) -> u32 {
 mod tests {
     use super::*;
     use pf_synth_shared::PfSynthPreset;
-    fn dummy_preset() -> PfSynthPreset { PfSynthPreset { label: None, activation: pf_synth_shared::Activation::Binary { v: vec![true] }, evolution: pf_synth_shared::Pair { alpha: 0.25, beta: 0.5 }, yarn: pf_synth_shared::Pair { alpha: 0.75, beta: 0.125 }, resolution: std::num::NonZeroU32::new(1).unwrap(), expected_l_len: 1, version: 1 } }
+    fn dummy_preset() -> PfSynthPreset { PfSynthPreset { label: None, activation: pf_synth_shared::Activation::Counts { v: vec![1] }, evolution: pf_synth_shared::Pair { alpha: 0.25, beta: 0.5 }, yarn: pf_synth_shared::Pair { alpha: 0.75, beta: 0.125 }, resolution: std::num::NonZeroU32::new(1).unwrap(), expected_l_len: 1, version: 1 } }
     #[test]
     fn hash_changes_on_structural_params() {
         let mut p1 = dummy_preset();
