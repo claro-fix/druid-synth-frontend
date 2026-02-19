@@ -4,7 +4,7 @@ use yew::prelude::*;
 use crate::color_utils::{color_to_oklch, wrap_hue_deg, OklchColor};
 use south_north::style::Color;
 
-pub const COLOR_STRIP_CAPACITY: usize = 6;
+pub const COLOR_STRIP_CAPACITY: usize = 12;
 
 #[derive(Clone)]
 pub struct ColorStripStore {
@@ -173,15 +173,17 @@ mod tests {
     #[test]
     fn append_clamps_and_keeps_order() {
         let mut strip = default_strip();
-        for i in 0..10 {
-            let c = Color::from_srgb((i as f32) * 0.1, 0.0, 0.0, 1.0);
+        for i in 0..20 {
+            let c = Color::from_srgb((i as f32) * 0.05, 0.0, 0.0, 1.0);
             strip = append_color(&strip, c);
         }
         assert_eq!(strip.len(), COLOR_STRIP_CAPACITY);
-        // Oldest entries should be the last ones we added (6 most recent)
+        // Oldest entries should be the last ones we added (capacity most recent)
         let reds: Vec<u8> = strip.iter().map(|c| (clamp01(c.r) * 255.0).round() as u8).collect();
         // Expected values are in linear space because Color::from_srgb converts to linear.
-        let expected_srgb = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+        let expected_srgb = [
+            0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95,
+        ];
         let expected_linear_u8: Vec<u8> = expected_srgb.iter().map(|v| (srgb_to_linear(*v) * 255.0).round() as u8).collect();
         assert_eq!(reds, expected_linear_u8);
     }
