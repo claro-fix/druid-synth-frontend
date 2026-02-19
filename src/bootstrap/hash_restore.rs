@@ -17,34 +17,19 @@ pub fn decode_from_hash() -> Option<HashRestore> {
     let hash = window.location().hash().ok().unwrap_or_default();
     let frag = hash.strip_prefix('#').unwrap_or(hash.as_str());
     if frag.is_empty() {
-        crate::log("hash_restore: no hash visible at startup");
         return None;
     }
 
-    let short = &frag[..frag.len().min(8)];
-    crate::log(&format!("hash_restore: attempting decode frag8={short}"));
-
     // Preferred: render-state fragment
     match RenderStateFragment::decode_from_fragment(frag) {
-        Ok(state) => {
-            crate::log(&format!("hash_restore: render-state decode ok frag8={short}"));
-            return Some(HashRestore::RenderState(state));
-        }
-        Err(err) => {
-            crate::log(&format!("hash_restore: render-state decode failed frag8={short} err={err:?}"));
-        }
+        Ok(state) => return Some(HashRestore::RenderState(state)),
+        Err(_) => {}
     }
 
     // Fallback: legacy preset-only fragment
     match PfSynthPreset::decode_from_fragment(frag) {
-        Ok(preset) => {
-            crate::log(&format!("hash_restore: legacy preset decode ok frag8={short}"));
-            Some(HashRestore::LegacyPreset(preset))
-        }
-        Err(err) => {
-            crate::log(&format!("hash_restore: legacy preset decode failed frag8={short} err={err:?}"));
-            None
-        }
+        Ok(preset) => Some(HashRestore::LegacyPreset(preset)),
+        Err(_) => None
     }
 }
 

@@ -220,7 +220,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                         let doc_val = state.doc.clone();
                         canvas_doc.set(doc_val.clone());
                         restore_status.set(RestoreStatus::Succeeded);
-                        crate::log("hash_restore: initial render-state applied; status=Succeeded");
                     }
                     Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
                         let domain_mode = (*domain_mode_state).clone();
@@ -232,7 +231,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                         preset.set(restored);
                         canvas_doc.set(doc_for_render.clone());
                         restore_status.set(RestoreStatus::Succeeded);
-                        crate::log("hash_restore: initial legacy preset applied; status=Succeeded");
                     }
                     None => {
                         restore_status.set(RestoreStatus::Skipped);
@@ -344,18 +342,14 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                     let hash = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
                     let frag = hash.strip_prefix('#').unwrap_or(hash.as_str()).to_string();
                     let tail = if frag.len() > 16 { &frag[frag.len() - 16..] } else { frag.as_str() };
-                    let last_tail = {
-                        let lh = last_hash.borrow();
-                        if lh.len() > 16 { lh[lh.len() - 16..].to_string() } else { lh.clone() }
-                    };
-                    crate::log(&format!("hash_listener: observed tail16={tail} len={} status={:?} last_tail16={}" , frag.len(), *restore_status, last_tail));
+                    crate::log(&format!("hash_listener: observed tail16={tail} len={}" , frag.len()));
                     if frag.is_empty() {
                         crate::log("hash_listener: empty hash, skipping");
                         return;
                     }
                     if *last_hash.borrow() == frag {
                         let short = &frag[..frag.len().min(8)];
-                        crate::log(&format!("hash_listener: skip frag8={short} (matches last_hash)"));
+                        crate::log(&format!("hash_listener: skip frag8={short}"));
                         return;
                     }
                     match crate::bootstrap::hash_restore::decode_from_hash() {
@@ -375,7 +369,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                             canvas_doc.set(doc_val.clone());
                             restore_status.set(RestoreStatus::Succeeded);
                             *last_hash.borrow_mut() = frag.clone();
-                            crate::log("hash_listener: applied render-state fragment; status=Succeeded");
                             dispatch_composition(&doc_val, &(*metas));
                         }
                         Some(crate::bootstrap::hash_restore::HashRestore::LegacyPreset(restored)) => {
@@ -389,7 +382,6 @@ pub fn app_provider(props: &AppProviderProps) -> Html {
                             canvas_doc.set(doc_for_render.clone());
                             restore_status.set(RestoreStatus::Succeeded);
                             *last_hash.borrow_mut() = frag.clone();
-                            crate::log("hash_listener: applied legacy preset fragment; status=Succeeded");
                             dispatch_composition(&doc_for_render, &metas_val);
                         }
                         None => {

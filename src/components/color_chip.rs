@@ -1,5 +1,6 @@
 use yew::prelude::*;
 
+use crate::color_utils::color_to_hex_rgba;
 use crate::components::color_strip_store::use_color_strip_store;
 use south_north::style::Color;
 
@@ -14,7 +15,7 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
     let modal_open = use_state(|| false);
     let store = use_color_strip_store();
 
-    let bg = color_to_hex(props.color);
+    let bg = color_to_hex_rgba(props.color);
 
     let on_open_picker = {
         let cb = props.on_open_picker.clone();
@@ -60,7 +61,7 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
                         if let Some(store) = &store {
                             <div class="row gap-2 wrap" aria-label="Current strip preview" data-testid="receive-strip-preview">
                                 { for store.strip.iter().enumerate().map(|(idx, c)| {
-                                    let swatch = color_to_hex(*c);
+                                    let swatch = color_to_hex_rgba(*c);
                                     html! {
                                         <div class="swatch" style={format!("background-color:{}", swatch)} aria-label={format!("Strip color {}", idx)}></div>
                                     }
@@ -74,28 +75,6 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
     }
 }
 
-fn color_to_hex(color: Color) -> String {
-    let (r, g, b, a) = linear_to_srgb(color);
-    format!("#{:02X}{:02X}{:02X}{:02X}", to_u8(r), to_u8(g), to_u8(b), to_u8(a))
-}
-
-fn linear_to_srgb(c: Color) -> (f32, f32, f32, f32) {
-    (to_srgb(c.r), to_srgb(c.g), to_srgb(c.b), c.a.clamp(0.0, 1.0))
-}
-
-fn to_srgb(v: f32) -> f32 {
-    let c = v.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 {
-        12.92 * c
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    }
-}
-
-fn to_u8(v: f32) -> u8 {
-    (v * 255.0).round().clamp(0.0, 255.0) as u8
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,7 +82,7 @@ mod tests {
     #[test]
     fn color_to_hex_converts_linear_to_hex() {
         let c = Color::from_srgb(0.2, 0.4, 0.6, 0.8); // stores linear internally
-        let hex = color_to_hex(c);
+        let hex = color_to_hex_rgba(c);
         assert_eq!(hex, "#336699CC");
     }
 }

@@ -2,6 +2,7 @@ use yew::prelude::*;
 use gloo_timers::callback::Timeout;
 
 use crate::components::canvas_store::use_canvas_store;
+use crate::color_utils::color_to_hex_rgba;
 use crate::components::color_chip::ColorChip;
 use crate::components::color_picker::ColorPicker;
 use crate::components::traces::helpers::{display_theta_preset_for_entry, format_percent, trace_preset_window};
@@ -992,6 +993,9 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                 let on_select_trace = on_select_trace.clone();
                                 Callback::from(move |_| on_select_trace.emit(t_idx))
                             };
+                            let stroke_hex = color_to_hex_rgba(trace.stroke_color);
+                            let fill_hex = if trace.fill { color_to_hex_rgba(trace.fill_color) } else { "#000000".to_string() };
+                            let style = format!("border-color:{}; background-color:{};", stroke_hex, fill_hex);
                             html! {
                                 <button
                                     class={classes!("layer-pill", is_active.then_some("layer-pill--active"), is_active.then_some("layer-pill--solid"))}
@@ -999,6 +1003,7 @@ pub fn layer_inspector(props: &LayerInspectorProps) -> Html {
                                     aria-pressed={is_active.to_string()}
                                     aria-selected={is_active.to_string()}
                                     aria-label={format!("Select trace {}", t_idx + 1)}
+                                    style={style}
                                     onclick={on_select}
                                 >
                                     { format!("Trace {}", t_idx + 1) }
