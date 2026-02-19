@@ -22,20 +22,20 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
         Callback::from(move |_| cb.emit(()))
     };
 
-    let on_copy = {
-        let store = store.clone();
-        let color = props.color;
-        Callback::from(move |_| {
-            if let Some(store) = &store {
-                store.append.emit(color);
-            }
-        })
-    };
+    // let on_copy = {
+    //     let store = store.clone();
+    //     let color = props.color;
+    //     Callback::from(move |_| {
+    //         if let Some(store) = &store {
+    //             store.append.emit(color);
+    //         }
+    //     })
+    // };
 
-    let on_receive = {
-        let modal_open = modal_open.clone();
-        Callback::from(move |_| modal_open.set(true))
-    };
+    // let on_receive = {
+    //     let modal_open = modal_open.clone();
+    //     Callback::from(move |_| modal_open.set(true))
+    // };
 
     let on_close_modal = {
         let modal_open = modal_open.clone();
@@ -46,8 +46,8 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
         <div class="color-chip" data-testid="color-chip" style={format!("background-color:{}", bg)}>
             <div class="color-chip__actions" role="group" aria-label="Color actions">
                 <button class="btn btn-icon" aria-label="Edit color" data-testid="chip-pencil" onclick={on_open_picker} type="button">{"✏"}</button>
-                <button class="btn btn-icon" aria-label="Copy to strip" data-testid="chip-copy" onclick={on_copy} type="button">{"⧉"}</button>
-                <button class="btn btn-icon" aria-label="Receive from strip" data-testid="chip-receive" onclick={on_receive} type="button">{"⇩"}</button>
+                { /* <button class="btn btn-icon" aria-label="Copy to strip" data-testid="chip-copy" onclick={on_copy} type="button">{"⧉"}</button> */ ""} 
+                { /* <button class="btn btn-icon" aria-label="Receive from strip" data-testid="chip-receive" onclick={on_receive} type="button">{"⇩"}</button> */ ""}
             </div>
             if *modal_open {
                 <div class="modal-backdrop" role="presentation"></div>

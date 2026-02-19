@@ -175,6 +175,20 @@
   border-radius: 3px;
 }
 
+/* Keep the stroke swatch visible by neutralizing the icon button fill inside the tiny chip */
+.trace-row .color-chip__actions .btn-icon {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: auto;
+  color: var(--pfse-text-high);
+}
+.trace-row .color-chip__actions .btn-icon:hover,
+.trace-row .color-chip__actions .btn-icon:active {
+  background: transparent;
+  border: none;
+}
+
 /* Hide but preserve space for conditional controls */
 .trace-row .conditional {
   transition: visibility 0.12s linear, opacity 0.12s linear;

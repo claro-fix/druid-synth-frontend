@@ -1,6 +1,7 @@
 use south_north::style::Color;
 use yew::prelude::*;
 
+use crate::color_utils::color_to_hex_rgba;
 use crate::components::color_chip::ColorChip;
 use crate::components::DiscreteNumberSlider;
 use crate::components::traces::helpers::{trace_preset_label, trace_preset_window};
@@ -222,9 +223,19 @@ pub fn stroke_color_picker_trigger(props: &StrokeColorPickerTriggerProps) -> Htm
         Callback::from(move |_| cb.emit(()))
     };
 
+    let stroke_hex = color_to_hex_rgba(props.color);
+    let swatch_key = stroke_hex.clone();
+
     html! {
-        <div class={classes!("reserved-color-chip") } aria-label="Stroke color" data-testid={props.data_testid.clone()}>
+        <div
+            class={classes!("reserved-color-chip") }
+            aria-label="Stroke color"
+            data-testid={props.data_testid.clone()}
+            style={format!("background-color:{};", stroke_hex)}
+            key={swatch_key.clone()}
+        >
             <ColorChip
+                key={swatch_key}
                 color={props.color}
                 on_open_picker={on_open}
             />

@@ -9,9 +9,8 @@ Branch: 108-color-picker-preview-color
 Task file: tasks/108-color-picker-preview-color.md
 Outcome file (on completion): task-outcomes/108-color-picker-preview-color.md
 Next:
-- Ensure ColorChip uses shared hex conversion and renders the live applied color value.
-- Wire trace pills to show stroke border and fill background per trace colors (black when fill off).
-- Run cargo check/test and update outcome file.
+- Fix `trace-row__stroke-control` inner color square so it reflects the stroke color.
+- Run cargo check/test and update outcome file once the swatch is fixed.
 
 ## Purpose
 Fix color preview feedback so the small chip and trace pills reflect the actual applied colors. Currently chips can appear stuck on a default cyan/blue and trace pills do not preview stroke/fill colors. We want the picker to surface the live value (no extra readout in the panel) and the pills to mirror stroke/fill for quick visual confirmation.
@@ -43,9 +42,10 @@ Fix color preview feedback so the small chip and trace pills reflect the actual 
 - [ ] Design tokens respected (no hard-coded colors except derived hex from state).
 
 ## Tasks
-- [ ] Swap ColorChip to shared `color_utils::color_to_hex_rgba` (remove local helper) so swatch reflects current prop color.
+- [x] Swap ColorChip to shared `color_utils::color_to_hex_rgba` (remove local helper) so swatch reflects current prop color.
 - [ ] Audit state flow: ensure picker `on_change` updates propagate to chip props (trace + layer style); fix any missed wiring if found.
-- [ ] Style trace pills: inline `border-color` from stroke_color; `background-color` = fill_color when fill on, else black.
+- [x] Style trace pills: inline `border-color` from stroke_color; `background-color` = fill_color when fill on, else black.
+- [ ] Fix `trace-row__stroke-control` inner swatch to show the stroke color (currently not updating).
 - [ ] Run cargo check (and cargo test if quick) for safety; manual UI verification of chip/pills.
 - [ ] Write task-outcomes/108-color-picker-preview-color.md with summary/rationale.
 

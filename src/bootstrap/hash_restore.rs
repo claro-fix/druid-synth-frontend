@@ -29,7 +29,7 @@ pub fn decode_from_hash() -> Option<HashRestore> {
     // Fallback: legacy preset-only fragment
     match PfSynthPreset::decode_from_fragment(frag) {
         Ok(preset) => Some(HashRestore::LegacyPreset(preset)),
-        Err(_) => None
+        Err(_) => None,
     }
 }
 
