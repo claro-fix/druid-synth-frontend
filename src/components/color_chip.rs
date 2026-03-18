@@ -46,7 +46,7 @@ pub fn color_chip(props: &ColorChipProps) -> Html {
         <div class="color-chip" data-testid="color-chip" style={format!("background-color:{}", bg)}>
             <div class="color-chip__actions" role="group" aria-label="Color actions">
                 <button class="btn btn-icon" aria-label="Edit color" data-testid="chip-pencil" onclick={on_open_picker} type="button">{"✏"}</button>
-                { /* <button class="btn btn-icon" aria-label="Copy to strip" data-testid="chip-copy" onclick={on_copy} type="button">{"⧉"}</button> */ ""} 
+                { /* <button class="btn btn-icon" aria-label="Copy to strip" data-testid="chip-copy" onclick={on_copy} type="button">{"⧉"}</button> */ ""}
                 { /* <button class="btn btn-icon" aria-label="Receive from strip" data-testid="chip-receive" onclick={on_receive} type="button">{"⇩"}</button> */ ""}
             </div>
             if *modal_open {

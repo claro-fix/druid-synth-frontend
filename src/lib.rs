@@ -4,6 +4,9 @@
 #![cfg_attr(any(test, debug_assertions), allow(unused_mut))]
 #![cfg_attr(any(test, debug_assertions), allow(noop_method_call))]
 
+// Re-export external workspace crates for internal module use
+pub use ::south_north;
+
 pub mod api2;
 pub use api2 as api;
 pub mod a11y;
@@ -11,6 +14,7 @@ mod a11y_audio_help;
 pub mod audio_cues;
 pub mod bootstrap;
 pub mod color_utils;
+pub mod style;
 mod components;
 pub mod contexts;
 mod core;

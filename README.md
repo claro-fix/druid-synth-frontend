@@ -69,6 +69,15 @@ Key modules (frontend):
 - SDIF import/export stubs (toward deeper integration with `south_north`).
  - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
+### Color Picker (Task 109)
+The editor now uses an OKLCH-first color picker workflow to reduce multi-format UI noise and improve artist iteration speed:
+- Primary controls: Lightness/Chroma plane (X=C, Y=L), separate Hue slider, and explicit OKLCH numeric fields (L/C/H).
+- Harmony modes: classic hue harmonies (Complementary, Split, Triadic, Tetradic, Analogous, Monochrome) plus OKLCH-native harmonies (Tonal, Saturation, Perceptual Ramp, Contrast Pair, Orbit, Spiral).
+- Harmony preview strip: click any generated swatch to apply it immediately.
+- Global swatch memory: 12 shared slots from `ColorStripStore`, available to all picker instances. Store current color, apply stored colors, and remove individual slots.
+- Persistence: with `--features persist`, swatch memory survives reload using the existing flat-key persistence path.
+- Paste convenience: HEX/RGB text can be pasted into OKLCH fields and is parsed as a convenience input path; the UI remains OKLCH-only.
+
 ### Snapshots consolidation and accessibility
 
 ### Export Status & Live Update

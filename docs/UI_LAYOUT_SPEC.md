@@ -207,6 +207,24 @@ Contract
 Acceptance
 - [ ] Announcements appear/dismiss; overlays layered correctly
 
+## C7. Color Picker (OKLCH)
+Contract
+- Picker MUST present OKLCH-first controls as the primary authoring surface.
+- Primary interaction includes: L/C plane, hue slider, harmony mode selector, harmony preview strip, and global swatch memory grid.
+- Numeric editing MUST expose L/C/H fields; HEX/RGB are convenience paste paths only (no primary editable field rows).
+
+Rules
+- L/C plane maps X to chroma and Y to lightness; hue is controlled independently.
+- Harmony selector supports both classic hue harmonies and OKLCH-native harmonies.
+- Swatch memory is global (12 slots) and reflects `ColorStripStore` state.
+- All controls provide accessible names and keyboard focus states.
+
+Acceptance
+- [ ] Data-testids present for OKLCH inputs, harmony selector/strip, and swatch memory controls
+- [ ] Swatch apply/store/remove interactions mutate global swatch state
+- [ ] Keyboard and focus behavior are visible and deterministic
+- [ ] Layout remains readable in narrow and wide sidebar widths
+
 ---
 
 # Part 4 — Governance & Testing Hooks [normative]

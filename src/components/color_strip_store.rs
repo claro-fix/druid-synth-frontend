@@ -181,9 +181,7 @@ mod tests {
         // Oldest entries should be the last ones we added (capacity most recent)
         let reds: Vec<u8> = strip.iter().map(|c| (clamp01(c.r) * 255.0).round() as u8).collect();
         // Expected values are in linear space because Color::from_srgb converts to linear.
-        let expected_srgb = [
-            0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95,
-        ];
+        let expected_srgb = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
         let expected_linear_u8: Vec<u8> = expected_srgb.iter().map(|v| (srgb_to_linear(*v) * 255.0).round() as u8).collect();
         assert_eq!(reds, expected_linear_u8);
     }

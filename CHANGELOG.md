@@ -1,4 +1,11 @@
 ## Unreleased
+### Added (Task 109 – OKLCH color picker harmonies)
+- Color picker refactored to an OKLCH-first workflow with a lightness/chroma plane, hue slider, and explicit OKLCH numeric fields.
+- Added OKLCH-native harmony modes: Tonal, Saturation, Perceptual Ramp, Contrast Pair, Orbit, and Spiral; kept classic hue harmonies available.
+- Harmony preview strip now applies generated swatches directly and can append picks into global swatch memory.
+- Global 12-slot swatch memory (`ColorStripStore`) surfaced directly in the picker with store/apply/remove actions.
+- Added deterministic parser path for pasted HEX/RGB color text as convenience input while keeping the UI OKLCH-only.
+
 ### Added (Task 69 – render_doc style propagation)
 - Frontend now targets `/api/render_doc` exclusively and serializes per-trace stroke/fill/blend from `LayerMeta.traces`; payload hashing remains deterministic with style inputs included.
 - Backend render_doc integration test ensures distinct trace styles survive to PNG output (channel dominance check), locking the schema and rendering behaviour.
