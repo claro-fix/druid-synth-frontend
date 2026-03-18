@@ -121,20 +121,20 @@ async fn mounted_elements_have_token_styles() {
     pf_synth_preset_editor::run_app();
 
     // Wait for Yew to mount before querying (bounded retry)
-    let mut pip_opt = None;
+    let mut ctrl_opt = None;
     for _ in 0..20 {
         // up to ~500ms total
-        if let Ok(el) = doc.query_selector("[data-testid=pip-settings]") {
+        if let Ok(el) = doc.query_selector("[data-testid=ui-theme-toggle] select") {
             if el.is_some() {
-                pip_opt = el;
+                ctrl_opt = el;
                 break;
             }
         }
         gloo::timers::future::sleep(std::time::Duration::from_millis(25)).await;
     }
-    let pip = pip_opt.expect("expected a pip button to be mounted");
-    let style = win.get_computed_style(&pip).unwrap().unwrap();
+    let ctrl = ctrl_opt.expect("expected top toolbar theme control to be mounted");
+    let style = win.get_computed_style(&ctrl).unwrap().unwrap();
     let color = style.get_property_value("color").unwrap_or_default().trim().to_string();
-    assert!(!color.is_empty(), "pip color should be set by tokens");
-    assert!(color != "rgba(0, 0, 0, 0)", "pip color should not be transparent");
+    assert!(!color.is_empty(), "theme control color should be set by tokens");
+    assert!(color != "rgba(0, 0, 0, 0)", "theme control color should not be transparent");
 }

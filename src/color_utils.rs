@@ -343,8 +343,7 @@ pub fn sample_srgb_boundary_at_hue(h_deg: f32, l: f32, samples: usize) -> Vec<(f
             let oklch = Oklch::new(l, c, OklabHue::from_degrees(h_deg));
             let lin: palette::LinSrgb<f32> = palette::LinSrgb::from_color_unclamped(oklch);
             // In-gamut if unclamped linear channels are all within [0, 1].
-            let in_gamut =
-                (0.0..=1.0).contains(&lin.red) && (0.0..=1.0).contains(&lin.green) && (0.0..=1.0).contains(&lin.blue);
+            let in_gamut = (0.0..=1.0).contains(&lin.red) && (0.0..=1.0).contains(&lin.green) && (0.0..=1.0).contains(&lin.blue);
             (c, in_gamut)
         })
         .collect()
@@ -392,10 +391,7 @@ impl GamutBoundaryPath {
 ///   2. Create closed region path: boundary + frame edges (right, bottom, left)
 pub fn compute_gamut_boundary_path(h_deg: f32, l_samples: usize) -> GamutBoundaryPath {
     if l_samples < 2 {
-        return GamutBoundaryPath {
-            boundary_curve_d: String::new(),
-            out_of_gamut_region_d: String::new(),
-        };
+        return GamutBoundaryPath { boundary_curve_d: String::new(), out_of_gamut_region_d: String::new() };
     }
 
     // Step 1: Sample boundary points across lightness
@@ -457,10 +453,7 @@ pub fn compute_gamut_boundary_path(h_deg: f32, l_samples: usize) -> GamutBoundar
         path
     };
 
-    GamutBoundaryPath {
-        boundary_curve_d,
-        out_of_gamut_region_d,
-    }
+    GamutBoundaryPath { boundary_curve_d, out_of_gamut_region_d }
 }
 
 /// Samples the sRGB gamut boundary across lightness values for a given hue.
@@ -474,9 +467,9 @@ pub fn sample_gamut_boundary_across_lightness(h_deg: f32, samples: usize) -> Vec
     if samples == 0 {
         return Vec::new();
     }
-    
+
     let step = 1.0 / (samples - 1).max(1) as f32;
-    
+
     (0..samples)
         .map(|i| {
             let l = (i as f32) * step;
@@ -505,20 +498,19 @@ fn find_max_in_gamut_chroma(h_deg: f32, l: f32) -> f32 {
         let oklch = Oklch::new(l, mid, OklabHue::from_degrees(h_deg));
         let lin: palette::LinSrgb<f32> = palette::LinSrgb::from_color_unclamped(oklch);
 
-        let in_gamut =
-            (0.0..=1.0).contains(&lin.red) && (0.0..=1.0).contains(&lin.green) && (0.0..=1.0).contains(&lin.blue);
-        
+        let in_gamut = (0.0..=1.0).contains(&lin.red) && (0.0..=1.0).contains(&lin.green) && (0.0..=1.0).contains(&lin.blue);
+
         if in_gamut {
             lo = mid;
         } else {
             hi = mid;
         }
-        
+
         if hi - lo < TOLERANCE {
             break;
         }
     }
-    
+
     lo.min(0.4) // Clamp to our conservative limit
 }
 
@@ -540,14 +532,7 @@ impl HarmonyKind {
     /// ContrastPair always generates exactly 2; hue-based modes generate fixed counts.
     /// Only Tonal, Saturation, PerceptualRamp, Orbit, Spiral use a dynamic count parameter.
     pub fn uses_count(self) -> bool {
-        matches!(
-            self,
-            HarmonyKind::Tonal
-                | HarmonyKind::Saturation
-                | HarmonyKind::PerceptualRamp
-                | HarmonyKind::Orbit
-                | HarmonyKind::Spiral
-        )
+        matches!(self, HarmonyKind::Tonal | HarmonyKind::Saturation | HarmonyKind::PerceptualRamp | HarmonyKind::Orbit | HarmonyKind::Spiral)
     }
 }
 

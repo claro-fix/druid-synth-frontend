@@ -17,22 +17,20 @@ async fn wait_for(doc: &web_sys::Document, selector: &str) -> web_sys::Element {
 }
 
 #[wasm_bindgen_test(async)]
-async fn pip_nav_switches_active() {
+async fn creator_top_controls_are_present_and_interactive() {
     pf_synth_preset_editor::mount_pip_nav_for_tests();
     let doc = web_sys::window().unwrap().document().unwrap();
-    let pip_settings = wait_for(&doc, "[data-testid=pip-settings]").await;
-    let pip_creator = wait_for(&doc, "[data-testid=pip-creator]").await;
+    let hide_btn = wait_for(&doc, ".splitlayout-hide-btn").await;
+    let theme_toggle = wait_for(&doc, "[data-testid=ui-theme-toggle]").await;
+    let shape_toggle = wait_for(&doc, "[data-testid=canvas-shape-toggle]").await;
+    let bg_toggle = wait_for(&doc, "[data-testid=canvas-bg-toggle]").await;
 
-    let settings_class = pip_settings.get_attribute("class").unwrap_or_default();
-    let creator_class_initial = pip_creator.get_attribute("class").unwrap_or_default();
-    assert!(settings_class.contains("pip--active"));
-    assert!(!creator_class_initial.contains("pip--active"));
+    assert!(hide_btn.is_connected());
+    assert!(theme_toggle.is_connected());
+    assert!(shape_toggle.is_connected());
+    assert!(bg_toggle.is_connected());
 
-    pip_creator.dyn_ref::<web_sys::HtmlElement>().expect("pip creator is an element").click();
+    let dark_opt = wait_for(&doc, "#splitlayout-theme-select option[value=Dark]").await;
+    dark_opt.dyn_ref::<web_sys::HtmlElement>().expect("theme option is clickable").click();
     sleep(Duration::from_millis(10)).await;
-
-    let settings_class_after = pip_settings.get_attribute("class").unwrap_or_default();
-    let creator_class_after = pip_creator.get_attribute("class").unwrap_or_default();
-    assert!(creator_class_after.contains("pip--active"));
-    assert!(!settings_class_after.contains("pip--active"));
 }

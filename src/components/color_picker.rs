@@ -5,9 +5,8 @@ use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 use yew::prelude::*;
 
 use crate::color_utils::{
-    color_to_hex_rgba, color_to_oklch, harmony_colors_oklch, max_in_gamut_chroma_at,
-    oklch_to_color, parse_pasted_color_text, sample_gamut_boundary_across_lightness,
-    wrap_hue_deg, HarmonyKind, OklchColor,
+    color_to_hex_rgba, color_to_oklch, harmony_colors_oklch, max_in_gamut_chroma_at, oklch_to_color, parse_pasted_color_text,
+    sample_gamut_boundary_across_lightness, wrap_hue_deg, HarmonyKind, OklchColor,
 };
 use crate::components::color_strip_store::{use_color_strip_store, COLOR_STRIP_CAPACITY};
 
@@ -132,11 +131,7 @@ pub fn color_picker(props: &ColorPickerProps) -> Html {
                 let y = (((e.client_y() as f64) - rect.top()) / height).clamp(0.0, 1.0) as f32;
                 let l = clamp_l(1.0 - y);
                 let raw_c = clamp_c(x * 0.4);
-                let c = if *show_full_gamut {
-                    raw_c
-                } else {
-                    raw_c.min(max_in_gamut_chroma_at(*hue, l))
-                };
+                let c = if *show_full_gamut { raw_c } else { raw_c.min(max_in_gamut_chroma_at(*hue, l)) };
                 update_from_oklch.emit((l, c, *hue));
             }
         })
@@ -615,12 +610,7 @@ fn draw_oklch_plane(canvas: &HtmlCanvasElement, h_deg: f32, show_full_gamut: boo
         canvas.set_height(height);
     }
 
-    let Some(ctx) = canvas
-        .get_context("2d")
-        .ok()
-        .flatten()
-        .and_then(|c| c.dyn_into::<CanvasRenderingContext2d>().ok())
-    else {
+    let Some(ctx) = canvas.get_context("2d").ok().flatten().and_then(|c| c.dyn_into::<CanvasRenderingContext2d>().ok()) else {
         return;
     };
 
@@ -629,11 +619,7 @@ fn draw_oklch_plane(canvas: &HtmlCanvasElement, h_deg: f32, show_full_gamut: boo
     let h_denom = (height.saturating_sub(1)).max(1) as f32;
 
     // Per-lightness gamut boundary creates a hue-dependent blob silhouette.
-    let boundary = if show_full_gamut {
-        Vec::new()
-    } else {
-        sample_gamut_boundary_across_lightness(h_deg, height as usize)
-    };
+    let boundary = if show_full_gamut { Vec::new() } else { sample_gamut_boundary_across_lightness(h_deg, height as usize) };
 
     for y in 0..height {
         let l = 1.0 - (y as f32 / h_denom);

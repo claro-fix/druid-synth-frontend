@@ -31,6 +31,8 @@ fn canonicalize_theta(minv: f32, maxv: f32) -> (f32, f32) {
 
 #[function_component(SettingsPanel)]
 pub fn settings_panel() -> Html {
+    // Deprecated UI surface: SplitLayout is creator-only and no longer renders SettingsPanel.
+    // Keep this component for incremental cleanup of shortcuts/history/audio settings code paths.
     // Toast API for notifications
     let toast_api = use_context::<ToastApi>();
 

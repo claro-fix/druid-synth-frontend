@@ -1,7 +1,6 @@
 use gloo::timers::callback::Timeout;
 use yew::prelude::*;
 use crate::app_provider::{RestoreStatus, RestoreStatusContext};
-use crate::components::pip_nav::PipNav;
 use crate::components::primary_canvas_row::PrimaryCanvasRow;
 use crate::components::presets::PRESETS;
 use crate::components::history_strip::HistoryStrip;
@@ -25,13 +24,6 @@ fn render_size_from_px(px: u32) -> crate::core::RenderSize {
     }
 }
 
-#[derive(PartialEq, Clone, Copy)]
-pub enum PageKind {
-    Settings,
-    Creator,
-    Export,
-}
-
 #[function_component(SplitLayout)]
 pub fn split_layout() -> Html {
     // crate::log("SplitLayout: render start");
@@ -43,8 +35,6 @@ pub fn split_layout() -> Html {
     let left_px = use_state(|| 420.0_f64);
     let dock_open = use_state(|| true);
     let container_ref = use_node_ref();
-    // Default to Creator so users land in the authoring stack first
-    let page = use_state(|| PageKind::Creator);
     // Placeholder preset & trigger handles for header integration until full new-UI state wiring lands.
     let preset = use_state(|| pf_synth_shared::PfSynthPreset {
         label: Some("Untitled".to_string()),
@@ -112,12 +102,10 @@ pub fn split_layout() -> Html {
     }
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
-    let r_bias_px = use_state(|| 0.0_f64);
     let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
     let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
     let orientation_state = use_state(|| crate::components::canvas_settings_section::Orientation::Square);
     let aspect_value_state = use_state(|| "1:1".to_string());
-    let ratio_locked_state = use_state(|| true);
     let scale_px_state = use_state(|| (*width_px_state).max(*height_px_state));
     let checkerboard = use_state(|| false);
     let canvas_store = crate::components::canvas_store::use_canvas_store();
@@ -126,6 +114,8 @@ pub fn split_layout() -> Html {
     // UI-only visual toggle: canvas background dark mode (false = light/white, true = dark/black) — not persisted
     // Default changed to dark mode per user preference
     let canvas_bg_dark = use_state(|| true);
+    // UI theme selector (Dark/Light) moved from Settings UI to the top toolbar.
+    let ui_theme = use_state(|| crate::persistence::get_string(crate::persistence::keys::THEME, "Dark"));
     // UI-only download guard: prevent concurrent downloads
     let download_in_progress = use_state(|| false);
     // Parameter C state (placeholder scalar until full pairing logic integrated)
@@ -393,17 +383,6 @@ pub fn split_layout() -> Html {
             cleanup
         });
     }
-    // Seeding logic moved to AppProvider; SplitLayout no longer seeds independently.
-    let on_sel = {
-        let page = page.clone();
-        let dispatch_render = dispatch_render.clone();
-        Callback::from(move |kind: PageKind| {
-            if matches!(kind, PageKind::Export) {
-                dispatch_render.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::ExportTab));
-            }
-            page.set(kind)
-        })
-    };
     // Grid change callback triggers a settings-changed render (debounced by orchestrator)
     let on_grid_change = {
         let dispatch_render = dispatch_render.clone();
@@ -411,105 +390,25 @@ pub fn split_layout() -> Html {
             dispatch_render.emit(crate::render_dispatcher::RenderRequest::auto(crate::render_dispatcher::RenderCause::CompositionChanged));
         })
     };
-    // Download callbacks (mouse and unit) for reuse
     let toast_api = use_context::<crate::components::toast::ToastApi>();
     let svc_for_download = crate::render_orchestrator::use_render_orchestrator();
-    let on_download_mouse: Callback<web_sys::MouseEvent> = {
-        let preset = preset.clone();
-        let toast_api = toast_api.clone();
-        let svc_for_download = svc_for_download.clone();
-        let width_px_state = width_px_state.clone();
-        let height_px_state = height_px_state.clone();
-        Callback::from(move |_evt: web_sys::MouseEvent| {
-            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
-                if let Some(api) = toast_api.as_ref() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "No image to download yet".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info),
-                        duration_ms: None,
-                    });
-                }
+    let on_ui_theme_change = {
+        let ui_theme = ui_theme.clone();
+        Callback::from(move |e: Event| {
+            let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() else {
                 return;
             };
-            let render_px = (*width_px_state).min(*height_px_state);
-            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
-            let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
-            let embed_meta = crate::persistence::get_bool(crate::persistence::keys::EXPORT_EMBED_METADATA, false);
-            let dpi_val = crate::persistence::get_u32(crate::persistence::keys::EXPORT_DPI, 0);
-            let p = (*preset).clone();
-            let hash_hex = crate::export::compute_export_hash_hex(&p, render_px, include_label);
-            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px: render_px, hash_hex };
-            let fname = crate::export::resolve_filename(&pattern, &inputs);
-            let opts = crate::export::ExportOptions { embed_metadata: embed_meta, dpi: if dpi_val == 0 { None } else { Some(dpi_val) } };
-            let (pairs, phys) = crate::export::build_export_metadata(&inputs, &opts);
-            if embed_meta || phys.is_some() {
-                if let Some(api) = toast_api.as_ref() {
-                    let note = if embed_meta && phys.is_some() {
-                        "Metadata and DPI hint requested; not embedded in this build."
-                    } else if embed_meta {
-                        "Metadata requested; not embedded in this build."
-                    } else {
-                        "DPI hint requested; not embedded in this build."
-                    };
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: note.into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info),
-                        duration_ms: None,
-                    });
-                }
-                let _ = pairs;
-                let _ = phys;
-            }
+            let v = sel.value();
+            crate::persistence::set_string(crate::persistence::keys::THEME, &v);
+            #[cfg(target_arch = "wasm32")]
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                if let Ok(el) = doc.create_element("a") {
-                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
-                        a.set_href(&url);
-                        a.set_download(&fname);
-                        let _ = a.click();
-                    }
+                if let Some(body) = doc.body() {
+                    let _ = body.class_list().remove_1("theme-dark");
+                    let _ = body.class_list().remove_1("theme-light");
+                    let _ = body.class_list().add_1(if v == "Light" { "theme-light" } else { "theme-dark" });
                 }
             }
-        })
-    };
-    let on_download_unit: Callback<()> = {
-        let preset = preset.clone();
-        let toast_api = toast_api.clone();
-        let svc_for_download = svc_for_download.clone();
-        let width_px_state = width_px_state.clone();
-        let height_px_state = height_px_state.clone();
-        Callback::from(move |_unit: ()| {
-            let Some(url) = svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()) else {
-                if let Some(api) = toast_api.as_ref() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "No image to download yet".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Info),
-                        duration_ms: None,
-                    });
-                }
-                return;
-            };
-            let render_px = (*width_px_state).min(*height_px_state);
-            let include_label = crate::persistence::get_bool(crate::persistence::keys::EXPORT_INCLUDE_LABEL, true);
-            let pattern = crate::persistence::get_string(crate::persistence::keys::EXPORT_FILENAME_PATTERN, "{label?}--{hash8}.png");
-            let p = (*preset).clone();
-            let hash_hex = crate::export::compute_export_hash_hex(&p, render_px, include_label);
-            let inputs = crate::export::ExportInputs { preset: &p, include_label, size_px: render_px, hash_hex };
-            let fname = crate::export::resolve_filename(&pattern, &inputs);
-            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                if let Ok(el) = doc.create_element("a") {
-                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
-                        a.set_href(&url);
-                        a.set_download(&fname);
-                        let _ = a.click();
-                    }
-                }
-            }
+            ui_theme.set(v);
         })
     };
     // Top-of-sidebar download button (no toast integration) — guarded by 500ms delay and single-download state.
@@ -545,114 +444,6 @@ pub fn split_layout() -> Html {
             .forget();
         })
     };
-    let on_download_json: Callback<web_sys::MouseEvent> = {
-        let toast_api = toast_api.clone();
-        let canvas_store = canvas_store.clone();
-        let preset = preset.clone();
-        Callback::from(move |_evt: web_sys::MouseEvent| {
-            let Some(store) = canvas_store.as_ref() else {
-                if let Some(api) = toast_api.as_ref() {
-                    api.add.emit(crate::components::toast::ToastRequest {
-                        message: "Canvas not available".into(),
-                        action_label: None,
-                        on_action: None,
-                        kind: Some(crate::components::toast::ToastKind::Error),
-                        duration_ms: None,
-                    });
-                }
-                return;
-            };
-            let doc_snapshot = (*store.doc).clone();
-            let json = match serde_json::to_string_pretty(&doc_snapshot) {
-                Ok(s) => s,
-                Err(err) => {
-                    if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: format!("Failed to serialize canvas: {}", err),
-                            action_label: None,
-                            on_action: None,
-                            kind: Some(crate::components::toast::ToastKind::Error),
-                            duration_ms: None,
-                        });
-                    }
-                    return;
-                }
-            };
-            let seq = js_sys::Array::of1(&wasm_bindgen::JsValue::from_str(&json));
-            let seq_val: wasm_bindgen::JsValue = seq.into();
-            let mut bag = web_sys::BlobPropertyBag::new();
-            bag.set_type("application/json");
-            let blob = match web_sys::Blob::new_with_str_sequence_and_options(&seq_val, &bag) {
-                Ok(b) => b,
-                Err(err) => {
-                    if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: format!("Failed to build JSON blob: {:?}", err),
-                            action_label: None,
-                            on_action: None,
-                            kind: Some(crate::components::toast::ToastKind::Error),
-                            duration_ms: None,
-                        });
-                    }
-                    return;
-                }
-            };
-            let url = match web_sys::Url::create_object_url_with_blob(&blob) {
-                Ok(u) => u,
-                Err(err) => {
-                    if let Some(api) = toast_api.as_ref() {
-                        api.add.emit(crate::components::toast::ToastRequest {
-                            message: format!("Failed to create download URL: {:?}", err),
-                            action_label: None,
-                            on_action: None,
-                            kind: Some(crate::components::toast::ToastKind::Error),
-                            duration_ms: None,
-                        });
-                    }
-                    return;
-                }
-            };
-            let label = preset.label.clone().unwrap_or_else(|| "untitled".to_string());
-            let fname = {
-                let mut sanitized = String::with_capacity(label.len());
-                let mut prev_dash = false;
-                for ch in label.chars() {
-                    let ok = ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ');
-                    let mapped = if ok { ch } else { '-' };
-                    let is_dash = matches!(mapped, '-' | '_' | ' ');
-                    if is_dash {
-                        if !prev_dash {
-                            sanitized.push('-');
-                        }
-                        prev_dash = true;
-                    } else {
-                        sanitized.push(mapped);
-                        prev_dash = false;
-                    }
-                    if sanitized.len() > 80 {
-                        break;
-                    }
-                }
-                let trimmed = sanitized.trim_matches('-');
-                if trimmed.is_empty() {
-                    "canvas".to_string()
-                } else {
-                    trimmed.to_string()
-                }
-            };
-            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                if let Ok(el) = doc.create_element("a") {
-                    if let Ok(a) = el.dyn_into::<web_sys::HtmlAnchorElement>() {
-                        a.set_href(&url);
-                        a.set_download(&format!("{}--canvas.json", fname));
-                        let _ = a.click();
-                    }
-                }
-            }
-            let _ = web_sys::Url::revoke_object_url(&url);
-        })
-    };
-
     // Shared setter for evolution/yarn that also syncs the CanvasDocument before triggering render.
     let set_pair = {
         let preset = preset.clone();
@@ -682,156 +473,102 @@ pub fn split_layout() -> Html {
     };
     // crate::log("SplitLayout: before left_content match");
 
-    let left_content = match *page {
-        PageKind::Settings => html! {
-            <div data-testid="panel-settings" class="stack-col">
-                <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
-                <crate::components::settings_panel::SettingsPanel />
-            </div>
-        },
-        PageKind::Creator => {
-            // crate::log("SplitLayout: building Creator left_content (authoring stack)");
-            html! {
-                <div data-testid="panel-creator" class="stack-col">
-                    <crate::components::layer_list::LayerList />
-                    <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
-                        <div class="rail-header">
-                            <div class="rail-title">{"Synthesizer Controls"}</div>
-                            <div class="canvas-shape-toggle" role="group" aria-label="Canvas shape">
-                                <button class="icon-btn" aria-label="Square canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
-                                <button class="icon-btn" aria-label="Round canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
-                            </div>
-                            <div class="canvas-bg-toggle" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
-                                <button class="icon-btn" aria-label="Light canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
-                                <button class="icon-btn" aria-label="Dark canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
-                            </div>
-                            <div class="controls-group" role="group" aria-label="Image size">
-                                <label class="label" for="creator-image-size-select">{"Image size"}</label>
-                                <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select"
-                                    onchange={
-                                        Callback::from({
-                                            let orientation_state = orientation_state.clone();
-                                            let aspect_value_state = aspect_value_state.clone();
-                                            let width_px_state = width_px_state.clone();
-                                            let height_px_state = height_px_state.clone();
-                                            move |e: Event| {
-                                                if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
-                                                    if let Ok(px) = sel.value().parse::<u32>() {
-                                                        let ratio_val = (*aspect_value_state).clone();
-                                                        let (rw, rh) = if ratio_val == "golden_tall" {
-                                                            (1000.0, 1618.0)
-                                                        } else if ratio_val == "golden_wide" {
-                                                            (1618.0, 1000.0)
-                                                        } else if ratio_val.contains(":") {
-                                                            let parts: Vec<&str> = ratio_val.split(':').collect();
-                                                            if parts.len() == 2 {
-                                                                match (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
-                                                                    (Ok(a), Ok(b)) if b != 0.0 => (a, b),
-                                                                    _ => (1.0, 1.0),
-                                                                }
-                                                            } else {
-                                                                (1.0, 1.0)
-                                                            }
-                                                        } else {
-                                                            (1.0, 1.0)
-                                                        };
-                                                        let ori = *orientation_state;
-                                                        let (w, h) = match ori {
-                                                            crate::components::canvas_settings_section::Orientation::Square => (px, px),
-                                                            crate::components::canvas_settings_section::Orientation::Portrait => {
-                                                                let h = px;
-                                                                let w = ((h as f64) * (rw / rh)).round() as u32;
-                                                                (w, h)
-                                                            }
-                                                            crate::components::canvas_settings_section::Orientation::Landscape => {
-                                                                let w = px;
-                                                                let h = ((w as f64) * (rh / rw)).round() as u32;
-                                                                (w, h)
-                                                            }
-                                                        };
-                                                        let w = w.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
-                                                        let h = h.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
-                                                        width_px_state.set(w);
-                                                        height_px_state.set(h);
+    let left_content = html! {
+        <div data-testid="panel-creator" class="stack-col">
+            // <crate::components::presets_panel::PresetsPanel preset={preset.clone()} />
+            <crate::components::layer_list::LayerList />
+            <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
+                <div class="rail-header">
+                    <div class="rail-title">{"Synthesizer Controls"}</div>
+                    <div class="controls-group" role="group" aria-label="Image size">
+                        <label class="label" for="creator-image-size-select">{"Image size"}</label>
+                        <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select"
+                            onchange={
+                                Callback::from({
+                                    let orientation_state = orientation_state.clone();
+                                    let aspect_value_state = aspect_value_state.clone();
+                                    let width_px_state = width_px_state.clone();
+                                    let height_px_state = height_px_state.clone();
+                                    move |e: Event| {
+                                        if let Some(sel) = e.target_dyn_into::<web_sys::HtmlSelectElement>() {
+                                            if let Ok(px) = sel.value().parse::<u32>() {
+                                                let ratio_val = (*aspect_value_state).clone();
+                                                let (rw, rh) = if ratio_val == "golden_tall" {
+                                                    (1000.0, 1618.0)
+                                                } else if ratio_val == "golden_wide" {
+                                                    (1618.0, 1000.0)
+                                                } else if ratio_val.contains(":") {
+                                                    let parts: Vec<&str> = ratio_val.split(':').collect();
+                                                    if parts.len() == 2 {
+                                                        match (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
+                                                            (Ok(a), Ok(b)) if b != 0.0 => (a, b),
+                                                            _ => (1.0, 1.0),
+                                                        }
+                                                    } else {
+                                                        (1.0, 1.0)
                                                     }
-                                                }
+                                                } else {
+                                                    (1.0, 1.0)
+                                                };
+                                                let ori = *orientation_state;
+                                                let (w, h) = match ori {
+                                                    crate::components::canvas_settings_section::Orientation::Square => (px, px),
+                                                    crate::components::canvas_settings_section::Orientation::Portrait => {
+                                                        let h = px;
+                                                        let w = ((h as f64) * (rw / rh)).round() as u32;
+                                                        (w, h)
+                                                    }
+                                                    crate::components::canvas_settings_section::Orientation::Landscape => {
+                                                        let w = px;
+                                                        let h = ((w as f64) * (rh / rw)).round() as u32;
+                                                        (w, h)
+                                                    }
+                                                };
+                                                let w = w.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
+                                                let h = h.clamp(crate::scale_validation::SCALE_MIN, crate::scale_validation::SCALE_MAX);
+                                                width_px_state.set(w);
+                                                height_px_state.set(h);
                                             }
-                                        })
-                                    }>
-                                    { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px == *scale_px_state}>{ format!("{} px", px) }</option> }) }
-                                </select>
-                            </div>
-                            <button class="btn" data-testid="download-button-top" aria-label="Download" onclick={on_download_top.clone()} disabled={*download_in_progress || canvas_loading || svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_none()}> {"Download"} </button>
-                        </div>
-                        <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
-                            preset={preset.clone()}
-                            render_trigger={render_trigger.clone()}
-                            set_pair={set_pair.clone()}
-                            scale_px_state={scale_px_state.clone()}
-                            width_px_state={width_px_state.clone()}
-                            height_px_state={height_px_state.clone()}
-                            r_scale_px={r_scale_px.clone()}
-                            checkerboard={checkerboard.clone()}
-                            c_state={c_state.clone()}
-                            grid_resolution={grid_resolution.clone()}
-                            activations={activations.clone()}
-                            activations_edit={activations_edit.clone()}
-                            muted={muted.clone()}
-                            on_grid_change={on_grid_change.clone()}
-                            label_handle={label_handle.clone()}
-                            on_label_commit={Callback::from({
-                                let preset = preset.clone();
-                                let label_handle_commit = label_handle.clone();
-                                move |opt: Option<String>| {
-                                    let mut np = (*preset).clone();
-                                    np.label = opt.clone();
-                                    preset.set(np);
-                                    label_handle_commit.set(opt);
-                                }
-                            })}
-                            show_canvas_and_render_size={false}
-                            embedded={true}
-                        />
-                        <crate::components::layer_inspector::LayerInspector embedded={true} />
+                                        }
+                                    }
+                                })
+                            }>
+                            { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px == *scale_px_state}>{ format!("{} px", px) }</option> }) }
+                        </select>
                     </div>
                 </div>
-            }
-        }
-        PageKind::Export => {
-            // crate::log("SplitLayout: building Export left_content (render/export stack)");
-            // Precompute snapshot and flags for cluster outside html! macro to avoid nested macro complexity.
-            let snapshot = orchestrator_snapshot.clone();
-            let loading = snapshot.as_ref().map(|s| s.loading).unwrap_or(false);
-            let last_url = snapshot.as_ref().and_then(|s| s.object_url.clone());
-            let error_message = snapshot.as_ref().and_then(|s| s.error_message.clone());
-            let can_manual = matches!(crate::persistence::get_render_trigger_policy(), crate::persistence::RenderTriggerPolicy::Manual);
-            let on_render_now = dispatch_render.clone();
-            let on_download_btn = on_download_mouse.clone();
-            html! {
-                <div data-testid="panel-export" class="stack-col">
-                    <crate::components::canvas_settings_section::CanvasSettingsSection
-                        width_px={width_px_state.clone()}
-                        height_px={height_px_state.clone()}
-                        orientation={orientation_state.clone()}
-                        aspect_value={aspect_value_state.clone()}
-                        ratio_locked={ratio_locked_state.clone()}
-                        checkerboard={checkerboard.clone()}
-                        render_trigger={render_trigger.clone()}
-                    />
-                    <crate::components::render_export_cluster::RenderExportCluster
-                        loading={loading}
-                        last_object_url={last_url}
-                        error_message={error_message}
-                        width_px={*width_px_state}
-                        height_px={*height_px_state}
-                        can_manual_render={can_manual}
-                        on_render_now={on_render_now}
-                        on_download_png={on_download_btn}
-                        on_download_json={on_download_json.clone()}
-                    />
-                </div>
-            }
-        }
+                <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
+                    preset={preset.clone()}
+                    render_trigger={render_trigger.clone()}
+                    set_pair={set_pair.clone()}
+                    scale_px_state={scale_px_state.clone()}
+                    width_px_state={width_px_state.clone()}
+                    height_px_state={height_px_state.clone()}
+                    r_scale_px={r_scale_px.clone()}
+                    checkerboard={checkerboard.clone()}
+                    c_state={c_state.clone()}
+                    grid_resolution={grid_resolution.clone()}
+                    activations={activations.clone()}
+                    activations_edit={activations_edit.clone()}
+                    muted={muted.clone()}
+                    on_grid_change={on_grid_change.clone()}
+                    label_handle={label_handle.clone()}
+                    on_label_commit={Callback::from({
+                        let preset = preset.clone();
+                        let label_handle_commit = label_handle.clone();
+                        move |opt: Option<String>| {
+                            let mut np = (*preset).clone();
+                            np.label = opt.clone();
+                            preset.set(np);
+                            label_handle_commit.set(opt);
+                        }
+                    })}
+                    show_canvas_and_render_size={false}
+                    embedded={true}
+                />
+                <crate::components::layer_inspector::LayerInspector embedded={true} />
+            </div>
+        </div>
     };
 
     // crate::log("SplitLayout: after left_content match");
@@ -968,23 +705,6 @@ pub fn split_layout() -> Html {
     let preview_current = selected_entry.clone().or(current_snapshot.clone());
     let preview_previous = selected_prev.or(previous_snapshot.clone());
 
-    // Snapshot creation (Save) – uses current preset parameters and a synthetic hash placeholder; URL captured from the most recent render object URL.
-    let on_snapshot = {
-        let preset = preset.clone();
-        Callback::from(move |_: ()| {
-            let _p = (*preset).clone();
-            // TODO: Integrate explicit Save to push a tagged entry into the ring (requires params integration into ring entries).
-        })
-    };
-
-    // Restore previous snapshot parameters (Export mode). Non-destructive: does not create new snapshot until user presses Save.
-    // Restore previous: for ring-only entries we lack params; keep existing behavior when previous comes from SnapshotBuffer path (future integration can enrich ring entries with params).
-    let on_restore_previous: Callback<web_sys::MouseEvent> = {
-        let preset = preset.clone();
-        Callback::from(move |_evt: web_sys::MouseEvent| {
-            let _ = &preset; // no-op for now
-        })
-    };
     // View state for the primary canvas pane (intrinsic sizing)
     let canvas_ref = use_node_ref();
     let content_width = (*width_px_state).max(1) as f64;
@@ -1123,12 +843,8 @@ pub fn split_layout() -> Html {
 
     // Global shortcuts handler (Alt+1..4 focus; history; render; toggle recent)
     {
-        let app_settings = app_settings.clone();
         let selected_id = selected_id.clone();
         let dispatch_render_cb = dispatch_render.clone();
-        let on_snapshot_cb = on_snapshot.clone();
-        let on_restore_previous_cb = on_restore_previous.clone();
-        let page_handle = page.clone();
         let toast_api = use_context::<crate::components::toast::ToastApi>();
         let first_shortcut_seen = use_mut_ref(|| false);
         use_effect_with((), move |_| {
@@ -1145,7 +861,7 @@ pub fn split_layout() -> Html {
                             *first_shortcut_seen.borrow_mut() = true;
                             if let Some(api) = toast_api.clone() {
                                 api.add.emit(crate::components::toast::ToastRequest {
-                                    message: "Shortcut active. See Settings tab for list.".into(),
+                                    message: "Shortcut active.".into(),
                                     action_label: None,
                                     on_action: None,
                                     kind: Some(crate::components::toast::ToastKind::Info),
@@ -1159,7 +875,6 @@ pub fn split_layout() -> Html {
                                 ke.prevent_default();
                                 // Recompute the current display window (oldest→newest)
                                 let mut vis = crate::history_ring::get_visible_owned(history_k);
-                                let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
                                 // recent-in-canvas removed; no filtering
                                 if vis.len() > history_k {
@@ -1178,7 +893,6 @@ pub fn split_layout() -> Html {
                             crate::shortcuts::Shortcut::HistoryNext => {
                                 ke.prevent_default();
                                 let mut vis = crate::history_ring::get_visible_owned(history_k);
-                                let prev = if vis.len() >= 2 { Some(vis[1].id) } else { None };
                                 vis.reverse();
                                 // recent-in-canvas removed; no filtering
                                 if vis.len() > history_k {
@@ -1213,23 +927,12 @@ pub fn split_layout() -> Html {
                                 dispatch_render_cb.emit(crate::render_dispatcher::RenderRequest::explicit(crate::render_dispatcher::RenderCause::ManualButton));
                             }
                             crate::shortcuts::Shortcut::Save => {
-                                // Save (only meaningful in Export where the canvas is visible)
-                                if matches!(*page_handle, PageKind::Export) {
-                                    ke.prevent_default();
-                                    on_snapshot_cb.emit(());
-                                }
+                                // Export view is removed from the UI in creator-only mode.
+                                // Keep this shortcut reserved for a future dedicated export flow.
                             }
                             crate::shortcuts::Shortcut::Discard => {
-                                if matches!(*page_handle, PageKind::Export) {
-                                    ke.prevent_default();
-                                    if let Some(win) = web_sys::window() {
-                                        if win.confirm_with_message("Discard changes and restore previous?").ok().unwrap_or(false) {
-                                            if let Ok(evt) = web_sys::MouseEvent::new("click") {
-                                                on_restore_previous_cb.emit(evt);
-                                            }
-                                        }
-                                    }
-                                }
+                                // Export view is removed from the UI in creator-only mode.
+                                // Keep this shortcut reserved for a future dedicated export flow.
                             }
                             crate::shortcuts::Shortcut::ClearSelection => {
                                 ke.prevent_default();
@@ -1354,15 +1057,35 @@ pub fn split_layout() -> Html {
                     style={format!("--pfse-left-width: {:.0}px; --pfse-gutter-width: {:.0}px;", left_width, gutter_width)}
                 >
                 <div class={classes!("splitlayout-left", if *dock_open { "dock-open" } else { "dock-closed" })} data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
-                    <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Primary Navigation">
-                        <PipNav current={*page} on_change={on_sel} />
+                    <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Sidebar controls">
                         <button class="splitlayout-hide-btn" aria-label="Hide sidebar" onclick={on_hide_dock.clone()}>{"Hide"}</button>
+                        <div class="canvas-shape-toggle" role="group" aria-label="Canvas shape" data-testid="canvas-shape-toggle">
+                            <button class="icon-btn" aria-label="Square canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
+                            <button class="icon-btn" aria-label="Round canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
+                        </div>
+                        <div class="canvas-bg-toggle" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
+                            <button class="icon-btn" aria-label="Light canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
+                            <button class="icon-btn" aria-label="Dark canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
+                        </div>
+                        <div class="splitlayout-theme-toggle" data-testid="ui-theme-toggle">
+                            <label class="sr-only" for="splitlayout-theme-select">{"Toggle UI theme"}</label>
+                            <select
+                                id="splitlayout-theme-select"
+                                class="input input--select"
+                                aria-label="Toggle UI theme"
+                                onchange={on_ui_theme_change}
+                            >
+                                <option value="Dark" selected={*ui_theme == "Dark"}>{"Dark UI"}</option>
+                                <option value="Light" selected={*ui_theme == "Light"}>{"Light UI"}</option>
+                            </select>
+                        </div>
+                        <button class="btn" data-testid="download-button-top" aria-label="Download" onclick={on_download_top.clone()} disabled={*download_in_progress || canvas_loading || svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_none()}> {"Download"} </button>
                     </div>
                     <div class="splitlayout-dock-handle">
                         <span class="text-label">{"Sidebar"}</span>
                         <button class="splitlayout-dock-toggle" aria-expanded={dock_open.to_string()} aria-label={if *dock_open { "Hide sidebar" } else { "Show sidebar" }} onclick={on_toggle_dock.clone()}>{ if *dock_open { "Hide" } else { "Show" } }</button>
                     </div>
-                    <div class="splitlayout-left-scroll" role="region" aria-label={match *page { PageKind::Settings => "Settings Panel", PageKind::Creator => "Creator Panel", PageKind::Export => "Export Panel" }}>{left_content}</div>
+                    <div class="splitlayout-left-scroll" role="region" aria-label="Creator Panel">{left_content}</div>
                 </div>
                 <div
                     class="splitlayout-gutter"
@@ -1392,17 +1115,15 @@ pub fn split_layout() -> Html {
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
                 </div>
 
-                    { if matches!(*page, PageKind::Export | PageKind::Creator) { html!{
-                        <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Counts { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
-                            show_recent={recent_enabled}
-                            loading={canvas_loading}
-                            live_url={live_preview_url.clone()}
-                            preview_canvas={live_preview_canvas.clone()}
-                            content_width={*width_px_state}
-                            content_height={*height_px_state}
-                            is_rounded={*is_rounded}
-                            bg_dark={*canvas_bg_dark} />
-                    } } else { html!{} } }
+                    <PrimaryCanvasRow current={preview_current.clone().map(|e| SnapshotEntry { id: e.id as u32, hash: e.hash8.clone(), url: e.url.unwrap_or_default(), params: SnapshotParams { activation: pf_synth_shared::Activation::Counts { v: vec![] }, evolution: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, yarn: pf_synth_shared::Pair { alpha: 1.0, beta: 1.0 }, resolution: std::num::NonZeroU32::new(1).unwrap(), label: None } })}
+                        show_recent={recent_enabled}
+                        loading={canvas_loading}
+                        live_url={live_preview_url.clone()}
+                        preview_canvas={live_preview_canvas.clone()}
+                        content_width={*width_px_state}
+                        content_height={*height_px_state}
+                        is_rounded={*is_rounded}
+                        bg_dark={*canvas_bg_dark} />
                 </div>
 
 

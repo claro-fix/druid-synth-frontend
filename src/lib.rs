@@ -14,7 +14,6 @@ mod a11y_audio_help;
 pub mod audio_cues;
 pub mod bootstrap;
 pub mod color_utils;
-pub mod style;
 mod components;
 pub mod contexts;
 mod core;
@@ -33,6 +32,7 @@ mod primes;
 pub mod render_dispatcher;
 pub mod render_orchestrator;
 pub mod scale_validation; // Task 63: render size validation helpers
+pub mod style;
 pub mod ui_constants;
 pub mod url_fragment_codec;
 #[cfg(feature = "test-api")]
@@ -402,21 +402,7 @@ pub fn mount_app_for_tests() {
 
 #[cfg(all(target_arch = "wasm32", feature = "test-api"))]
 pub fn mount_pip_nav_for_tests() {
-    use yew::prelude::*;
-    use crate::components::pip_nav::PipNav;
-    use crate::components::split_layout::PageKind;
-
-    #[function_component(PipHarness)]
-    fn pip_harness() -> Html {
-        let page = use_state(|| PageKind::Settings);
-        let on_change = {
-            let page = page.clone();
-            Callback::from(move |p: PageKind| page.set(p))
-        };
-        html! { <PipNav current={*page} on_change={on_change} /> }
-    }
-
-    yew::Renderer::<PipHarness>::new().render();
+    mount_shell_for_tests();
 }
 
 pub use crate::components::split_layout::SplitLayout as PublicSplitLayout;
