@@ -1,4 +1,9 @@
 ## Unreleased
+### Changed (Task 110 – dead UI removal)
+- SplitLayout sidebar is now creator-only: removed Settings/Creator/Export tab navigation (PipNav) and retired Settings/Export panel rendering from the active UI.
+- Moved top controls into the sidebar header: Hide, UI theme selector, canvas shape toggle, canvas background toggle, and Download.
+- Updated wasm harness/tests that referenced pip tabs to target creator-only top controls.
+
 ### Added (Task 109 – OKLCH color picker harmonies)
 - Color picker refactored to an OKLCH-first workflow with a lightness/chroma plane, hue slider, and explicit OKLCH numeric fields.
 - Added OKLCH-native harmony modes: Tonal, Saturation, Perceptual Ramp, Contrast Pair, Orbit, and Spiral; kept classic hue harmonies available.

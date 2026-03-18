@@ -17,11 +17,11 @@ The left sidebar is organized into discrete panels sharing a common visual chrom
 
 | Panel | Test ID | Purpose |
 |-------|---------|---------|
-| Settings | `panel-settings` | Presets list plus app settings (theme, render policy, history, export defaults, shortcuts) |
-| Creator | `panel-creator` | Layers, active layer controls, inspector (authoring stack) |
-| Export | `panel-export` | Canvas sizing plus render/export cluster |
+| Creator | `panel-creator` | Presets, layers, active layer controls, inspector (authoring stack) |
 
-Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render & export actions (Render button when Manual, Download, status line) are now unified inside the PF Synth Controls panel via the `RenderExportCluster` component. Theta/domain (window) controls migrated here from the Settings panel for tighter composition feedback.
+Settings and Export tabs were removed from the sidebar UI. The top sidebar toolbar now hosts Hide, UI theme toggle, canvas shape toggle, canvas background toggle, and Download.
+
+Panels use class `pfse-panel`; internal vertical spacing uses `stack-12`. Render & export actions (Render button when Manual, Download, status line) are now unified inside the PF Synth Controls panel via the `RenderExportCluster` component. Theta/domain (window) controls migrated here from the deprecated Settings panel for tighter composition feedback.
 
 ### Theta Domain Validation (Task 60)
 The Theta Window section validates custom bounds before committing:
@@ -65,7 +65,7 @@ Key modules (frontend):
 - Object URL LRU cache (revokes on eviction) to avoid accumulating blobs.
 - Toast notifications for size limit violations (non-blocking) and destructive operations. Global toast system (`ToastHost` + `ToastApi`) provides accessible (aria-live="polite") messages with optional action buttons (e.g., Undo for Counts→Binary).
 - Optional persistence (`--features persist`) for view state & activation edits.
-- Settings Panel (App Config): theme; render policy + debounce; history K/max; canvas recent toggle; zoom snaps (normalized to [0.25, 6.0]); theta window defaults + custom min/max (interactive editing now lives in PF Synth Controls); export defaults; audio cues toggle. Deterministic persistence to flat pfse:* keys with on-blur normalization and polite toasts.
+- Creator-first shell: top sidebar toolbar includes Hide, UI theme toggle, canvas shape toggle, canvas background toggle, and Download. Image size and authoring controls remain in the Creator panel.
 - SDIF import/export stubs (toward deeper integration with `south_north`).
  - Presets panel (Gallery): list presets, Save current (optional strict conflict handling), and Delete selected; integrates with backend CRUD.
 
@@ -326,11 +326,11 @@ The next‑generation SplitLayout shell is now the default UI (legacy gating rem
 
 Left panels with stable test hooks:
 ```
-| Controls (Settings / Creator / Export)    |  | Primary Canvas Row |
+| Controls (Creator only)                   |  | Primary Canvas Row |
 |-------------------------------------------|  |--------------------|
-| (scrollable)                              |  | History Strip      |
+| Presets + authoring panels (scrollable)   |  | History Strip      |
 ```
-Navigation uses `PipNav` (Settings / Creator / Export) and panels expose data‑testids for QA.
+The sidebar header hosts Hide, UI theme toggle, canvas shape toggle, canvas background toggle, and Download. Creator panels expose data-testids for QA.
 
 ### Resizable gutter and accessibility
 - The left/right panes are separated by a focusable vertical separator (role="separator", aria-orientation="vertical").
