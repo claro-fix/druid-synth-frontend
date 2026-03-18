@@ -102,8 +102,8 @@ pub fn split_layout() -> Html {
     }
     // Note: activations_edit is kept in sync by grid on commit and via length-sync above.
     // Radius params: bias fixed at 0.0 (hidden), scale from settings with default
-    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
-    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 512));
+    let width_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 768));
+    let height_px_state = use_state(|| crate::persistence::get_u32(crate::persistence::keys::DEFAULT_RENDER_PX, 768));
     let orientation_state = use_state(|| crate::components::canvas_settings_section::Orientation::Square);
     let aspect_value_state = use_state(|| "1:1".to_string());
     let scale_px_state = use_state(|| (*width_px_state).max(*height_px_state));
@@ -480,9 +480,9 @@ pub fn split_layout() -> Html {
             <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
                 <div class="rail-header">
                     <div class="rail-title">{"Synthesizer Controls"}</div>
-                    <div class="image-size-group controls-group" data-testid="panel-creator-image-size" role="region" aria-label="Image size">
-                        <header class="section-heading" for="creator-image-size-select" data-testid="panel-creator-image-size-label"><span style="margin-right: 4px;">{"🖼️"}</span>{"Image Size"}</header>
-                        <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select" style="flex:1;"
+                    <div class="image-size-group" data-testid="panel-creator-image-size" role="region" aria-label="Image size" style="display: flex; align-items: center; gap: var(--pfse-spacing-2);">
+                        <span style="font-size: 0.875rem;">{"Image Size"}</span>
+                        <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select" style="flex:1; max-width: 200px;"
                             onchange={
                                 Callback::from({
                                     let orientation_state = orientation_state.clone();
@@ -536,8 +536,6 @@ pub fn split_layout() -> Html {
                             { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px == *scale_px_state}>{ format!("{} px", px) }</option> }) }
                         </select>
                     </div>
-                </div>
-                </div>
                 </div>
                 <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                     preset={preset.clone()}

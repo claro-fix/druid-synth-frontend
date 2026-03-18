@@ -678,7 +678,7 @@ pub fn activations_grid(props: &Props) -> Html {
             Callback::from(move |_e: MouseEvent| {
                 let mut a = (*a_state).clone();
                 let prev = a[cell_index];
-                a[cell_index] = (a[cell_index] + 1.0).max(0.0).round();
+                a[cell_index] = (a[cell_index] + 1.0).min(3.0).max(0.0).round();
                 a_state.set(a.clone());
                 let mut s = (*edit_state).clone();
                 s[cell_index] = format!("{}", a[cell_index] as u32);

@@ -103,9 +103,17 @@ pub fn activation_card(props: &ActivationCardProps) -> Html {
                                 { if props.is_muted { html! { "🙈" } } else { html! { "👁️" } } }
                             </span>
                         </button>
-                        <button class="activation-btn activation-btn--inc" aria-label={format!("Increase coefficient {}", props.header_index)} onclick={props.on_inc.clone()} data-testid={format!("activation-inc-{}", props.header_index)}>
-                            <span aria-hidden="true">{"+"}</span>
-                        </button>
+                        {
+                            if props.value_display.parse::<u32>().unwrap_or(0) < 3 {
+                                html! {
+                                    <button class="activation-btn activation-btn--inc" aria-label={format!("Increase coefficient {}", props.header_index)} onclick={props.on_inc.clone()} data-testid={format!("activation-inc-{}", props.header_index)}>
+                                        <span aria-hidden="true">{"+"}</span>
+                                    </button>
+                                }
+                            } else {
+                                html! {}
+                            }
+                        }
                     </div>
                 </div>
             </div>
