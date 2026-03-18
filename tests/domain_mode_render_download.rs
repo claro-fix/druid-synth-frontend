@@ -56,6 +56,7 @@ async fn domain_modes_render_and_download() {
         fsync_writes: false,
         render_timeout_ms: 30_000,
         max_render_px: 1_600,
+        max_render_concurrency: 4,
     };
     cfg.ensure_dirs().unwrap();
     let app = pf_synth_backend::build_app(&cfg);
