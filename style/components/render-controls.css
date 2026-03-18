@@ -23,6 +23,8 @@
 /* Scale Section (Task 63) */
 .scale-section { display: flex; flex-direction: column; gap: var(--pfse-spacing-3); }
 .scale-section .controls-group { display: flex; align-items: center; gap: var(--pfse-spacing-2); flex-wrap: wrap; }
+/* Radius constant for consistent small rounded corners */
+:root { --pfse-radius-xs: 4px; }
 .scale-section .section-heading { font-size: var(--pfse-font-size-h3); font-weight: 600; color: var(--pfse-text-high); }
 .scale-section label.label { font-size: var(--pfse-font-size-body); color: var(--pfse-text-high); }
 .scale-section .hint { font-size: 12px; color: var(--pfse-text-muted); }

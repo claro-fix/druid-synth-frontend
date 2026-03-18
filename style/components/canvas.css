@@ -15,8 +15,13 @@
 .canvas-slot.bg-dark { background: #000; color: var(--pfse-text-high); }
 .canvas-image.rounded { border-radius: 50%; }
 
+/* Image size select label */
+.image-size-group { display: inline-flex; flex-direction: column; gap: var(--pfse-spacing-1); align-items: flex-start; }
+.image-size-label { font-size: var(--pfse-font-size-sm); color: var(--pfse-text-muted); font-weight: 500; letter-spacing: 0.5px; }
+
 /* Simple toggle button styles for canvas shape (UI-only) */
-.canvas-shape-toggle { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
-.canvas-bg-toggle { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
-.icon-btn { background: transparent; border: none; padding: 4px 6px; font-size: 14px; cursor: pointer; color: var(--pfse-text-high); }
-.icon-btn:focus { outline: 2px solid color-mix(in srgb, var(--pfse-accent) 80%, transparent); outline-offset: 2px; }
+.toggle-group { display: inline-flex; gap: 0; align-items: center; border: 1px solid var(--pfse-border-secondary); border-radius: var(--pfse-radius-sm); padding: 2px; background: var(--pfse-surface-primary); }
+.icon-btn { background: transparent; border: 1px solid transparent; padding: 6px 8px; font-size: 14px; cursor: pointer; color: var(--pfse-text-high); border-radius: var(--pfse-radius-xs); transition: background var(--pfse-anim-micro) var(--pfse-ease-standard), border-color var(--pfse-anim-micro) var(--pfse-ease-standard), color var(--pfse-anim-micro) var(--pfse-ease-standard); }
+.icon-btn:hover { background: color-mix(in srgb, var(--pfse-accent-primary) 8%, var(--pfse-surface-primary) 92%); border-color: var(--pfse-border-primary); }
+.icon-btn[aria-pressed="true"] { border-color: var(--pfse-accent-primary); background: color-mix(in srgb, var(--pfse-accent-primary) 16%, var(--pfse-surface-primary) 84%); color: var(--pfse-accent-primary); font-weight: 600; }
+.icon-btn:focus { outline: 2px solid var(--pfse-focus-ring-color); outline-offset: 1px; }

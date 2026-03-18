@@ -70,29 +70,6 @@ pub fn sizing_panel(props: &SizingPanelProps) -> Html {
                     </div>
                 </div>
             </div>
-
-            <div class="panel panel--compact sizing-panel-c" data-testid="panel-sizing-c-panel" role="region" aria-label="C Intensity" style="margin-top:var(--pfse-spacing-2);">
-                <div class="yarn-row">
-                    <label for="p-c" class="yarn-label" data-testid="panel-sizing-c">{"C"}</label>
-                    <div class="yarn-slider" style="flex:1;" data-testid="p-c">
-                        <DiscreteNumberSlider
-                            id={Some("p-c".to_string())}
-                            name={Some("p-c".to_string())}
-                            aria_label={Some("Intensity C".to_string())}
-                            value={*props.c_state as f64}
-                            min={C_MIN as f64}
-                            max={C_MAX as f64}
-                            d_step={(C_MAX - C_MIN) as usize}
-                            show_ratio={false}
-                            show_fraction_value={false}
-                            show_value_meta={false}
-                            on_commit={on_c_commit}
-                            d_step_options={vec![]}
-                        />
-                    </div>
-                    <div data-testid="panel-sizing-c-value" class="yarn-value">{ format!("{}", *props.c_state) }</div>
-                </div>
-            </div>
         </div>
     }
 }

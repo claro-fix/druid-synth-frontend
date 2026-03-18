@@ -480,9 +480,12 @@ pub fn split_layout() -> Html {
             <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
                 <div class="rail-header">
                     <div class="rail-title">{"Synthesizer Controls"}</div>
-                    <div class="controls-group" role="group" aria-label="Image size">
-                        <label class="label" for="creator-image-size-select">{"Image size"}</label>
-                        <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select"
+                    <div class="image-size-group" data-testid="panel-creator-image-size" role="region" aria-label="Image size">
+                        <label for="creator-image-size-select" class="image-size-label">{"Image Size"}</label>
+                        <div class="panel panel--compact" style="margin-top:0;">
+                        <div class="yarn-row">
+                            <label class="yarn-label" for="creator-image-size-select" data-testid="panel-creator-image-size-label">{"🖼️"}</label>
+                            <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select" style="flex:1;"
                             onchange={
                                 Callback::from({
                                     let orientation_state = orientation_state.clone();
@@ -536,6 +539,8 @@ pub fn split_layout() -> Html {
                             { for PRESETS.iter().map(|px| html!{ <option value={px.to_string()} selected={*px == *scale_px_state}>{ format!("{} px", px) }</option> }) }
                         </select>
                     </div>
+                </div>
+                </div>
                 </div>
                 <crate::components::pf_synth_controls_panel::PfSynthControlsPanel
                     preset={preset.clone()}
@@ -1059,13 +1064,13 @@ pub fn split_layout() -> Html {
                 <div class={classes!("splitlayout-left", if *dock_open { "dock-open" } else { "dock-closed" })} data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Sidebar controls">
                         <button class="splitlayout-hide-btn" aria-label="Hide sidebar" onclick={on_hide_dock.clone()}>{"Hide"}</button>
-                        <div class="canvas-shape-toggle" role="group" aria-label="Canvas shape" data-testid="canvas-shape-toggle">
-                            <button class="icon-btn" aria-label="Square canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
-                            <button class="icon-btn" aria-label="Round canvas" onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
+                        <div class="toggle-group" role="group" aria-label="Canvas shape" data-testid="canvas-shape-toggle">
+                            <button class="icon-btn" aria-label="Square canvas" aria-pressed={(!*is_rounded).to_string()} onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
+                            <button class="icon-btn" aria-label="Round canvas" aria-pressed={(*is_rounded).to_string()} onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
                         </div>
-                        <div class="canvas-bg-toggle" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
-                            <button class="icon-btn" aria-label="Light canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
-                            <button class="icon-btn" aria-label="Dark canvas" onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
+                        <div class="toggle-group" role="group" aria-label="Canvas background" data-testid="canvas-bg-toggle">
+                            <button class="icon-btn" aria-label="Light canvas" aria-pressed={(!*canvas_bg_dark).to_string()} onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(false) })}>{"☀"}</button>
+                            <button class="icon-btn" aria-label="Dark canvas" aria-pressed={(*canvas_bg_dark).to_string()} onclick={Callback::from({ let canvas_bg_dark = canvas_bg_dark.clone(); move |_| canvas_bg_dark.set(true) })}>{"☾"}</button>
                         </div>
                         <div class="splitlayout-theme-toggle" data-testid="ui-theme-toggle">
                             <label class="sr-only" for="splitlayout-theme-select">{"Toggle UI theme"}</label>
