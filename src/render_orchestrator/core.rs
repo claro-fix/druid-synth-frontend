@@ -120,6 +120,13 @@ impl OrchestratorCore {
 mod core_tests {
     use super::*;
 
+    fn executing_core(hash: &str) -> (OrchestratorCore, u64, String) {
+        let mut core = OrchestratorCore::new(25);
+        core.request(0, RenderTrigger::SettingsChanged, hash.to_string());
+        let (req_id, scheduled_hash, _trigger) = core.mark_executing().expect("request should be executing");
+        (core, req_id, scheduled_hash)
+    }
+
     #[test]
     fn single_execution_per_burst_with_same_hash() {
         let mut core = OrchestratorCore::new(100);
@@ -139,5 +146,66 @@ mod core_tests {
         assert_eq!(core.metrics.executed, 1);
         core.request(now + 1, RenderTrigger::SettingsChanged, "h".into());
         assert_eq!(core.metrics.skipped_hash_match, 1);
+    }
+
+    #[test]
+    fn complete_returns_no_in_flight_without_mutating_last_hash() {
+        let mut core = OrchestratorCore::new(100);
+        core.last_render_hash = Some("prior".into());
+
+        let outcome = core.complete(7, "new".into(), Some(9));
+
+        assert_eq!(outcome, CompletionOutcome::NoInFlight);
+        assert_eq!(core.last_render_hash.as_deref(), Some("prior"));
+        assert_eq!(core.metrics.last_latency_ms, None, "latency should not update when no request is active");
+        assert_eq!(core.metrics.dropped_stale, 1);
+    }
+
+    #[test]
+    fn complete_superseded_clears_in_flight_without_committing_hash() {
+        let (mut core, req_id, _hash) = executing_core("h1");
+        core.pending_hash = Some("h2".into());
+
+        let outcome = core.complete(req_id, "h1".into(), Some(10));
+
+        assert_eq!(outcome, CompletionOutcome::SupersededByPending);
+        assert_eq!(core.in_flight_req_id, None);
+        assert!(!core.metrics.in_flight);
+        assert_eq!(core.last_render_hash, None, "superseded completion must not commit final hash");
+        assert_eq!(core.metrics.last_latency_ms, None, "superseded completion must not commit latency");
+    }
+
+    #[test]
+    fn stale_request_id_does_not_clear_active_in_flight() {
+        let (mut core, req_id, hash) = executing_core("h1");
+
+        let outcome = core.complete(req_id + 1, hash, Some(4));
+
+        assert_eq!(outcome, CompletionOutcome::StaleRequestId);
+        assert_eq!(core.in_flight_req_id, Some(req_id), "stale completion must not clear active request");
+        assert!(core.metrics.in_flight, "stale completion keeps request active");
+        assert_eq!(core.metrics.last_latency_ms, None);
+    }
+
+    #[test]
+    fn latency_window_updates_only_on_accepted_and_is_bounded() {
+        let (mut core, req_id, hash) = executing_core("h1");
+        assert_eq!(core.complete(req_id + 1, hash.clone(), Some(1)), CompletionOutcome::StaleRequestId);
+        assert!(core.metrics.latency_window.is_empty(), "stale completion must not record latency");
+
+        let accepted = core.complete(req_id, hash, Some(11));
+        assert_eq!(accepted, CompletionOutcome::Accepted);
+        assert_eq!(core.metrics.last_latency_ms, Some(11));
+        assert_eq!(core.metrics.latency_window, vec![11]);
+
+        for idx in 0..25_u32 {
+            core.request((idx + 1) as u64, RenderTrigger::SettingsChanged, format!("h{}", idx));
+            let (rid, h, _) = core.mark_executing().expect("request should execute");
+            assert_eq!(core.complete(rid, h, Some(idx)), CompletionOutcome::Accepted);
+        }
+
+        assert_eq!(core.metrics.latency_window.len(), 20, "latency window must stay bounded");
+        assert_eq!(core.metrics.latency_window.first().copied(), Some(5));
+        assert_eq!(core.metrics.latency_window.last().copied(), Some(24));
     }
 }
