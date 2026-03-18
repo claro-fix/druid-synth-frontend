@@ -120,6 +120,20 @@ pub fn split_layout() -> Html {
     let download_in_progress = use_state(|| false);
     // Parameter C state (placeholder scalar until full pairing logic integrated)
     let c_state = use_state(|| C_MIN);
+    // Guard to prevent initial local default C from overwriting restored hash values.
+    let c_writeback_enabled = use_state(|| false);
+    // First-entry args from CanvasDocument are the source of truth for URL-restored c/evolution/yarn.
+    let first_entry_args = canvas_store.as_ref().and_then(|store| {
+        (*store.doc).entries.first().map(|entry| {
+            (
+                entry.args.c,
+                entry.args.e_alpha as f32,
+                entry.args.e_beta as f32,
+                entry.args.y_alpha as f32,
+                entry.args.y_beta as f32,
+            )
+        })
+    });
     // Recent render args log (for dev inspection)
     let render_args_log = use_state(|| Vec::<crate::RenderArgs>::new());
     // Current render size tier derived from scale_px_state
@@ -136,6 +150,53 @@ pub fn split_layout() -> Html {
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
     #[cfg(not(target_arch = "wasm32"))]
     let live_preview_canvas: Option<HtmlCanvasElement> = None;
+
+    // Hydrate local UI state from restored canvas args so controls reflect hash-loaded state.
+    {
+        let preset = preset.clone();
+        let c_state = c_state.clone();
+        let c_writeback_enabled = c_writeback_enabled.clone();
+        use_effect_with((restore_status, first_entry_args), move |(status, args_opt): &(RestoreStatus, Option<(u32, f32, f32, f32, f32)>)| {
+            let cleanup = || ();
+            if matches!(status, RestoreStatus::Pending) {
+                return cleanup;
+            }
+
+            if let Some((c_raw, e_alpha, e_beta, y_alpha, y_beta)) = *args_opt {
+                let c_next = c_raw.clamp(crate::validation::C_MIN, crate::validation::C_MAX);
+                if *c_state != c_next {
+                    c_state.set(c_next);
+                }
+
+                let mut p = (*preset).clone();
+                let mut changed = false;
+                if (p.evolution.alpha - e_alpha).abs() > f32::EPSILON {
+                    p.evolution.alpha = e_alpha;
+                    changed = true;
+                }
+                if (p.evolution.beta - e_beta).abs() > f32::EPSILON {
+                    p.evolution.beta = e_beta;
+                    changed = true;
+                }
+                if (p.yarn.alpha - y_alpha).abs() > f32::EPSILON {
+                    p.yarn.alpha = y_alpha;
+                    changed = true;
+                }
+                if (p.yarn.beta - y_beta).abs() > f32::EPSILON {
+                    p.yarn.beta = y_beta;
+                    changed = true;
+                }
+                if changed {
+                    preset.set(p);
+                }
+            }
+
+            if !*c_writeback_enabled {
+                c_writeback_enabled.set(true);
+            }
+            cleanup
+        });
+    }
 
     // Keep CanvasDocument canvas_size and placement output sizes in sync with UI dimensions.
     {
@@ -158,11 +219,16 @@ pub fn split_layout() -> Html {
         });
     }
 
-    // Keep CanvasDocument args.c in sync with the slider state.
+    // Keep CanvasDocument args.c in sync with the slider state after initial hydration.
     {
         let canvas_store = canvas_store.clone();
         let c_state = c_state.clone();
-        use_effect_with(*c_state, move |c_val: &u32| {
+        let c_writeback_enabled = c_writeback_enabled.clone();
+        use_effect_with((*c_state, *c_writeback_enabled), move |(c_val, writeback_enabled): &(u32, bool)| {
+            let cleanup = || ();
+            if !*writeback_enabled {
+                return cleanup;
+            }
             if let Some(store) = canvas_store.as_ref() {
                 let mut doc = (*store.doc).clone();
                 let mut changed = false;
@@ -176,7 +242,7 @@ pub fn split_layout() -> Html {
                     store.doc.set(doc);
                 }
             }
-            || ()
+            cleanup
         });
     }
     let on_execute = {
