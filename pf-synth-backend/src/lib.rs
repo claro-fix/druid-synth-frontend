@@ -20,7 +20,10 @@ use tower_http::services::ServeDir;
 use axum::middleware as ax_mw;
 use tower_http::cors::{CorsLayer, Any, AllowOrigin};
 use routes::health;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 use crate::errors::ApiError;
 use pf_synth_shared::CanvasDocument;
 // South North rendering API (params-only)
@@ -28,6 +31,21 @@ use pf_synth_shared::CanvasDocument;
 #[derive(Clone)]
 struct AppState {
     cfg: Arc<config::Config>,
+    render_gate: Arc<tokio::sync::Semaphore>,
+    render_active_jobs: Arc<AtomicUsize>,
+    render_queued_jobs: Arc<AtomicUsize>,
+}
+
+fn decrement_counter(counter: &AtomicUsize) -> usize {
+    loop {
+        let current = counter.load(Ordering::SeqCst);
+        if current == 0 {
+            return 0;
+        }
+        if counter.compare_exchange(current, current - 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            return current - 1;
+        }
+    }
 }
 
 pub fn build_app(cfg: &config::Config) -> Router {
@@ -42,7 +60,12 @@ pub fn build_app(cfg: &config::Config) -> Router {
         }
     };
 
-    let state = AppState { cfg: Arc::new(cfg.clone()) };
+    let state = AppState {
+        cfg: Arc::new(cfg.clone()),
+        render_gate: Arc::new(tokio::sync::Semaphore::new(cfg.max_render_concurrency as usize)),
+        render_active_jobs: Arc::new(AtomicUsize::new(0)),
+        render_queued_jobs: Arc::new(AtomicUsize::new(0)),
+    };
 
     // Static expected assets for parity debug (PNG files). Directory path relative to working dir.
     let expected_dir = std::path::PathBuf::from("./data/renders/halves_expected");
@@ -54,6 +77,7 @@ pub fn build_app(cfg: &config::Config) -> Router {
         .route("/api/presets", get(list_presets_handler).post(post_preset))
         .route("/api/presets/:hash", get(get_preset_by_hash).delete(delete_preset_by_hash))
         .route("/api/limits", get(get_limits))
+        .route("/api/render_queue", get(get_render_queue))
         .route("/api/render_doc", post(render_doc))
         // test helpers
         .route("/test/force_error", get(force_error))
@@ -73,8 +97,23 @@ struct LimitsBody {
     render_timeout_ms: u64,
 }
 
+#[derive(serde::Serialize)]
+struct RenderQueueBody {
+    max_concurrency: u32,
+    active_jobs: usize,
+    queued_jobs: usize,
+}
+
 async fn get_limits(State(state): State<AppState>) -> Result<Json<LimitsBody>, ApiError> {
     Ok(Json(LimitsBody { max_render_px: state.cfg.max_render_px, render_timeout_ms: state.cfg.render_timeout_ms }))
+}
+
+async fn get_render_queue(State(state): State<AppState>) -> Result<Json<RenderQueueBody>, ApiError> {
+    Ok(Json(RenderQueueBody {
+        max_concurrency: state.cfg.max_render_concurrency,
+        active_jobs: state.render_active_jobs.load(Ordering::SeqCst),
+        queued_jobs: state.render_queued_jobs.load(Ordering::SeqCst),
+    }))
 }
 
 /// Canvas pixel dimensions for `/api/render_doc`.
@@ -129,15 +168,56 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
     let doc = body.document;
     let size = (body.size.width as usize, body.size.height as usize);
     let timeout_ms = state.cfg.render_timeout_ms;
+    let max_concurrency = state.cfg.max_render_concurrency;
+
+    let queued_now = state.render_queued_jobs.fetch_add(1, Ordering::SeqCst) + 1;
+    tracing::info!(
+        target: "pf-backend",
+        queued_jobs = queued_now,
+        active_jobs = state.render_active_jobs.load(Ordering::SeqCst),
+        max_concurrency,
+        "render_doc queue_enter"
+    );
+
+    let permit = match state.render_gate.clone().acquire_owned().await {
+        Ok(p) => p,
+        Err(_) => {
+            decrement_counter(state.render_queued_jobs.as_ref());
+            return Err(ApiError::Internal { detail: Some("render gate unavailable".into()) });
+        }
+    };
+    let queued_after = decrement_counter(state.render_queued_jobs.as_ref());
+    let active_after_acquire = state.render_active_jobs.fetch_add(1, Ordering::SeqCst) + 1;
+    tracing::info!(
+        target: "pf-backend",
+        queued_jobs = queued_after,
+        active_jobs = active_after_acquire,
+        max_concurrency,
+        "render_doc permit_acquired"
+    );
 
     enum RenderDocFailure {
         Panic,
         Encode,
     }
 
+    tracing::info!(
+        target: "pf-backend",
+        width = size.0,
+        height = size.1,
+        include_label,
+        "render_doc render_start"
+    );
+
     let render_task = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, usize, usize), RenderDocFailure> {
         if std::env::var("PFSE_RENDER_DOC_FAIL").ok().as_deref() == Some("panic") {
             panic!("forced render_doc panic");
+        }
+
+        if let Some(delay_ms) = std::env::var("PFSE_RENDER_DOC_DELAY_MS").ok().and_then(|s| s.parse::<u64>().ok()) {
+            if delay_ms > 0 {
+                std::thread::sleep(Duration::from_millis(delay_ms));
+            }
         }
 
         let mut canvas = south_north::canvas::Canvas::new(size);
@@ -163,14 +243,48 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
         Ok((png_bytes, frame.width, frame.height))
     });
 
-    let (png_bytes, _w, _h) = match tokio::time::timeout(Duration::from_millis(timeout_ms), render_task).await {
-        Err(_elapsed) => return Err(ApiError::Timeout),
-        Ok(joined) => match joined {
+    let (join_tx, join_rx) = tokio::sync::oneshot::channel::<Result<Result<(Vec<u8>, usize, usize), RenderDocFailure>, tokio::task::JoinError>>();
+    let active_jobs = state.render_active_jobs.clone();
+    tokio::spawn(async move {
+        let joined = render_task.await;
+        let active_after_finish = decrement_counter(active_jobs.as_ref());
+        tracing::info!(
+            target: "pf-backend",
+            active_jobs = active_after_finish,
+            "render_doc render_finish"
+        );
+        let _ = join_tx.send(joined);
+        drop(permit);
+    });
+
+    let (png_bytes, _w, _h) = match tokio::time::timeout(Duration::from_millis(timeout_ms), join_rx).await {
+        Err(_elapsed) => {
+            tracing::warn!(
+                target: "pf-backend",
+                active_jobs = state.render_active_jobs.load(Ordering::SeqCst),
+                queued_jobs = state.render_queued_jobs.load(Ordering::SeqCst),
+                timeout_ms,
+                "render_doc timeout"
+            );
+            return Err(ApiError::Timeout);
+        }
+        Ok(Err(_closed)) => {
+            tracing::warn!(target: "pf-backend", "render_doc join channel closed");
+            return Err(ApiError::Internal { detail: Some("render task join channel closed".into()) });
+        }
+        Ok(Ok(joined)) => match joined {
             Ok(Ok(res)) => res,
-            Ok(Err(RenderDocFailure::Panic)) => return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() }),
-            Ok(Err(RenderDocFailure::Encode)) => return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() }),
+            Ok(Err(RenderDocFailure::Panic)) => {
+                tracing::warn!(target: "pf-backend", "render_doc panic during render");
+                return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() });
+            }
+            Ok(Err(RenderDocFailure::Encode)) => {
+                tracing::warn!(target: "pf-backend", "render_doc encode validation failure");
+                return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() });
+            }
             Err(e) => {
                 if e.is_panic() {
+                    tracing::warn!(target: "pf-backend", "render_doc join panic");
                     return Err(ApiError::RenderFailed { code: "render_failed".into(), message: "render failed".into() });
                 }
                 return Err(ApiError::Internal { detail: Some(format!("render task join error: {}", e)) });
@@ -185,6 +299,13 @@ async fn render_doc(State(state): State<AppState>, payload: Result<Json<RenderDo
         .header(axum::http::header::CACHE_CONTROL, "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0")
         .body(axum::body::Body::from(png_bytes))
         .unwrap();
+
+    tracing::info!(
+        target: "pf-backend",
+        active_jobs = state.render_active_jobs.load(Ordering::SeqCst),
+        queued_jobs = state.render_queued_jobs.load(Ordering::SeqCst),
+        "render_doc response_ok"
+    );
 
     Ok(resp.into_response())
 }

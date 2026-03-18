@@ -14,6 +14,7 @@ async fn get_limits_returns_configured_values() {
         fsync_writes: true,
         render_timeout_ms: 1234,
         max_render_px: 2048,
+        max_render_concurrency: 4,
     };
     let app = build_app(&cfg);
     let resp = app.clone().oneshot(axum::http::Request::builder().uri("/api/limits").body(axum::body::Body::empty()).unwrap()).await.unwrap();

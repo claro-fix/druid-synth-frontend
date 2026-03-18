@@ -15,6 +15,7 @@ fn temp_config() -> Config {
         bind_addr: "127.0.0.1:0".to_string(),
         max_render_px: 4096,
         render_timeout_ms: 10_000,
+        max_render_concurrency: 4,
         fsync_writes: false,
     }
 }

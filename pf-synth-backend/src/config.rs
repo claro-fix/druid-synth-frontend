@@ -12,6 +12,7 @@ pub struct Config {
     pub fsync_writes: bool,
     pub render_timeout_ms: u64,
     pub max_render_px: u32,
+    pub max_render_concurrency: u32,
 }
 
 impl Config {
@@ -24,6 +25,7 @@ impl Config {
         let fsync_writes = env::var("FSYNC_WRITES").ok().map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(true);
         let render_timeout_ms = env::var("RENDER_TIMEOUT_MS").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(20_000);
         let max_render_px = env::var("MAX_RENDER_PX").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(5_600);
+        let max_render_concurrency = env::var("MAX_RENDER_CONCURRENCY").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(4);
 
         let cfg = Self {
             data_dir: PathBuf::from(&data_dir),
@@ -34,6 +36,7 @@ impl Config {
             fsync_writes,
             render_timeout_ms,
             max_render_px,
+            max_render_concurrency,
         };
         cfg
     }
@@ -68,6 +71,9 @@ impl Config {
         }
         if self.max_render_px == 0 {
             bail!("MAX_RENDER_PX must be > 0")
+        }
+        if self.max_render_concurrency == 0 {
+            bail!("MAX_RENDER_CONCURRENCY must be > 0")
         }
         Ok(())
     }

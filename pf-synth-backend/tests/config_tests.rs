@@ -29,6 +29,7 @@ fn config_from_env_defaults_and_overrides() {
         assert_eq!(cfg.index_name, "index-local.json");
         assert_eq!(cfg.allow_origin, None);
         assert_eq!(cfg.bind_addr, "127.0.0.1:8080");
+        assert_eq!(cfg.max_render_concurrency, 4);
     });
 
     with_env(
@@ -64,6 +65,7 @@ fn config_ensure_dirs_creates_directories() {
         fsync_writes: true,
         render_timeout_ms: 20_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     cfg.ensure_dirs().unwrap();
     assert!(data_dir.is_dir());
@@ -82,6 +84,7 @@ fn config_validate_checks_bind_addr_and_origin() {
         fsync_writes: true,
         render_timeout_ms: 20_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     assert!(cfg.validate().is_err());
 
@@ -105,6 +108,7 @@ async fn internal_error_includes_trace_id_and_cors() {
         fsync_writes: true,
         render_timeout_ms: 20_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     let app = build_app(&cfg);
     let req = axum::http::Request::builder().uri("/test/force_error").header("Origin", "http://foo").body(axum::body::Body::empty()).unwrap();
@@ -131,6 +135,7 @@ async fn limits_endpoint_exposes_config() {
         fsync_writes: true,
         render_timeout_ms: 1_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     let app = build_app(&cfg);
     let req = axum::http::Request::builder().uri("/api/limits").body(axum::body::Body::empty()).unwrap();
@@ -154,6 +159,7 @@ async fn force_timeout_route_is_quick() {
         fsync_writes: true,
         render_timeout_ms: 20_000, // value irrelevant here
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     let app = build_app(&cfg);
     let req = axum::http::Request::builder().uri("/test/force_timeout").body(axum::body::Body::empty()).unwrap();
@@ -171,6 +177,7 @@ async fn cors_restricts_to_listed_origins() {
         fsync_writes: true,
         render_timeout_ms: 20_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     };
     let app = build_app(&cfg);
     // Allowed origin should echo ACAO
@@ -181,4 +188,20 @@ async fn cors_restricts_to_listed_origins() {
     let req = axum::http::Request::builder().uri("/health").header("Origin", "https://nope.com").body(axum::body::Body::empty()).unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
     assert!(resp.headers().get("access-control-allow-origin").is_none());
+}
+
+#[test]
+fn config_validate_rejects_zero_max_render_concurrency() {
+    let cfg = Config {
+        data_dir: "/tmp".into(),
+        render_tmp_dir: "/tmp".into(),
+        index_name: "i.json".into(),
+        allow_origin: None,
+        bind_addr: "127.0.0.1:0".into(),
+        fsync_writes: true,
+        render_timeout_ms: 20_000,
+        max_render_px: 5_600,
+        max_render_concurrency: 0,
+    };
+    assert!(cfg.validate().is_err());
 }

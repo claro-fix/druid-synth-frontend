@@ -9,6 +9,7 @@ use south_north::canvas::{CanvasEntry, CanvasFill, PlacementSpec, RenderMode, St
 use south_north::math::SD;
 use south_north::pf_synth::core::PfSynthArgs;
 use south_north::style::{BlendMode, Color, Stroke};
+use tokio::time::sleep;
 use tower::ServiceExt;
 
 static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -36,6 +37,10 @@ impl Drop for EnvVarGuard {
 }
 
 fn test_cfg(max_render_px: u32) -> Config {
+    test_cfg_with(max_render_px, 20_000, 4)
+}
+
+fn test_cfg_with(max_render_px: u32, render_timeout_ms: u64, max_render_concurrency: u32) -> Config {
     let tmp = tempfile::tempdir().unwrap();
     Config {
         data_dir: tmp.path().join("data"),
@@ -44,9 +49,35 @@ fn test_cfg(max_render_px: u32) -> Config {
         allow_origin: None,
         bind_addr: "127.0.0.1:0".into(),
         fsync_writes: true,
-        render_timeout_ms: 20_000,
+        render_timeout_ms,
         max_render_px,
+        max_render_concurrency,
     }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RenderQueueSnapshot {
+    max_concurrency: u32,
+    active_jobs: u64,
+    queued_jobs: u64,
+}
+
+async fn read_render_queue(app: &axum::Router) -> RenderQueueSnapshot {
+    let req = Request::builder().method("GET").uri("/api/render_queue").body(Body::empty()).unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice::<RenderQueueSnapshot>(&body).expect("render queue payload")
+}
+
+async fn post_render_doc(app: axum::Router, payload: serde_json::Value) -> axum::http::Response<Body> {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/render_doc")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+    app.oneshot(req).await.unwrap()
 }
 
 fn minimal_doc() -> CanvasDocument {
@@ -462,4 +493,105 @@ async fn render_doc_returns_500_on_render_failure() {
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(v.get("code").unwrap(), "render_failed");
     assert_eq!(v.get("message").unwrap(), "render failed");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_queue_monitor_has_stable_fields() {
+    let cfg = test_cfg_with(512, 20_000, 3);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+
+    let snapshot = read_render_queue(&app).await;
+    assert_eq!(snapshot.max_concurrency, 3);
+    assert_eq!(snapshot.active_jobs, 0);
+    assert_eq!(snapshot.queued_jobs, 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_doc_respects_max_render_concurrency() {
+    let cfg = test_cfg_with(512, 20_000, 2);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+    let _delay = EnvVarGuard::set("PFSE_RENDER_DOC_DELAY_MS", "250");
+
+    let payload = serde_json::json!({
+        "document": minimal_doc(),
+        "size": {"width": 64, "height": 64},
+        "include_label": false
+    });
+
+    let mut handles = Vec::new();
+    for _ in 0..5 {
+        let app_clone = app.clone();
+        let payload_clone = payload.clone();
+        handles.push(tokio::spawn(async move { post_render_doc(app_clone, payload_clone).await.status() }));
+    }
+
+    let mut observed_max_active = 0_u64;
+    let mut observed_queued = false;
+    for _ in 0..10 {
+        let snapshot = read_render_queue(&app).await;
+        observed_max_active = observed_max_active.max(snapshot.active_jobs);
+        observed_queued |= snapshot.queued_jobs > 0;
+        sleep(std::time::Duration::from_millis(40)).await;
+    }
+
+    for handle in handles {
+        let status = handle.await.expect("join render task");
+        assert_eq!(status, axum::http::StatusCode::OK);
+    }
+
+    sleep(std::time::Duration::from_millis(30)).await;
+    let drained = read_render_queue(&app).await;
+    assert_eq!(drained.max_concurrency, 2);
+    assert!(observed_max_active <= 2, "active jobs exceeded configured concurrency: {}", observed_max_active);
+    assert!(observed_queued, "expected queued jobs to be observed during burst");
+    assert_eq!(drained.active_jobs, 0);
+    assert_eq!(drained.queued_jobs, 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn render_queue_monitor_recovers_after_timeout_and_panic() {
+    let cfg = test_cfg_with(512, 50, 1);
+    let app = build_app(&cfg);
+    let _lock = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+    let _delay = EnvVarGuard::set("PFSE_RENDER_DOC_DELAY_MS", "200");
+
+    let payload = serde_json::json!({
+        "document": minimal_doc(),
+        "size": {"width": 64, "height": 64},
+        "include_label": false
+    });
+
+    let timeout_resp = post_render_doc(app.clone(), payload.clone()).await;
+    assert_eq!(timeout_resp.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+
+    let queued_req = tokio::spawn({
+        let app_clone = app.clone();
+        let payload_clone = payload.clone();
+        async move { post_render_doc(app_clone, payload_clone).await.status() }
+    });
+    sleep(std::time::Duration::from_millis(20)).await;
+
+    let in_flight = read_render_queue(&app).await;
+    assert_eq!(in_flight.max_concurrency, 1);
+    assert_eq!(in_flight.active_jobs, 1);
+    assert!(in_flight.queued_jobs >= 1);
+
+    let queued_status = queued_req.await.expect("join queued render request");
+    assert_eq!(queued_status, axum::http::StatusCode::GATEWAY_TIMEOUT);
+
+    sleep(std::time::Duration::from_millis(450)).await;
+    let recovered_after_timeout = read_render_queue(&app).await;
+    assert_eq!(recovered_after_timeout.active_jobs, 0);
+    assert_eq!(recovered_after_timeout.queued_jobs, 0);
+
+    let _panic = EnvVarGuard::set("PFSE_RENDER_DOC_FAIL", "panic");
+    let panic_resp = post_render_doc(app.clone(), payload).await;
+    assert_eq!(panic_resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+
+    sleep(std::time::Duration::from_millis(20)).await;
+    let recovered_after_panic = read_render_queue(&app).await;
+    assert_eq!(recovered_after_panic.active_jobs, 0);
+    assert_eq!(recovered_after_panic.queued_jobs, 0);
 }

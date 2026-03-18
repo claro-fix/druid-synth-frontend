@@ -15,6 +15,7 @@ fn temp_config() -> Config {
         fsync_writes: true,
         render_timeout_ms: 10_000,
         max_render_px: 5_600,
+        max_render_concurrency: 4,
     }
 }
 

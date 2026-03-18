@@ -14,6 +14,7 @@ fn temp_config() -> Config {
         // render limits reasonable defaults for tests
         max_render_px: 4096,
         render_timeout_ms: 10_000,
+        max_render_concurrency: 4,
         fsync_writes: false,
     }
 }

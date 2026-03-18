@@ -5,6 +5,7 @@
 ## Endpoints
 - GET /health — liveness probe
 - GET /api/limits — server limits (max_render_px, render_timeout_ms)
+- GET /api/render_queue — render queue monitor (`max_concurrency`, `active_jobs`, `queued_jobs`)
 - POST /api/presets — save preset {preset,name} (local storage)
 - GET /api/presets — list presets
 - GET /api/presets/:hash — fetch preset by hash
@@ -27,6 +28,11 @@
  
 ## Notes
 - PNGs are returned with Content-Type: image/png and Cache-Control: no-store.
+
+## Render Concurrency Controls
+- `MAX_RENDER_CONCURRENCY` (default `4`) controls the maximum number of concurrent backend render jobs.
+- Queue metrics are exposed at `/api/render_queue` for local operational visibility.
+- Existing timeout behavior is preserved; timed out requests return `504`, while queue counters reconcile when background jobs finish.
 # PF Synth Backend
 
 This service provides a simple filesystem-backed API for managing PfSynth presets.
