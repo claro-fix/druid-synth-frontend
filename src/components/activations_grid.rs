@@ -791,7 +791,7 @@ pub fn activations_grid(props: &Props) -> Html {
     };
     let toolbar = html! {
         <div class="toolbar mb-2">
-            <div class="row gap-2 wrap align-end mb-1">
+            <div class="row gap-2 wrap align-start mb-1">
                 <label style="user-select:none; display:flex; align-items:center; gap:6px; font-size:14px;">
                     <input type="checkbox"
                         checked={*hide_empty}

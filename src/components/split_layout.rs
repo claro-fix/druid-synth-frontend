@@ -113,7 +113,7 @@ pub fn split_layout() -> Html {
     let is_rounded = use_state(|| false);
     // UI-only visual toggle: canvas background dark mode (false = light/white, true = dark/black) — not persisted
     // Default changed to dark mode per user preference
-    let canvas_bg_dark = use_state(|| true);
+    let canvas_bg_dark = use_state(|| false);
     // UI theme selector (Dark/Light) moved from Settings UI to the top toolbar.
     let ui_theme = use_state(|| crate::persistence::get_string(crate::persistence::keys::THEME, "Dark"));
     // UI-only download guard: prevent concurrent downloads
@@ -480,12 +480,9 @@ pub fn split_layout() -> Html {
             <div class="rail-card rail-card--stack" role="region" aria-label="Synthesizer Controls" data-testid="panel-active-layer">
                 <div class="rail-header">
                     <div class="rail-title">{"Synthesizer Controls"}</div>
-                    <div class="image-size-group" data-testid="panel-creator-image-size" role="region" aria-label="Image size">
-                        <label for="creator-image-size-select" class="image-size-label">{"Image Size"}</label>
-                        <div class="panel panel--compact" style="margin-top:0;">
-                        <div class="yarn-row">
-                            <label class="yarn-label" for="creator-image-size-select" data-testid="panel-creator-image-size-label">{"🖼️"}</label>
-                            <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select" style="flex:1;"
+                    <div class="image-size-group controls-group" data-testid="panel-creator-image-size" role="region" aria-label="Image size">
+                        <header class="section-heading" for="creator-image-size-select" data-testid="panel-creator-image-size-label"><span style="margin-right: 4px;">{"🖼️"}</span>{"Image Size"}</header>
+                        <select id="creator-image-size-select" class="input input--select" aria-label="Image size" data-testid="image-size-select" style="flex:1;"
                             onchange={
                                 Callback::from({
                                     let orientation_state = orientation_state.clone();
@@ -965,18 +962,6 @@ pub fn split_layout() -> Html {
         })
     };
 
-    let on_toggle_dock = {
-        let dock_open = dock_open.clone();
-        Callback::from(move |_| dock_open.set(!*dock_open))
-    };
-    let on_show_dock = {
-        let dock_open = dock_open.clone();
-        Callback::from(move |_| dock_open.set(true))
-    };
-    let on_hide_dock = {
-        let dock_open = dock_open.clone();
-        Callback::from(move |_| dock_open.set(false))
-    };
 
     // Drag-to-resize: install temporary listeners on window during drag
     let dragging = use_mut_ref(|| false);
@@ -1063,7 +1048,6 @@ pub fn split_layout() -> Html {
                 >
                 <div class={classes!("splitlayout-left", if *dock_open { "dock-open" } else { "dock-closed" })} data-min-left={format!("{:.0}", MIN_LEFT_PX)} role="complementary" aria-label="Side Panels">
                     <div class="splitlayout-left-header toolbar" role="navigation" aria-label="Sidebar controls">
-                        <button class="splitlayout-hide-btn" aria-label="Hide sidebar" onclick={on_hide_dock.clone()}>{"Hide"}</button>
                         <div class="toggle-group" role="group" aria-label="Canvas shape" data-testid="canvas-shape-toggle">
                             <button class="icon-btn" aria-label="Square canvas" aria-pressed={(!*is_rounded).to_string()} onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(false) })}>{"□"}</button>
                             <button class="icon-btn" aria-label="Round canvas" aria-pressed={(*is_rounded).to_string()} onclick={Callback::from({ let is_rounded = is_rounded.clone(); move |_| is_rounded.set(true) })}>{"◯"}</button>
@@ -1086,10 +1070,6 @@ pub fn split_layout() -> Html {
                         </div>
                         <button class="btn" data-testid="download-button-top" aria-label="Download" onclick={on_download_top.clone()} disabled={*download_in_progress || canvas_loading || svc_for_download.as_ref().and_then(|s| s.snapshot().object_url.clone()).is_none()}> {"Download"} </button>
                     </div>
-                    <div class="splitlayout-dock-handle">
-                        <span class="text-label">{"Sidebar"}</span>
-                        <button class="splitlayout-dock-toggle" aria-expanded={dock_open.to_string()} aria-label={if *dock_open { "Hide sidebar" } else { "Show sidebar" }} onclick={on_toggle_dock.clone()}>{ if *dock_open { "Hide" } else { "Show" } }</button>
-                    </div>
                     <div class="splitlayout-left-scroll" role="region" aria-label="Creator Panel">{left_content}</div>
                 </div>
                 <div
@@ -1110,11 +1090,7 @@ pub fn split_layout() -> Html {
                     onkeydown={on_gutter_keydown}
                     data-testid="splitlayout-gutter"
                 />
-                { if !*dock_open {
-                    html! {
-                        <button class="splitlayout-show-tab" aria-label="Show sidebar" data-testid="splitlayout-show-tab" onclick={on_show_dock.clone()}>{"Show"}</button>
-                    }
-                } else { html!{} } }
+
                 <div class={classes!("splitlayout-right", "position-relative")} role="main" aria-label="Workspace Area">
 
                 <div class="splitlayout-right-top" data-testid="workspace-top" role="region" aria-label="Primary Canvas Row">
